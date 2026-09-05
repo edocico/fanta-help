@@ -155,7 +155,7 @@ export function refuseIfFrozen(on: Pick<Db, 'select'>, seasonId: string): void {
 }
 
 export async function importDataset(
-  input: { dir: string; seasonId?: string },
+  input: { dir: string; seasonId?: string; force?: boolean },
   ctx: ImportContext,
 ): Promise<ImportReport> {
   const { db } = ctx
@@ -192,7 +192,10 @@ export async function importDataset(
     .where(eq(season.id, entrySeason.seasonId))
     .get()
 
-  if (installed?.version === entry.version) {
+  // `force` only turns off this comparison: `refuseIfFrozen` above and the
+  // backup below still run, so a forced re-import is neither unguarded nor
+  // unrecoverable.
+  if (installed?.version === entry.version && input.force !== true) {
     // Straight to the end: a progress bar wired to this topic would otherwise sit
     // at 1 of 5 forever on what is, most days, the only outcome.
     step(STEPS, 'Già aggiornato')

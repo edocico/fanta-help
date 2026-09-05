@@ -578,7 +578,19 @@ export const contracts = {
    * point the app at a dataset, and it is why this channel takes a path at all.
    */
   'dataset.import': {
-    input: z.object({ dir: z.string(), seasonId: z.string().optional() }),
+    input: z.object({
+      dir: z.string(),
+      seasonId: z.string().optional(),
+      /**
+       * Rewrites even a version identical to the one installed.
+       *
+       * Exists because a section called "regenerate" must be able to redo the
+       * import after a restore or after a doubt: without it, the only possible
+       * answer to "redo it" is "it's already up to date". It skips no guard and
+       * no backup — it only skips the version comparison.
+       */
+      force: z.boolean().optional(),
+    }),
     output: importReport,
   },
 

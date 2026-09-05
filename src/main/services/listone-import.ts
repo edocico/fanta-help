@@ -234,11 +234,12 @@ export async function importListone(
     seasonCreated = existing === undefined
     label = existing?.label ?? seasonLabel(input.seasonId)
 
-    // `dataset_version` and `has_fbref` describe the *dataset* this season was
-    // built from, and an XLSX patches quotazioni on top of it without replacing
-    // it. Overwriting them would claim the history came from a file that has
-    // none, and blank the performance columns of players whose stats are still
-    // sitting in the table — so the update sets neither.
+    // `has_fbref` describes the *dataset* this season was built from, and an
+    // XLSX patches quotazioni on top of it without replacing it: overwriting it
+    // would claim the history came from a file that has none, and blank the
+    // performance columns of players whose stats are still sitting in the
+    // table — so the update leaves it alone. `dataset_version` is the one
+    // exception: see the comment on the conflict branch below for why.
     tx.insert(season)
       .values({
         id: input.seasonId,
@@ -251,7 +252,12 @@ export async function importListone(
       })
       .onConflictDoUpdate({
         target: season.id,
-        set: { source: 'xlsx', importedAt: now },
+        // `datasetVersion` here too, for the same reason written a few lines up
+        // at 247: no manifest was involved, and leaving 'v1' would claim
+        // otherwise. Leaving it, `dataset.import` compared 'v1' with 'v1' and
+        // answered "already up to date" forever, writing nothing and never
+        // saying so.
+        set: { datasetVersion: 'xlsx', source: 'xlsx', importedAt: now },
       })
       .run()
 
