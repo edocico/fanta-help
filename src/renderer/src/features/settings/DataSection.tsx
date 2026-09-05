@@ -129,7 +129,7 @@ export default function DataSection(): JSX.Element {
         <p className="mt-1 text-base text-fg-muted">
           La cartella prodotta da «npm run dataset:build», con un file manifest.json e lo storico
           delle stagioni già compresso. Non è la cartella con gli .xlsx scaricati da
-          Fantacalcio.it — quella ha il bottone qui sopra.
+          Fantacalcio.it: quelli si importano con «Importa un listone XLSX».
         </p>
         <ImportDataset
           onDone={(seasonId) => {

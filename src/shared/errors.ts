@@ -287,9 +287,11 @@ export const errorMessages = {
   // from Fantacalcio.it, which is exactly what dataset.import does not want.
   // Before this route had a button (only DevTools could call it), whoever
   // triggered it already knew what a manifest was — the button changed who
-  // reads this message, not what the service rejects.
+  // reads this message, not what the service rejects. Names the other
+  // button, not where it sits: this string is shared and dataset.import is
+  // still callable from DevTools, where "qui sopra" would point at nothing.
   DATASET_MANIFEST_UNREADABLE: () =>
-    'In questa cartella non c’è un manifest.json: non è l’output della pipeline dataset. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa un listone XLSX» qui sopra: prende un file, non una cartella.',
+    'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa un listone XLSX»: prende un file, non una cartella.',
   DATASET_SEASON_MISSING: (p: { seasonId: string }) =>
     `Il manifest non contiene la stagione ${p.seasonId}`,
   // Distinct from the one above on purpose: a manifest whose `latest` names a
