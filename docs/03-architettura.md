@@ -248,7 +248,7 @@ I codici sono la traduzione diretta della tabella dei casi limite del documento 
 | `BELOW_MIN_BID` | La puntata minima è {n} |
 | `LEAGUE_FROZEN` | Il resoconto è cristallizzato. Riaprilo per modificarlo. |
 | `RULES_LOCKED` | Il regolamento si blocca quando parte l'asta. |
-| `DATASET_LOCKED` | «{league}» ha un'asta in corso su questa stagione. Aggiorna il listone quando ha finito. |
+| `DATASET_LOCKED` | «{league}» ha un’asta in corso su questa stagione. Aggiorna il listone quando ha finito. |
 | `DATASET_LOCKED` (in revisione) | «{league}» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso. |
 | `TEAMS_LOCKED` | Le squadre si aggiungono, si tolgono e si riordinano prima dell'asta. |
 | `TEAM_NAME_TAKEN` | C'è già una squadra che si chiama {name} |
@@ -273,23 +273,23 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 Una quarantina, raggruppati per prefisso.
 
 ```
-app.instance          app.settings.get      app.settings.set
-dataset.status        dataset.download      dataset.importXlsx     dataset.list
-league.list           league.get            league.create          league.update
-league.delete         league.setStatus
-team.list             team.create           team.update            team.delete
-team.reorder
-player.list           player.get            player.stats
-target.list           target.upsert         target.delete
-plan.list             plan.create           plan.delete
-plan.addItem          plan.updateItem       plan.removeItem
-auction.start         auction.close         auction.state          auction.assign
-auction.undo          auction.setTurn       auction.history
-review.issues         review.updatePurchase review.deletePurchase  review.addPurchase
-snapshot.list         snapshot.get          snapshot.freeze        snapshot.reopen
-availability.list     availability.refresh  availability.status
-export.xlsx           export.json           export.importJson
-update.check          update.download       update.install        update.state
+app.instance
+dataset.list            dataset.pick            dataset.import          dataset.affected
+listone.pick            listone.preview         listone.import
+league.list             league.get              league.create           league.update
+league.delete
+team.create             team.update             team.delete             team.reorder
+player.list
+target.list             target.upsert           target.delete
+plan.list               plan.create             plan.delete
+plan.addItem            plan.updateItem         plan.removeItem
+auction.start           auction.close           auction.state           auction.assign
+auction.undo            auction.setTurn         auction.history
+purchase.update         purchase.delete
+snapshot.list           snapshot.get            snapshot.create         snapshot.reopen
+snapshot.pick           snapshot.preview        snapshot.import
+snapshot.exportJson     snapshot.exportXlsx
+update.check            update.download         update.install          update.state
 ```
 
 **Due correzioni da T12.** `plan.get` non esiste: `plan.list` torna i piani interi con le loro caselle, perché il confronto affiancato del documento 2 §4.7 ne vuole due insieme e un piano è al massimo una rosa. `plan.updateItem` invece è stato aggiunto: ri-prezzare una casella è il gesto per cui un piano esiste — «e se va a sessanta?» — e senza quel canale l'unico modo sarebbe svuotarla e rifarla.
@@ -460,7 +460,7 @@ new BrowserWindow({
 - Content-Security-Policy restrittiva nel renderer, senza `unsafe-eval`.
 - I link esterni si aprono nel browser di sistema con `shell.openExternal`, con una lista di domini ammessi.
 - Il download del dataset accetta solo l'host configurato, non un URL arbitrario.
-- **L'import XLSX è l'unico punto in cui entra un file non controllato.** Il parsing avviene nel main con SheetJS, ogni riga passa per uno schema zod, e un file malformato viene rifiutato per intero invece di essere importato a metà.
+- **Due punti fanno entrare un file non controllato: l'import XLSX e l'import di un dataset da cartella.** Il primo passa dal main con ExcelJS, ogni riga per uno schema zod, e un file malformato viene rifiutato per intero invece di essere importato a metà. Il secondo legge un manifest e un payload compresso da una cartella scelta dall'utente, e in più verifica lo `sha256` che il manifest dichiara contro il file letto — una garanzia che l'XLSX non ha.
 
 ### I due segreti
 

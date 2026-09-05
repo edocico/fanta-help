@@ -114,7 +114,7 @@ Lega
  └─ Resoconto         (a lega cristallizzata: sola lettura, export)
 
 Impostazioni
- ├─ Dati              (versione listone, aggiorna, importa XLSX)
+ ├─ Dati              (versione listone, aggiorna, due import: XLSX e dataset)
  ├─ Aggiornamenti     (versione app, controlla, scarica, installa)
  ├─ Aspetto           (tema)
  └─ Backup            (esporta/importa tutto)
