@@ -365,6 +365,12 @@ Le due cifre dei nomi per esteso sono separate di proposito. La prima dice quant
 
 **Upsert su `(season_id, source_id)`.** Un reimport aggiorna quotazioni, ruoli e squadra senza toccare gli id locali, quindi gli acquisti continuano a puntare alle stesse righe.
 
+Questa regola poggia su un'ipotesi che per molto tempo non è stata verificata dove conta: che Fantacalcio.it non rinumeri i giocatori **dentro** una stagione. La prova del §5 — «va verificato confrontando due listoni consecutivi» — riguarda annate diverse, e `verify-ids.ts` prende i listoni in ordine cronologico. Dentro una stagione non c'era misura, e per averla serviva una cosa che non avevamo: un secondo listone della stessa annata.
+
+**Misurato il 5 settembre 2026, sul primo che è arrivato.** Due `Quotazioni_Fantacalcio_Stagione_2026_27.xlsx` scaricati in momenti diversi: 524 giocatori il primo, 531 il secondo, **500 `Id` in comune**, 31 solo nel nuovo e 24 solo nel vecchio. Nessun `Id` riassegnato a un giocatore diverso. L'ipotesi regge, e il reimport fa quello che la regola promette.
+
+È **una** misura su **una** coppia, non una garanzia: la cosa che protegge da una rinumerazione futura non è questo numero, è il confronto che l'anteprima mostra prima di scrivere (documento 2 §4.12). Se un giorno l'anteprima dicesse «531 nuovi, 524 in uscita» invece di «31 e 24», quello è il giorno in cui l'ipotesi è caduta — e si vede prima di aver toccato il database, che è l'unico momento in cui serve saperlo.
+
 **Chi sparisce si marca, non si cancella.** Invariante 10 del documento 1. Un giocatore ceduto all'estero a fine agosto sparisce dal listone di settembre, ma se qualcuno l'ha comprato deve restare in rosa, visibile e marcato.
 
 **Le statistiche si sostituiscono per intero.** Non hanno riferimenti da nessuna parte, quindi cancellare e reinserire è più semplice e più sicuro.

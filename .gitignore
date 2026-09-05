@@ -55,3 +55,6 @@ tools/dataset/input/*
 !tools/dataset/input/.gitkeep
 tools/dataset/output/*
 !tools/dataset/output/.gitkeep
+
+# I listoni scaricati a mano, come tools/dataset/input/
+/fanta-help-dati/
