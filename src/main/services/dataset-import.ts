@@ -414,14 +414,40 @@ export async function importDataset(
     // listone; wiping it would let importing one season empty another one's
     // history, with nothing to notice.
     //
-    // The other end of that choice, said out loud: an identity that disappears
-    // from `data.stats` entirely keeps whatever it had. Nothing deletes it, and no
-    // later import can reach it. That is deliberate — it is what leaves a bought
-    // player his history after he drops out of the listone — but it does mean the
-    // table only ever grows.
+    // The other end of that choice, said out loud: a season this file does not
+    // carry is never touched, whether or not the player it names is in this
+    // file at all. Nothing deletes it, and no later import can reach it unless
+    // that import carries the same season. That is deliberate — it is what
+    // leaves a bought player his history after he drops out of the listone —
+    // but it does mean the table only ever grows: no import narrows a season
+    // already written, it only replaces what its own seasons restate.
+    // Scoped to the seasons this file covers, and not to the player alone.
+    //
+    // With the compiled dataset the two are the same set: it carries every
+    // season of every player it names, so wiping the player and rewriting him
+    // whole is exactly wiping each of his seasons. With a file that carries ONE
+    // season — which is what the folder import produces, and what "next year
+    // just import 2027-28" means — deleting by key alone would drop the four
+    // seasons the new file says nothing about, in the same transaction, with a
+    // report that declares success because it wrote every row the file had.
+    //
+    // The pipeline cannot produce a partial file, so no test of the old path
+    // would ever have caught this.
+    //
+    // Both conditions, not just the season: a player the file does not name
+    // keeps the rows he has, even for a season the file covers. Only what this
+    // import is about to restate gets cleared.
+    const statSeasons = [...new Set(data.stats.map((s) => s.seasonId))]
     const statKeys = [...new Set(data.stats.map((s) => s.identityKey))]
     for (const batch of chunked(statKeys)) {
-      tx.delete(playerSeasonStat).where(inArray(playerSeasonStat.identityKey, batch)).run()
+      tx.delete(playerSeasonStat)
+        .where(
+          and(
+            inArray(playerSeasonStat.identityKey, batch),
+            inArray(playerSeasonStat.seasonId, statSeasons),
+          ),
+        )
+        .run()
     }
 
     for (const s of data.stats) {
