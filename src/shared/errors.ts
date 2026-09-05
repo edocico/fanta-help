@@ -122,18 +122,25 @@ export const errorMessages = {
   BELOW_MIN_BID: (p: { n: number }) => `La puntata minima è ${p.n}`,
   LEAGUE_FROZEN: () => 'Il resoconto è cristallizzato. Riaprilo per modificarlo.',
   RULES_LOCKED: () => 'Il regolamento si blocca quando parte l’asta.',
-  DATASET_LOCKED: () => 'Non puoi aggiornare il listone durante un’asta.',
   /**
-   * Documento 3 §8: «il servizio rifiuta l'installazione se una lega è in stato
-   * `auction`. Il messaggio lo spiega invece di limitarsi a non funzionare.»
+   * Invariant 17, restricted to what its own motivation actually says.
    *
-   * Nomina la lega, come già fanno `TEAM_NAME_TAKEN` e `INSUFFICIENT_CREDITS`:
-   * con più leghe aperte, «c'è un'asta in corso» manda a cercare quale.
+   * Document 4 §6 justifies it with "cambiare le quotazioni mentre si
+   * riconciliano i prezzi pagati": reconciling belongs to the review, bidding
+   * to the auction. In `closed` nothing is reconciled any more, and the report
+   * is frozen into a file carrying its own fingerprint, which an import never
+   * touches.
    *
-   * Nessun ramo per il conteggio: la guardia si ferma alla prima lega che
-   * trova, quindi il parametro è sempre una lega sola. Un ramo plurale qui
-   * sarebbe una riga che nessun dato può raggiungere.
+   * Names the league, like `TEAM_NAME_TAKEN` and `INSUFFICIENT_CREDITS`: with
+   * more than one league on the same season, "c'è un'asta in corso" sends you
+   * looking for which one. And it distinguishes the two phases, because the
+   * old text said "durante un'asta" even in review, where no auction is
+   * running.
    */
+  DATASET_LOCKED: (p: { league: string; phase: 'auction' | 'review' }) =>
+    p.phase === 'auction'
+      ? `«${p.league}» ha un’asta in corso su questa stagione. Aggiorna il listone quando ha finito.`
+      : `«${p.league}» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso.`,
   /**
    * L'aggiornamento non è riuscito, in italiano.
    *

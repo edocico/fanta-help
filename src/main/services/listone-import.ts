@@ -198,7 +198,7 @@ export async function importListone(
 ): Promise<ListoneReport> {
   const { db } = ctx
 
-  refuseIfFrozen(db)
+  refuseIfFrozen(db, input.seasonId)
 
   // Rule 2: the field in the onboarding screen checks this too, as a courtesy.
   // This is the check that counts — `season.id` is a primary key that `league`
@@ -225,7 +225,7 @@ export async function importListone(
   let seasonCreated = false
 
   db.transaction((tx) => {
-    refuseIfFrozen(tx)
+    refuseIfFrozen(tx, input.seasonId)
 
     // Read inside the transaction, not before the backup: the same await that
     // makes the invariant-17 check need repeating would let a season appear

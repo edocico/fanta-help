@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import {
   dataset as datasetSchema,
   manifest as manifestSchema,
@@ -125,14 +125,33 @@ function readVerified(dir: string, entry: ManifestVersion): Dataset {
  * document 1 §5 is explicit that invariants are enforced "dentro una
  * transazione". A check separated from the write it guards by an await guards
  * the past.
+ *
+ * **Per season, and without `closed`.** Guarding the whole database made the
+ * import impossible forever from the first closed auction on, which is the
+ * normal state of every finished auction; and it blocked the 2025-26 listone
+ * for a 2026-27 auction, which the invariant never intended. The motivation in
+ * document 4 §6 names reconciling prices, i.e. `auction` and `review`.
  */
-export function refuseIfFrozen(on: Pick<Db, 'select'>): void {
-  const frozen = on
-    .select({ id: league.id })
+export function frozenBy(
+  on: Pick<Db, 'select'>,
+  seasonId: string,
+): { league: string; phase: 'auction' | 'review' } | null {
+  // Stops at the first: the message names a single league, so a count here
+  // would be a number that no text prints.
+  const busy = on
+    .select({ name: league.name, status: league.status })
     .from(league)
-    .where(inArray(league.status, ['auction', 'review', 'closed']))
-    .all()
-  if (frozen.length > 0) raise('DATASET_LOCKED')
+    .where(and(eq(league.seasonId, seasonId), inArray(league.status, ['auction', 'review'])))
+    .get()
+  // The exact shape `DATASET_LOCKED` wants, so it passes straight through both
+  // sides: whoever refuses hands it to `raise`, whoever reads hands it to `appError`.
+  return busy ? { league: busy.name, phase: busy.status as 'auction' | 'review' } : null
+}
+
+/** The other half: the preview reads with `frozenBy`, whoever writes refuses with this. */
+export function refuseIfFrozen(on: Pick<Db, 'select'>, seasonId: string): void {
+  const busy = frozenBy(on, seasonId)
+  if (busy) raise('DATASET_LOCKED', busy)
 }
 
 export async function importDataset(
@@ -141,8 +160,6 @@ export async function importDataset(
 ): Promise<ImportReport> {
   const { db } = ctx
   const step = (done: number, label: string): void => ctx.emit?.({ done, total: STEPS, label })
-
-  refuseIfFrozen(db)
 
   step(1, 'Lettura del manifest')
   const manifest = readManifest(input.dir)
@@ -161,6 +178,12 @@ export async function importDataset(
       version: entrySeason.latest,
     })
   }
+
+  // Here and not before the manifest: the season to protect is the one about
+  // to be installed, and until the manifest is read there is no way to know
+  // which one that is. The original intent survives — this still refuses well
+  // before the backup.
+  refuseIfFrozen(db, entrySeason.seasonId)
 
   // Step 2: compare `latest` with what is installed for that season.
   const installed = db
@@ -216,7 +239,7 @@ export async function importDataset(
   db.transaction((tx) => {
     // The one that counts: this reading and the writes below cannot be separated
     // by anything, so an auction started while the backup was being taken is seen.
-    refuseIfFrozen(tx)
+    refuseIfFrozen(tx, entrySeason.seasonId)
 
     tx.insert(season)
       .values({
