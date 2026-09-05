@@ -127,8 +127,9 @@ export default function DataSection(): JSX.Element {
       <section>
         <h2 className="text-title font-medium">Importa un dataset completo</h2>
         <p className="mt-1 text-base text-fg-muted">
-          La cartella con lo storico completo delle statistiche e i collegamenti fra le fonti,
-          preparata offline.
+          La cartella prodotta da «npm run dataset:build», con un file manifest.json e lo storico
+          delle stagioni già compresso. Non è la cartella con gli .xlsx scaricati da
+          Fantacalcio.it — quella ha il bottone qui sopra.
         </p>
         <ImportDataset
           onDone={(seasonId) => {

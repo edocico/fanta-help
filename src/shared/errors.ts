@@ -281,8 +281,15 @@ export const errorMessages = {
     'Il file assegna un acquisto a una squadra che non elenca.',
 
   /* import of a dataset — document 4 §6 */
+  // Names what was being looked for and what to do instead, not just the
+  // fact of the failure: this is the folder a user reaches by pressing
+  // "Importa un dataset completo" holding the eight .xlsx files downloaded
+  // from Fantacalcio.it, which is exactly what dataset.import does not want.
+  // Before this route had a button (only DevTools could call it), whoever
+  // triggered it already knew what a manifest was — the button changed who
+  // reads this message, not what the service rejects.
   DATASET_MANIFEST_UNREADABLE: () =>
-    'Il manifest del dataset non si legge. Controlla la cartella indicata.',
+    'In questa cartella non c’è un manifest.json: non è l’output della pipeline dataset. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa un listone XLSX» qui sopra: prende un file, non una cartella.',
   DATASET_SEASON_MISSING: (p: { seasonId: string }) =>
     `Il manifest non contiene la stagione ${p.seasonId}`,
   // Distinct from the one above on purpose: a manifest whose `latest` names a
