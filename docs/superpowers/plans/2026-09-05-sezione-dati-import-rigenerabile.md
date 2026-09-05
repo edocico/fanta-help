@@ -2352,15 +2352,20 @@ Atteso: PASS entrambi.
 
 ```bash
 BASE=/tmp/prova-dati
-mkdir -p "$BASE"
-# Il main fa app.setPath('userData', … + ' (dev)'), quindi la copia va in una
-# cartella che finisce per « (dev)». Sbagliando, l'app parte su un database
-# NUOVO E VUOTO: league.list torna [] e sembra che la copia non sia riuscita.
-cp -R ~/".config/Fanta Help (dev)" "$BASE/Fanta Help (dev)"
+# `index.ts:27` fa `app.setPath('userData', `${app.getPath('userData')} (dev)`)`,
+# e `--user-data-dir=$BASE` rende `app.getPath('userData')` uguale a `$BASE`.
+# Quindi il main scrive in «$BASE (dev)», che e' una cartella SORELLA di $BASE,
+# non una figlia. La copia va li'. Sbagliando — per esempio copiando in
+# "$BASE/Fanta Help (dev)" — l'app parte su un database NUOVO E VUOTO:
+# `league.list` torna [] e sembra che la copia non sia riuscita.
+rm -rf "$BASE" "$BASE (dev)"
+cp -R ~/".config/Fanta Help (dev)" "$BASE (dev)"
 npm run build
 env -u ELECTRON_RUN_AS_NODE node_modules/electron/dist/$(cat node_modules/electron/path.txt) \
   . --user-data-dir="$BASE" --remote-debugging-port=9222
 ```
+
+Verifica che la copia sia servita **prima** di guardare qualunque altra cosa: se la barra laterale non elenca nessuna lega, sei su un database vuoto e tutto quello che vedi dopo non vale niente.
 
 Ogni import fa un backup e `BACKUPS_KEPT` vale 10 (`backup.ts:23`): dieci prove sul database vero porterebbero via ogni backup precedente, **quello dell'asta compreso**. È l'unica ragione per cui questa copia non è facoltativa.
 
