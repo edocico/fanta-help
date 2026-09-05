@@ -2475,7 +2475,9 @@ done
 
 Silenzio atteso — quel hook guarda solo i `CLAUDE.md`, quindi il suo silenzio qui non dimostra niente e non deve essere letto come una conferma. Il controllo vero è rileggere le tre righe cambiate.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Commit — ed è questo che porta il trailer della versione**
+
+Nessuno degli otto commit precedenti dichiara un salto, quindi peserebbero tutti `patch`, che è il pavimento e non un default nascosto. Ma questo lavoro aggiunge una sezione dell'interfaccia, due canali IPC e un campo di contratto: è una **minor**. Vince il più alto dell'intervallo, quindi basta dichiararlo una volta, qui, sull'ultimo commit.
 
 ```bash
 git add docs/01-scope-e-modello-dati.md docs/02-flussi-e-schermate.md docs/03-architettura.md docs/04-pipeline-dati.md docs/dimostrazione.md
@@ -2496,7 +2498,8 @@ e chi esce dal listone viene nominato per squadra.
 Un agente rilegge questi file all'inizio di ogni task. Lasciarli indietro
 fa ripartire il prossimo da una specifica sbagliata.
 
-Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+Release: minor"
 ```
 
 ---
