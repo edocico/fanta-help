@@ -152,7 +152,7 @@ export default function ImportFlow({
             find it, and it is the only thing this route says about the
             backup that document 4 §6 requires before every import. */}
         <p className="mt-1 text-base text-fg-muted">
-          File salvato: {basename(report.backup)}, nella cartella di backup dei dati
+          Backup del database: {basename(report.backup)}, nella cartella backups dei dati
           dell’app.
         </p>
         <button className={PRIMARY} onClick={() => onDone(report)}>

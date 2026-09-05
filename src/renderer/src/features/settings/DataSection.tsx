@@ -396,7 +396,7 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
                 characters that cannot be clicked help nobody. */}
             {report.backup !== null && (
               <p className="mt-2 text-base text-fg-muted">
-                File salvato: {basename(report.backup)}, nella cartella di backup dei dati
+                Backup del database: {basename(report.backup)}, nella cartella backups dei dati
                 dell’app.
               </p>
             )}
