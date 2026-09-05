@@ -1672,7 +1672,12 @@ In `src/shared/contracts.ts`, dopo `dataset.import`:
                 z.object({
                   playerId: z.number().int(),
                   name: z.string(),
-                  slotRole: ROLE,
+                  /**
+                   * Il prezzo pagato, che e' l'unica cosa oltre al nome che
+                   * questo resoconto stampa. Il ruolo dello slot non c'e':
+                   * nessuno lo legge, e un campo che nessuno legge e'
+                   * indistinguibile da un campo rotto.
+                   */
                   price: z.number().int(),
                 }),
               ),
@@ -1684,7 +1689,7 @@ In `src/shared/contracts.ts`, dopo `dataset.import`:
   },
 ```
 
-`LEAGUE_STATUS` e `ROLE` sono già definiti in questo file, a `contracts.ts:194` e `:18`. Se questo blocco viene inserito **prima** di quelle righe il typecheck fallisce con «usata prima della dichiarazione»: `dataset.affected` va dentro l'oggetto `contracts`, che comincia dopo entrambe.
+`LEAGUE_STATUS` è già definito in questo file, a `contracts.ts:194`. Se questo blocco viene inserito **prima** di quella riga il typecheck fallisce con «usata prima della dichiarazione»: `dataset.affected` va dentro l'oggetto `contracts`, che comincia dopo.
 
 - [ ] **Step 2: Esegui la prova di copertura e guardala fallire**
 
@@ -1735,7 +1740,6 @@ export function affectedByDelisting(
       teamOrder: fantaTeam.orderIndex,
       playerId: player.id,
       name: player.name,
-      slotRole: purchase.slotRole,
       price: purchase.price,
     })
     .from(purchase)
@@ -1762,12 +1766,7 @@ export function affectedByDelisting(
       t = { teamId: r.teamId, teamName: r.teamName, players: [] }
       l.teams.push(t)
     }
-    t.players.push({
-      playerId: r.playerId,
-      name: r.name,
-      slotRole: r.slotRole as 'P' | 'D' | 'C' | 'A',
-      price: r.price,
-    })
+    t.players.push({ playerId: r.playerId, name: r.name, price: r.price })
   }
 
   // L'ordine delle squadre è quello della lega — `order_index`, l'ordine di
@@ -2030,10 +2029,26 @@ import Figure from '@/components/Figure'
 import ImportFlow from '@/features/data/ImportFlow'
 import { call, IpcError } from '@/lib/ipc'
 import { errorMessages } from '@shared/errors'
+import { LEAGUE_STATUSES } from '@shared/domain'
 import type { Output } from '@shared/contracts'
 
 const PRIMARY =
   'rounded-md bg-surface-raised px-3 py-1.5 text-base text-fg hover:bg-line disabled:opacity-40'
+
+/**
+ * I cinque stati di lega in italiano, per la riga del resoconto.
+ *
+ * La chiave si prende da `LEAGUE_STATUSES`, che e' la lista canonica di
+ * `domain.ts`, e non da un'uscita IPC: cosi' aggiungere uno stato rompe qui il
+ * typecheck invece di lasciare una riga senza etichetta.
+ */
+const LEAGUE_STATE: Record<(typeof LEAGUE_STATUSES)[number], string> = {
+  setup: '· in preparazione',
+  pre_auction: '· pronta per l’asta',
+  auction: '· asta in corso',
+  review: '· in revisione',
+  closed: '· chiusa',
+}
 
 /**
  * Impostazioni → Dati, documento 2 §4.12:331: «Versione del listone installata,
@@ -2189,7 +2204,14 @@ function Usciti({ seasonId }: { seasonId: string }): JSX.Element | null {
         <ul className="mt-3 space-y-3">
           {d.leagues.map((l) => (
             <li key={l.leagueId}>
-              <p className="text-base font-medium">{l.leagueName}</p>
+              {/* Lo stato della lega non e' decorazione: se l'asta e' ancora
+                  in corso a questa perdita si puo' rimediare adesso, se e'
+                  chiusa no. Un elenco che non lo dice fa sembrare i due casi
+                  la stessa cosa. */}
+              <p className="text-base font-medium">
+                {l.leagueName}{' '}
+                <span className="text-fg-muted">{LEAGUE_STATE[l.status]}</span>
+              </p>
               <ul className="mt-1 space-y-0.5">
                 {l.teams.map((sq) => (
                   <li key={sq.teamId} className="text-base text-fg-muted">
