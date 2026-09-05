@@ -139,8 +139,8 @@ export const errorMessages = {
    */
   DATASET_LOCKED: (p: { league: string; phase: 'auction' | 'review' }) =>
     p.phase === 'auction'
-      ? `«${p.league}» ha un’asta in corso su questa stagione. Aggiorna il listone quando ha finito.`
-      : `«${p.league}» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso.`,
+      ? `${p.league} ha un’asta in corso su questa stagione. Aggiorna il listone quando l’asta è finita.`
+      : `${p.league} è in revisione su questa stagione. Aggiorna il listone quando il resoconto è cristallizzato.`,
   /**
    * L'aggiornamento non è riuscito, in italiano.
    *

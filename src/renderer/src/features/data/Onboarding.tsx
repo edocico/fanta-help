@@ -59,8 +59,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }): JSX.Elem
               <section className="rounded-md border border-line bg-surface-panel p-4">
                 <h2 className="text-title font-medium">Importa un file</h2>
                 <p className="mt-1 text-base text-fg-muted">
-                  Le quotazioni scaricate da Fantacalcio.it, in formato XLSX. Il bottone è
-                  qui sotto.
+                  Le quotazioni scaricate da Fantacalcio.it, in formato XLSX.
                 </p>
               </section>
             </div>

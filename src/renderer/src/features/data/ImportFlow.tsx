@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Figure from '@/components/Figure'
 import { call, IpcError } from '@/lib/ipc'
-import { errorMessages } from '@shared/errors'
+import { errorMessages, teams } from '@shared/errors'
 import type { Output } from '@shared/contracts'
 
 /**
@@ -122,13 +122,11 @@ export default function ImportFlow({
             ? '1 giocatore'
             : `${report.added + report.updated} giocatori`}
           {', '}
-          {report.teams === 1 ? '1 squadra' : `${report.teams} squadre`}
+          {teams(report.teams)}
           {'.'}
         </p>
         {report.seasonCreated && (
-          <p className="mt-1 text-base text-fg-muted">
-            È una stagione nuova: prima di questo import non esisteva.
-          </p>
+          <p className="mt-1 text-base text-fg-muted">È una stagione nuova.</p>
         )}
         {report.delisted > 0 && (
           <p className="mt-1 text-base text-fg-muted">
@@ -230,7 +228,7 @@ export default function ImportFlow({
                 onChange={(e) => setSeasonId(e.target.value.trim())}
                 placeholder="2026-27"
               />
-              {/* Document 2 §3.4: the button turns itself off with the reason
+              {/* Document 2 §4.3: the button turns itself off with the reason
                   written next to it. `chosen?.locked` below already does this
                   for a season that exists and is busy; these three cover why
                   it is off before a season is even chosen — and the one case
@@ -241,7 +239,7 @@ export default function ImportFlow({
                 </p>
               ) : !seasonWellFormed ? (
                 <p className="mt-2 text-base text-blocking">
-                  La stagione deve avere la forma 2026-27.
+                  {errorMessages.XLSX_SEASON_INVALID({ seasonId })}
                 </p>
               ) : (
                 seasonUnknown && (
@@ -267,13 +265,21 @@ export default function ImportFlow({
 
               <Comparison season={chosen} />
 
-              <p className="mt-3 text-base text-fg-muted">
-                {chosen && chosen.stats > 0
-                  ? chosen.stats === 1
-                    ? `L’unica riga di storico di ${chosen.label} resta com’è: questo file contiene solo quotazioni e ruoli.`
-                    : `Le ${chosen.stats} righe di storico di ${chosen.label} restano come sono: questo file contiene solo quotazioni e ruoli.`
-                  : 'Questa stagione non ha storico: le colonne di rendimento resteranno vuote finché non importi un dataset completo.'}
-              </p>
+              {/* Gated on `seasonWellFormed`, not on `chosen`: an empty or
+                  malformed season names nothing for "questa stagione" to
+                  point at, and the two branches above already cover those
+                  cases. A well-formed but not-yet-installed season still has
+                  `chosen === null` and still deserves the "no history yet"
+                  branch below — it is a real, nameable season. */}
+              {seasonWellFormed && (
+                <p className="mt-3 text-base text-fg-muted">
+                  {chosen && chosen.stats > 0
+                    ? chosen.stats === 1
+                      ? `L’unica riga di storico di ${chosen.label} resta com’è: questo file contiene solo quotazioni e ruoli.`
+                      : `Le ${chosen.stats} righe di storico di ${chosen.label} restano come sono: questo file contiene solo quotazioni e ruoli.`
+                    : 'Questa stagione non ha storico: le colonne di rendimento resteranno vuote finché non importi un dataset completo.'}
+                </p>
+              )}
 
               {chosen?.locked && (
                 <p className="mt-3 text-base text-blocking">{chosen.locked.message}</p>

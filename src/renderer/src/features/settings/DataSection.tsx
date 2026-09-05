@@ -2,28 +2,13 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Figure from '@/components/Figure'
 import ImportFlow from '@/features/data/ImportFlow'
+import { STATUS_LABELS } from '@/features/leagues/labels'
 import { call, IpcError } from '@/lib/ipc'
 import { errorMessages } from '@shared/errors'
-import { LEAGUE_STATUSES } from '@shared/domain'
 import type { Output } from '@shared/contracts'
 
 const PRIMARY =
   'rounded-md bg-surface-raised px-3 py-1.5 text-base text-fg hover:bg-line disabled:opacity-40'
-
-/**
- * The five league statuses in Italian, for the report row.
- *
- * The key comes from `LEAGUE_STATUSES`, the canonical list in `domain.ts`,
- * not from an IPC output: that way adding a status breaks the typecheck here
- * instead of leaving a row without a label.
- */
-const LEAGUE_STATE: Record<(typeof LEAGUE_STATUSES)[number], string> = {
-  setup: '· in preparazione',
-  pre_auction: '· pronta per l’asta',
-  auction: '· asta in corso',
-  review: '· in revisione',
-  closed: '· chiusa',
-}
 
 /**
  * Settings → Data, document 2 §4.12:331: "Installed listone version, date,
@@ -69,9 +54,19 @@ export default function DataSection(): JSX.Element {
     void qc.invalidateQueries()
   }
 
-  const afterImport = (seasonId: string): void => {
+  // Fires as soon as the import succeeds, not on "Fatto": document 2 §3.2
+  // puts the per-team panel next to the report itself, and the report is
+  // what `ImportFlow`/`ImportDataset` render the moment they have a result —
+  // before "Fatto" is even clicked. Waiting for that click used to mean the
+  // panel was born in the very commit that unmounts the report beside it.
+  const handleImported = (seasonId: string): void => {
     invalidateAfterImport()
     setJustImported(seasonId)
+  }
+
+  // The remount, on the other hand, belongs on "Fatto": it wipes the report
+  // this callback fires from, and only leaving is a reason to do that.
+  const handleDone = (): void => {
     setRound((n) => n + 1)
   }
 
@@ -79,11 +74,28 @@ export default function DataSection(): JSX.Element {
     <div className="space-y-8">
       <section>
         <h2 className="text-title font-medium">Listone installato</h2>
-        {current === null ? (
+        {/* Three branches, like `Home.tsx` and `PlansView.tsx`: a failing
+            `dataset.list` is not "no seasons". `App.tsx`'s `Start` already
+            refuses to read an error as zero seasons one level up — sending
+            it to onboarding instead — and collapsing it back into the empty
+            state here, the one route an error can still reach, would undo
+            that on the next screen down. */}
+        {seasons.isPending && (
+          <p className="mt-2 text-base text-fg-muted">Carico…</p>
+        )}
+        {seasons.isError && (
+          <p className="mt-2 text-base text-blocking">
+            {seasons.error instanceof IpcError
+              ? seasons.error.message
+              : errorMessages.IPC_UNAVAILABLE()}
+          </p>
+        )}
+        {!seasons.isPending && !seasons.isError && current === null && (
           <p className="mt-2 text-base text-fg-muted">
             Nessuna stagione installata. Importa un listone per cominciare.
           </p>
-        ) : (
+        )}
+        {!seasons.isPending && !seasons.isError && current !== null && (
           <Installed season={current} />
         )}
       </section>
@@ -91,32 +103,37 @@ export default function DataSection(): JSX.Element {
       <section>
         <h2 className="text-title font-medium">Importa un listone XLSX</h2>
         <p className="mt-1 text-base text-fg-muted">
-          Le quotazioni scaricate da Fantacalcio.it. Aggiorna quotazioni, ruoli e squadre, e
-          lascia lo storico dov’è.
+          Il file scaricato da Fantacalcio.it. Aggiorna quotazioni, ruoli e squadre, e lascia lo
+          storico dov’è.
         </p>
         <ImportFlow
           key={round}
           doneLabel="Fatto"
-          // Invalidates as soon as the import succeeds, not only once "Fatto"
-          // is clicked: `Installed` above reads `dataset.list` and
-          // `dataset.affected`, and between success and that click it would
-          // otherwise still show the version, date and count from before —
-          // stale, sitting right above a report that already says otherwise.
-          // `afterImport` also remounts `ImportFlow` via `round`, which would
-          // wipe the very report this callback fires from; only the
-          // invalidation belongs here.
-          onImported={invalidateAfterImport}
-          onDone={(report) => afterImport(report.seasonId)}
+          // Invalidates and reveals `Delisted` as soon as the import
+          // succeeds, not only once "Fatto" is clicked: `Installed` above
+          // reads `dataset.list` and `dataset.affected`, and between success
+          // and that click it would otherwise still show the version, date
+          // and count from before — stale, sitting right above a report that
+          // already says otherwise. `handleDone` remounts `ImportFlow` via
+          // `round`, which would wipe the very report this callback fires
+          // from; only the remount belongs there.
+          onImported={(report) => handleImported(report.seasonId)}
+          onDone={handleDone}
         />
       </section>
 
       <section>
         <h2 className="text-title font-medium">Importa un dataset completo</h2>
         <p className="mt-1 text-base text-fg-muted">
-          La cartella prodotta da <code>npm run dataset:build</code>, che porta anche lo storico
-          delle statistiche e gli identificativi esterni.
+          La cartella con lo storico completo delle statistiche e i collegamenti fra le fonti,
+          preparata offline.
         </p>
-        <ImportDataset onDone={afterImport} />
+        <ImportDataset
+          onDone={(seasonId) => {
+            handleImported(seasonId)
+            handleDone()
+          }}
+        />
       </section>
 
       {/* Only after an import, naming the season that just changed. */}
@@ -149,7 +166,7 @@ function Installed({ season }: { season: Output<'dataset.list'>[number] }): JSX.
           <dd>{season.datasetVersion}</dd>
         </div>
         <div>
-          <dt className="label text-micro text-fg-muted">importato</dt>
+          <dt className="label text-micro text-fg-muted">data</dt>
           <dd>{new Date(season.importedAt).toLocaleDateString('it-IT')}</dd>
         </div>
         <div>
@@ -157,10 +174,12 @@ function Installed({ season }: { season: Output<'dataset.list'>[number] }): JSX.
           <dd><Figure value={listoneCount} /></dd>
         </div>
         {/* At rest the count is all that is said: who dropped off and into
-            which rosters is an import's report, not the standing state. */}
+            which rosters is an import's report, not the standing state. Null
+            while pending or on error, not 0: `Figure` prints "—" for that,
+            and a bare 0 here would be a fact nobody knows yet. */}
         <div>
           <dt className="label text-micro text-fg-muted">fuori dal listone</dt>
-          <dd><Figure value={affected.data?.delisted ?? 0} /></dd>
+          <dd><Figure value={affected.data?.delisted ?? null} /></dd>
         </div>
       </dl>
 
@@ -187,6 +206,15 @@ function Delisted({ seasonId }: { seasonId: string }): JSX.Element | null {
       <h2 className="text-title font-medium">
         Fuori dal listone <Figure value={info.delisted} />
       </h2>
+      {/* The total for the season, not this import's effect: `dataset.affected`
+          has no time filter and answers the same whether this run just
+          delisted someone or delisted nobody at all. The report just above —
+          "N giocatori non sono più nel listone", the "in uscita" figure —
+          is the delta this import made; this heading is where they all
+          stand today. */}
+      <p className="mt-1 text-base text-fg-muted">
+        In tutto, da quando la stagione è installata: non solo quelli usciti con questo import.
+      </p>
 
       {info.leagues.length === 0 ? (
         <p className="mt-2 text-base text-fg-muted">
@@ -204,7 +232,7 @@ function Delisted({ seasonId }: { seasonId: string }): JSX.Element | null {
                   look the same. */}
               <p className="text-base font-medium">
                 {league.leagueName}{' '}
-                <span className="text-fg-muted">{LEAGUE_STATE[league.status]}</span>
+                <span className="text-fg-muted">· {STATUS_LABELS[league.status]}</span>
               </p>
               <ul className="mt-1 space-y-0.5">
                 {league.teams.map((team) => (
@@ -263,8 +291,13 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
   return (
     <div>
       <div className="mt-4 flex gap-2">
+        {/* "Importa", not "Scegli": the old label promised only a picker, but
+            the click opens the folder dialog and, unlike the XLSX route's
+            "Scegli un file", goes straight on to write with no preview and no
+            confirmation in between — the two buttons that started with the
+            same word meant two different things. */}
         <button className={PRIMARY} onClick={() => void run(false)} disabled={busy}>
-          {busy ? 'Importo…' : 'Scegli la cartella'}
+          {busy ? 'Importo…' : 'Importa la cartella'}
         </button>
         {/* The second button exists because a section called "regenerate"
             must be able to rewrite even an identical version: without it,
@@ -281,7 +314,9 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
           turns it off during the auction: here there is room, and "where
           there is room, don't abbreviate". */}
       <p className="mt-1 text-base text-fg-muted">
-        «Reimporta comunque» riscrive anche se la versione è la stessa.
+        «Importa la cartella» scrive subito se trova una versione più recente, senza
+        anteprima da confermare prima. «Reimporta comunque» riscrive anche se la versione è
+        la stessa.
       </p>
 
       {error && <p className="mt-3 text-base text-blocking">{error}</p>}

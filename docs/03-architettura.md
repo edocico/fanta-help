@@ -270,7 +270,10 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-49, raggruppati per prefisso.
+49, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+(`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
+confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
+lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
 
 ```
 app.instance
