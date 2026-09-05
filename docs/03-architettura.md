@@ -292,6 +292,8 @@ snapshot.exportJson     snapshot.exportXlsx
 update.check            update.download         update.install          update.state
 ```
 
+**Cinque nomi previsti ma non ancora canali.** `app.settings.get` e `app.settings.set` sono la chiave API con la quota residua, promessa da T21. `availability.list`, `availability.refresh` e `availability.status` sono il servizio `availability` di T19 (documento 4 §7, qui al §5), che aggancia `player_external_id` e scrive in `player_availability`: oggi non esiste un file sotto `src/` che lo faccia. Non sono nell'elenco sopra perché quell'elenco è ciò che `contracts.ts` registra oggi, non il piano — ma sono lavoro dichiarato, non un buco.
+
 **Due correzioni da T12.** `plan.get` non esiste: `plan.list` torna i piani interi con le loro caselle, perché il confronto affiancato del documento 2 §4.7 ne vuole due insieme e un piano è al massimo una rosa. `plan.updateItem` invece è stato aggiunto: ri-prezzare una casella è il gesto per cui un piano esiste — «e se va a sessanta?» — e senza quel canale l'unico modo sarebbe svuotarla e rifarla.
 
 **Le transizioni di stato hanno canali propri.** `auction.start` e `auction.close` non sono un `league.setStatus` generico, perché ognuna porta effetti collaterali diversi: la prima blocca il regolamento e il reimport del listone, la seconda calcola le anomalie e apre la revisione. Un canale generico li nasconderebbe dietro un aggiornamento di campo.
