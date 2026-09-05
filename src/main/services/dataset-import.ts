@@ -10,7 +10,7 @@ import {
   type ManifestVersion,
 } from '@shared/dataset'
 import type { Output } from '@shared/contracts'
-import { normalizeName } from '@shared/domain'
+import { listoneDiff, normalizeName } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { Db } from '../db/client'
 import {
@@ -294,15 +294,24 @@ export async function importDataset(
       .select({
         sourceId: player.sourceId,
         id: player.id,
+        name: player.name,
         delistedAt: player.delistedAt,
       })
       .from(player)
       .where(eq(player.seasonId, data.seasonId))
       .all()
 
-    const knownBefore = new Map(before.map((p) => [p.sourceId, p]))
-
     step(4, 'Giocatori e statistiche')
+
+    // The same numbers `listone-import.ts` shows in its preview and writes
+    // for the XLSX route, from the same function: two counts written in two
+    // places drift apart the day only one of them changes — the docblock on
+    // `listoneDiff` says as much.
+    const diff = listoneDiff(before, data.players)
+    added = diff.added
+    updated = diff.updated
+    restored = diff.restored
+    delisted = diff.delisted
 
     for (const p of data.players) {
       const columns = {
@@ -333,23 +342,20 @@ export async function importDataset(
         .values(columns)
         .onConflictDoUpdate({ target: [player.seasonId, player.sourceId], set: columns })
         .run()
-
-      const was = knownBefore.get(p.sourceId)
-      if (!was) added += 1
-      else {
-        updated += 1
-        if (was.delistedAt !== null) restored += 1
-      }
     }
 
     // Invariant 10. Nothing is deleted here, and nothing may be: purchases,
     // targets and plans point at these rows, and a player sold abroad in
     // September has to stay in the squad of whoever bought him in August.
+    //
+    // Only the write happens here now — the count above already is this same
+    // set, computed by `listoneDiff`. The guard against re-stamping someone
+    // already marked stays, because that one protects the column, not the
+    // number.
     const incoming = new Set(data.players.map((p) => p.sourceId))
     for (const p of before) {
       if (incoming.has(p.sourceId) || p.delistedAt !== null) continue
       tx.update(player).set({ delistedAt: now }).where(eq(player.id, p.id)).run()
-      delisted += 1
     }
 
     const idBySourceId = new Map(

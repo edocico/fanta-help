@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Figure from '@/components/Figure'
+import { basename } from '@/lib/format'
 import { call, IpcError } from '@/lib/ipc'
 import { errorMessages, teams } from '@shared/errors'
 import type { Output } from '@shared/contracts'
@@ -145,6 +146,14 @@ export default function ImportFlow({
             : report.statsUntouched === 1
               ? 'L’unica riga di storico non è stata toccata: il file delle quotazioni non contiene statistiche.'
               : `Le ${report.statsUntouched} righe di storico non sono state toccate: il file delle quotazioni non contiene statistiche.`}
+        </p>
+        {/* Not the full path: ninety characters that cannot be clicked help
+            nobody. The basename plus the folder said in words is enough to
+            find it, and it is the only thing this route says about the
+            backup that document 4 §6 requires before every import. */}
+        <p className="mt-1 text-base text-fg-muted">
+          Copia di sicurezza salvata: {basename(report.backup)}, nella cartella backups dei
+          dati dell’app.
         </p>
         <button className={PRIMARY} onClick={() => onDone(report)}>
           {doneLabel}

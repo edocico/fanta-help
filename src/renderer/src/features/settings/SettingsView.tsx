@@ -18,13 +18,21 @@ import { useUpdateStatus } from './useUpdateStatus'
  * league owns.
  */
 export default function SettingsView(): JSX.Element {
+  // One call and not one per tab: `Tab` used to run the hook itself, so
+  // visiting this screen mounted it here twice (once per tab, whether or not
+  // that tab needed it) on top of the two legitimate readers the hook's own
+  // docblock names — `UpdatesSection` and the sidebar entry. The dot is also
+  // no longer decided by matching `label` against a string: renaming a tab
+  // used to turn it off silently, with nothing failing.
+  const status = useUpdateStatus()
+
   return (
     <div className="mx-auto max-w-4xl px-6 py-8">
       <h1 className="font-display text-heading font-medium">Impostazioni</h1>
 
       <nav className="mt-4 flex gap-1 border-b border-line">
         <Tab to="dati" label="Dati" />
-        <Tab to="aggiornamenti" label="Aggiornamenti" />
+        <Tab to="aggiornamenti" label="Aggiornamenti" dot={status.state === 'ready'} />
         <InactiveTab label="Aspetto" />
         <InactiveTab label="Backup" />
       </nav>
@@ -36,8 +44,7 @@ export default function SettingsView(): JSX.Element {
   )
 }
 
-function Tab({ to, label }: { to: string; label: string }): JSX.Element {
-  const status = useUpdateStatus()
+function Tab({ to, label, dot = false }: { to: string; label: string; dot?: boolean }): JSX.Element {
   return (
     <NavLink
       to={to}
@@ -52,7 +59,7 @@ function Tab({ to, label }: { to: string; label: string }): JSX.Element {
       {label}
       {/* The same dot as the sidebar, and for the same reason: whoever lands
           here from the dot needs to see where to continue. */}
-      {label === 'Aggiornamenti' && status.state === 'ready' && (
+      {dot && (
         <>
           <span className="inline-block size-1.5 shrink-0 rounded-full bg-fg" />
           <span className="sr-only"> — un aggiornamento è pronto</span>

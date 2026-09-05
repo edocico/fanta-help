@@ -36,6 +36,18 @@ export function shortHash(hash: string): string {
 }
 
 /**
+ * L'ultimo segmento di un percorso, per mostrare un backup senza i novanta
+ * caratteri della cartella dati che lo precedono.
+ *
+ * Entrambi i separatori, non solo `/`: le due macchine di sviluppo sono
+ * Fedora e macOS, ma i pacchetti Windows di `.claude.local.md` esistono, e un
+ * percorso scritto lì porta `\`.
+ */
+export function basename(path: string): string {
+  return path.split(/[/\\]/).pop() ?? path
+}
+
+/**
  * Italian numerals, spelled as the mock of document 2 §4.4 spells them: `32`,
  * `9,12`, `+2,7`.
  *

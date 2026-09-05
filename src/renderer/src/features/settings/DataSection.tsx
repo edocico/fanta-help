@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Figure from '@/components/Figure'
 import ImportFlow from '@/features/data/ImportFlow'
 import { STATUS_LABELS } from '@/features/leagues/labels'
-import { call, IpcError } from '@/lib/ipc'
+import { basename } from '@/lib/format'
+import { call, IpcError, subscribe } from '@/lib/ipc'
 import { errorMessages } from '@shared/errors'
-import type { Output } from '@shared/contracts'
+import type { EventPayload, Output } from '@shared/contracts'
 
 const PRIMARY =
   'rounded-md bg-surface-raised px-3 py-1.5 text-base text-fg hover:bg-line disabled:opacity-40'
@@ -35,11 +36,12 @@ export default function DataSection(): JSX.Element {
   // orders by season, not by rowid.
   const current = installed.at(-1) ?? null
 
-  // The per-team report lives HERE and not inside "Listone installato": the
-  // §3.2 spec assigns it to an import's report, which is the moment the news
-  // is born, not to a standing view of roster state — that is work item B,
-  // together with release, refund and re-purchase. Mounting it at rest would
-  // build half of B without saying so.
+  // The per-team report lives HERE and not inside "Listone installato": §3.2
+  // of `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`
+  // assigns it to an import's report, which is the moment the news is born,
+  // not to a standing view of roster state — that is work item B, together
+  // with release, refund and re-purchase. Mounting it at rest would build
+  // half of B without saying so.
   const [justImported, setJustImported] = useState<string | null>(null)
 
   // Bare, like `ImportSession.tsx`, `ReportView.tsx` and `ReviewView.tsx`: a
@@ -189,9 +191,10 @@ function Installed({ season }: { season: Output<'dataset.list'>[number] }): JSX.
 
 /**
  * Who is no longer in the listone, and which rosters hold them. An import's
- * report, not a standing view: the §3.2 spec keeps that boundary, because
- * roster state against the current listone — and every consequence:
- * release, refund, re-purchase — is work item B.
+ * report, not a standing view: §3.2 of
+ * `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`
+ * keeps that boundary, because roster state against the current listone —
+ * and every consequence: release, refund, re-purchase — is work item B.
  */
 function Delisted({ seasonId }: { seasonId: string }): JSX.Element | null {
   const affected = useQuery({
@@ -264,6 +267,17 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [report, setReport] = useState<Output<'dataset.import'> | null>(null)
+  const [progress, setProgress] = useState<EventPayload<'dataset.progress'> | null>(null)
+
+  // The only one of the two import routes with no preview: reading the
+  // manifest, checking the sha256, decompressing, writing 524 players and
+  // 1417 rows of history and rebuilding the search index can take seconds
+  // with nothing else on screen — "Importo…" and nothing more. The five real
+  // step names already travel on `dataset.progress` (`dataset-import.ts`);
+  // this is the first place in the app that listens for them.
+  useEffect(() => {
+    return subscribe('dataset.progress', (next) => setProgress(next))
+  }, [])
 
   async function run(force: boolean): Promise<void> {
     setError(null)
@@ -275,6 +289,7 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
       // otherwise a second run left the first report on screen for the whole
       // "Importo…" wait, looking like it belonged to the run in progress.
       setReport(null)
+      setProgress(null)
       const result = await call('dataset.import', { dir: chosen.dir, force })
       setReport(result)
       // Not when `upToDate`: nothing was written, and calling `onDone` anyway
@@ -285,6 +300,9 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
       setError(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
     } finally {
       setBusy(false)
+      // Or the last step emitted — "Ricostruzione della ricerca" — would sit
+      // on screen forever, looking like the import never finished.
+      setProgress(null)
     }
   }
 
@@ -318,6 +336,15 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
         anteprima da confermare prima. «Reimporta comunque» riscrive anche se la versione è
         la stessa.
       </p>
+
+      {/* The one line that says the import is alive rather than stuck: this
+          route has no preview, so between the click and the report there is
+          otherwise nothing on screen but the button's own "Importo…". */}
+      {progress && (
+        <p className="mt-2 text-base text-fg-muted">
+          {progress.label} — passo {progress.done} di {progress.total}.
+        </p>
+      )}
 
       {error && <p className="mt-3 text-base text-blocking">{error}</p>}
 
@@ -363,6 +390,16 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
                 <dd><Figure value={report.stats} /></dd>
               </div>
             </dl>
+            {/* `backup` is only ever null in the `upToDate` branch above,
+                where nothing was written — this branch always has one, and
+                the guard here is only for the type. Not the full path: ninety
+                characters that cannot be clicked help nobody. */}
+            {report.backup !== null && (
+              <p className="mt-2 text-base text-fg-muted">
+                Copia di sicurezza salvata: {basename(report.backup)}, nella cartella backups
+                dei dati dell’app.
+              </p>
+            )}
           </>
         ))}
     </div>
