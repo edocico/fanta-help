@@ -1430,42 +1430,43 @@ export function boardGrid<T extends BoardCell>(
   return { groups, columns }
 }
 
-/* ------------------------------------------------ l'import del listone */
+/* ------------------------------------------------ the listone import */
 
-/** Una riga già nel database, con la sua marcatura. */
+/** A row already in the database, with its delisting mark. */
 export type ListoneKnown = { sourceId: number; name: string; delistedAt: number | null }
 
-/** Una riga del file che si sta per installare. */
+/** A row from the file about to be installed. */
 export type ListoneIncoming = { sourceId: number; name: string }
 
 export type ListoneDiff = {
   added: number
   updated: number
-  /** Chi c'era, non è nel file nuovo, e non era già marcato. */
+  /** Who was there, is not in the new file, and was not already marked. */
   delisted: number
-  /** Chi era marcato e ricompare: `delisted_at` torna a null. */
+  /** Who was marked and reappears: `delisted_at` goes back to null. */
   restored: number
   /**
-   * I nomi di chi sparisce, per esteso.
+   * The names of who is leaving, in full.
    *
-   * Un conteggio dice quanti, e a gennaio la domanda è *chi*: sono i giocatori
-   * che qualcuno ha in rosa.
+   * A count says how many, and in January the question is *who*: they are the
+   * players someone already has on their roster.
    */
   leaving: readonly ListoneIncoming[]
 }
 
 /**
- * Cosa cambierebbe installando un listone sopra quello che c'è già.
+ * What would change by installing a listone on top of the one already there.
  *
- * Esiste per essere chiamata due volte, dall'anteprima e dall'import, così i
- * numeri mostrati prima e quelli scritti dopo sono gli stessi per costruzione e
- * non due conteggi scritti in due posti.
+ * Exists to be called twice, by the preview and by the import, so the numbers
+ * shown beforehand and the ones written afterward are the same by construction
+ * and not two counts written in two places.
  *
- * Il caso per cui è stata scritta è quello che nessuno ha mai misurato: la prova
- * di stabilità degli Id del documento 5 fu fatta *fra* stagioni, e dentro una
- * stagione non esiste. Se Fantacalcio.it rinumerasse i giocatori a gennaio,
- * l'upsert su `(season_id, source_id)` non fallirebbe — inserirebbe un listone
- * intero e marcherebbe l'altro. Da qui esce come `added: 524, delisted: 524`.
+ * The case it was written for is the one nobody has ever measured: document
+ * 5's Id stability check was run *between* seasons, and inside a single season
+ * it doesn't exist. If Fantacalcio.it renumbered the players in January, the
+ * upsert on `(season_id, source_id)` would not fail — it would insert an
+ * entire listone and mark the other one. From here it comes out as
+ * `added: 524, delisted: 524`.
  */
 export function listoneDiff(
   known: readonly ListoneKnown[],
@@ -1489,9 +1490,9 @@ export function listoneDiff(
   const leaving = known
     .filter((k) => !arriving.has(k.sourceId) && k.delistedAt === null)
     .map((k) => ({ sourceId: k.sourceId, name: k.name }))
-    // Confronto di stringhe e non `localeCompare`: quello dipende dall'ICU del
-    // sistema, e questo progetto si sviluppa su due macchine. Un ordine che
-    // cambia fra le due farebbe fallire il test su una sola.
+    // String comparison and not `localeCompare`: that depends on the system's
+    // ICU, and this project is developed on two machines. An order that
+    // differs between the two would fail the test on only one of them.
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 
   return { added, updated, delisted: leaving.length, restored, leaving }

@@ -1805,9 +1805,9 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('un listone rinumerato si vede: tutti dentro e tutti fuori', () => {
-    // Il caso che nessuno ha mai misurato. L'upsert su (season_id, source_id)
-    // non fallirebbe: inserirebbe un listone intero e marcherebbe delisted_at
-    // su quello vecchio. Questa è la sola forma in cui si può vedere prima.
+    // The case nobody has ever measured. The upsert on (season_id, source_id)
+    // would not fail: it would insert an entire listone and mark delisted_at
+    // on the old one. This is the only form in which it can be seen beforehand.
     const d = listoneDiff(
       [noto(1, 'Maignan'), noto(2, 'Bastoni'), noto(3, 'Zirkzee')],
       [
@@ -1831,8 +1831,8 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('chi era già marcato e resta fuori non si conta una seconda volta', () => {
-    // Invariante 10: chi sparisce si marca e non si cancella. Al secondo import
-    // è ancora nella tabella, ma non è una notizia nuova.
+    // Invariant 10: whoever disappears gets marked, not deleted. By the second
+    // import they are still in the table, but it isn't news anymore.
     const d = listoneDiff(
       [noto(1, 'Maignan'), noto(7, 'Partito', 1_700_000_000_000)],
       [{ sourceId: 1, name: 'Maignan' }],
@@ -1847,9 +1847,9 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('ordina i nomi in modo indipendente dalla macchina', () => {
-    // `localeCompare` dipende dall'ICU del sistema, e questo progetto si
-    // sviluppa su Fedora e su macOS: un ordine che cambia fra le due farebbe
-    // fallire questo test su una sola delle due, che è il modo peggiore.
+    // `localeCompare` depends on the system's ICU, and this project is
+    // developed on Fedora and on macOS: an order that differs between the two
+    // would fail this test on only one of them, which is the worst way to fail.
     const d = listoneDiff(
       [noto(1, 'Zaccagni'), noto(2, 'Adli'), noto(3, 'Maignan')],
       [],
