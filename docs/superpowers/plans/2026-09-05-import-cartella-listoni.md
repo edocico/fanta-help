@@ -423,10 +423,12 @@ Atteso: **338 test in 16 file** (334 + 4).
 lo zero delle medie diventa un numero	s/row\.pv === 0 \? null : row\.mv/row.mv/
 lo zero della fantamedia diventa un numero	s/row\.pv === 0 \? null : row\.fm/row.fm/
 i rigori calciati e segnati si scambiano	s/penaltiesTaken: row\.rc/penaltiesTaken: row['r+']/
-il ruolo accetta qualunque stringa	s/r: z\.enum\(CLASSIC_ROLES\)/r: z.string()/
+il ruolo delle statistiche accetta qualunque stringa	s/(?<=const statistica = z)([\s\S]*?)r: z\.enum\(CLASSIC_ROLES\)/$1r: z.string()/
 ```
 
 **Ancora ogni espressione al codice, non al valore nudo.** `perl -0pi -e` senza `/g` sostituisce la **prima** occorrenza, e in questa repo la prima e' quasi sempre in un commento: il docblock dello zero delle medie nomina `Mv`, `Fm` e lo zero per esteso. Conta prima con `grep -c`.
+
+**Preso su questo file stesso, alla prima esecuzione.** `r: z.enum(CLASSIC_ROLES)` compare **due volte** in `listone.ts` dopo lo spostamento — una in `quotazione` e una in `statistica` — e la mutazione scritta sul valore nudo colpiva la prima, cioe' provava la guardia sbagliata. Moriva lo stesso, grazie a due prove preesistenti sulle quotazioni, quindi **sembrava** che la guardia delle statistiche fosse coperta. E' la forma peggiore: una mutazione che uccide per la ragione sbagliata dice che il test c'e' quando non c'e'. Verifica con `grep -c` **prima** di lanciarla: se il valore nudo lo conti due volte, l'espressione non e' ancorata abbastanza.
 
 ```bash
 bash .claude/skills/muta/muta.sh src/shared/listone.ts <scratchpad>/mutazioni.tsv src/shared/listone.test.ts
