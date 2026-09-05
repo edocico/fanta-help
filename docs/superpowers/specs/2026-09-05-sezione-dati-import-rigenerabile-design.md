@@ -18,7 +18,7 @@ hanno rischi, scadenze e perimetri diversi:
 |---|---|---|---|
 | **A** | Sezione Dati, import rigenerabile | I servizi esistono e sono idempotenti: manca la porta | nessuna, ma sblocca tutto |
 | **B** | Asta di riparazione: svincoli, rimborsi, prezzi minimi | `purchase`, i crediti, le invarianti d'asta | gennaio 2027 |
-| **C** | Lega multi-stagione con squadre variabili | 230 occorrenze di `leagueId` fra `main` e `shared`, 10 file del renderer | nessuna |
+| **C** | Lega multi-stagione con squadre variabili | 268 occorrenze di `leagueId` su 218 righe fra `main` e `shared`, 10 file del renderer | nessuna |
 
 **Ordine deciso: A, poi C, poi B.** L'asta vera del gruppo è a un mese o più di
 distanza e l'app non è ancora mai stata usata su dati veri, quindi C — che è
@@ -83,7 +83,7 @@ L'invariante lo bloccava e l'interfaccia non lo esponeva.
 
 ### 1.3 Il no-op silenzioso fra le due strade
 
-`listone-import.ts:245` scrive `datasetVersion: 'xlsx'` in inserimento, con il
+`listone-import.ts:247` scrive `datasetVersion: 'xlsx'` in inserimento, con il
 commento che spiega perché: «No manifest was involved, and saying 'v1' would claim
 otherwise». Il ramo `onConflictDoUpdate` accanto imposta soltanto
 `{ source: 'xlsx', importedAt: now }` e **lascia `dataset_version` com'era**.
@@ -118,7 +118,7 @@ e marcherebbe `delisted_at` sull'intero campionato, in una transazione sola e se
 fallire. Ogni acquisto continuerebbe a puntare a righe ormai delistate.
 
 **Il rimedio è spostare il confronto prima della scrittura.** I contatori
-`added / updated / delisted / restored` esistono già: `listone-import.ts:219-222`
+`added / updated / delisted / restored` esistono già: `listone-import.ts:220-223`
 li dichiara dentro `importListone`, li riempie durante la transazione e li
 restituisce nel rapporto — cioè *dopo* aver scritto. `previewListone`
 (`listone-import.ts:171-193`) non li calcola: torna colonne, righe valide, scarti e
@@ -140,7 +140,7 @@ nell'unico momento in cui è ancora reversibile.
 `/impostazioni/dati`, sottorotta di Impostazioni.
 
 Non è una scelta nuova: il documento 2 §3 assegna a Impostazioni quattro
-sottosezioni — Dati, Aggiornamenti, Aspetto, Backup (`02-flussi-e-schermate.md:118-122`)
+sottosezioni — Dati, Aggiornamenti, Aspetto, Backup (`02-flussi-e-schermate.md:117-122`)
 — e il §4.12 scrive «**Impostazioni → Dati.** Versione del listone installata,
 data, numero di giocatori. […] Sotto, il bottone per importare un XLSX»
 (`02-flussi-e-schermate.md:331`). Era progettata e non costruita.
@@ -233,7 +233,7 @@ spento con la ragione scritta, se dissentono vince il servizio e l'errore si ved
 Due modifiche, che rispondono a due bisogni diversi:
 
 1. `onConflictDoUpdate` di `season` imposta anche `datasetVersion: 'xlsx'`. È la
-   correzione: la ragione scritta a `listone-import.ts:245` vale in entrambi i rami.
+   correzione: la ragione scritta a `listone-import.ts:246-247` vale in entrambi i rami.
 2. `dataset.import` accetta una forzatura esplicita, perché una sezione che si
    chiama «rigenera» deve poter riscrivere anche una versione identica — dopo un
    ripristino, dopo un dubbio. Senza, l'unica risposta possibile a «rifallo» è
