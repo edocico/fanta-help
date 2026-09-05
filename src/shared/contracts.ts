@@ -607,6 +607,20 @@ export const contracts = {
   },
 
   /**
+   * Opens the directory picker in the main process. Null if cancelled.
+   *
+   * Twin of `listone.pick`, and for the same reason: the renderer never names a
+   * path of its own, asks for the dialog and receives the one that was actually
+   * chosen. A directory, not a file, because `dataset.import` wants the one
+   * containing `manifest.json`, which the download of T7b will replace with the
+   * fixed URL of document 4 §9.
+   */
+  'dataset.pick': {
+    input: z.void(),
+    output: z.object({ dir: z.string() }).nullable(),
+  },
+
+  /**
    * `dir` is the folder holding `manifest.json`, which the download of T7b will
    * replace with the fixed URL of document 4 §9. Until then it is the only way to
    * point the app at a dataset, and it is why this channel takes a path at all.

@@ -86,6 +86,8 @@ export type HandlerContext = {
   update: UpdateService
   /** The native file dialog. Null when it was cancelled. */
   chooseXlsx: () => Promise<string | null>
+  /** The directory picker for a dataset. Null if cancelled. */
+  chooseDir: () => Promise<string | null>
   /**
    * Opening a workbook needs exceljs, 22 MB of it. Injected rather than imported
    * so this file's runtime graph stays what coverage.test.ts can load on Node in
@@ -190,6 +192,11 @@ export const handlers: HandlerMap = {
   'team.update': (input, ctx) => updateTeam(input, ctx.db),
   'team.delete': (input, ctx) => deleteTeam(input, ctx.db),
   'team.reorder': (input, ctx) => reorderTeams(input, ctx.db),
+
+  'dataset.pick': async (_input, ctx) => {
+    const dir = await ctx.chooseDir()
+    return dir === null ? null : { dir }
+  },
 
   'dataset.import': (input, ctx) =>
     importDataset(input, {

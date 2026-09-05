@@ -219,6 +219,20 @@ void app.whenReady().then(() => {
         return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
       },
       /**
+       * The directory of a dataset, i.e. the one containing `manifest.json`.
+       *
+       * `openDirectory` rather than `openFile`: pointing to the manifest and then
+       * rising to the directory would work, but would require whoever imports to
+       * know what a file the service finds by itself is called.
+       */
+      chooseDir: async () => {
+        const chosen = await dialog.showOpenDialog({
+          title: 'Scegli la cartella del dataset',
+          properties: ['openDirectory'],
+        })
+        return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
+      },
+      /**
        * Dove salvare un export, col nome proposto dal servizio.
        *
        * `showSaveDialog` non scrive niente: torna un percorso, e il file lo
