@@ -16,6 +16,7 @@ import {
   updatePurchase,
 } from '../services/auction'
 import { importDataset } from '../services/dataset-import'
+import { affectedByDelisting } from '../services/delisted'
 import type { UpdateService } from '../services/update'
 import type { SnapshotIoContext } from '../services/snapshot-io'
 import { crystallise, listSnapshots, readSnapshot, reopen } from '../services/snapshot'
@@ -204,6 +205,8 @@ export const handlers: HandlerMap = {
       backup: ctx.backup,
       emit: (progress) => ctx.emit('dataset.progress', progress),
     }),
+
+  'dataset.affected': (input, ctx) => affectedByDelisting(input, ctx.db),
 
   'listone.pick': async (_input, ctx) => {
     const filePath = await ctx.chooseXlsx()

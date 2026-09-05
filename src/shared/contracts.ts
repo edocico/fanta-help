@@ -642,6 +642,51 @@ export const contracts = {
     output: importReport,
   },
 
+  /**
+   * Who dropped off a season's list, and which rosters hold them.
+   *
+   * Exists for the report of an import: `delisted_at` is a fact about the
+   * player, and the question that matters after a January re-import is whose
+   * roster it lands in. The signal already reaches the screen in six views,
+   * but one cell at a time.
+   *
+   * Read-only and no consequence: release, refund and re-purchase are other
+   * work. Here we only look.
+   */
+  'dataset.affected': {
+    input: z.object({ seasonId: z.string() }),
+    output: z.object({
+      /** How many players of the season carry a `delisted_at`, in total. */
+      delisted: z.number().int(),
+      leagues: z.array(
+        z.object({
+          leagueId: z.number().int(),
+          leagueName: z.string(),
+          status: LEAGUE_STATUS,
+          teams: z.array(
+            z.object({
+              teamId: z.number().int(),
+              teamName: z.string(),
+              players: z.array(
+                z.object({
+                  playerId: z.number().int(),
+                  name: z.string(),
+                  /**
+                   * The price paid, the only thing besides the name this
+                   * report prints. The slot's role is absent: nobody reads
+                   * it, and a field nobody reads is indistinguishable from a
+                   * broken one.
+                   */
+                  price: z.number().int(),
+                }),
+              ),
+            }),
+          ),
+        }),
+      ),
+    }),
+  },
+
   /** Opens the native file dialog in the main process. Null if it was cancelled. */
   'listone.pick': {
     input: z.void(),
