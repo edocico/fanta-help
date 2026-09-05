@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { queryClient } from './lib/query'
 import AppShell from './components/AppShell'
 import AuctionView from './features/auction/AuctionView'
@@ -11,7 +11,9 @@ import LeagueView from './features/leagues/LeagueView'
 import Wizard from './features/leagues/Wizard'
 import PlansView from './features/plans/PlansView'
 import PlayersView from './features/players/PlayersView'
+import DataSection from './features/settings/DataSection'
 import SettingsView from './features/settings/SettingsView'
+import UpdatesSection from './features/settings/UpdatesSection'
 import TargetsView from './features/targets/TargetsView'
 import { call } from './lib/ipc'
 import { TooltipProvider } from './components/ui/tooltip'
@@ -51,7 +53,15 @@ export default function App(): JSX.Element {
               <Route path="/lega/:id/revisione" element={<ReviewView />} />
               <Route path="/lega/:id/resoconto" element={<ReportView />} />
               <Route path="/giocatori" element={<PlayersView />} />
-              <Route path="/impostazioni" element={<SettingsView />} />
+              <Route path="/impostazioni" element={<SettingsView />}>
+                {/* The index route goes to Updates and not Data, even though
+                    §3 lists Data first: the sidebar entry carries a dot when
+                    an update is ready, and landing anywhere else would
+                    promise one thing and show another. */}
+                <Route index element={<Navigate to="aggiornamenti" replace />} />
+                <Route path="dati" element={<DataSection />} />
+                <Route path="aggiornamenti" element={<UpdatesSection />} />
+              </Route>
             </Route>
           </Routes>
         </HashRouter>
