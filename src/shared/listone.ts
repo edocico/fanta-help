@@ -33,9 +33,11 @@ const whole = z.preprocess(toNumber, z.number().int())
 const filled = z.string().trim().min(1)
 
 /**
- * Exported so the statistiche schema, which only the pipeline needs, coerces
- * cells by the same rules. Duplicating them is how one file starts accepting a
- * decimal comma and the other stops.
+ * Exported so the statistiche schema, which lives right below, coerces cells by
+ * the same rules. Duplicating them is how one file starts accepting a decimal
+ * comma and the other stops — and now that both the offline pipeline and the
+ * in-app import read `statistica` from here, that would be two processes
+ * disagreeing instead of one file.
  */
 export const cell = { decimal, whole, filled }
 
@@ -107,6 +109,57 @@ export const QUOTAZIONI_COLUMNS = [
   'FVM',
   'FVM M',
 ]
+
+export const statistica = z
+  .object({
+    id: whole,
+    r: z.enum(CLASSIC_ROLES),
+    nome: filled,
+    squadra: filled,
+    pv: whole,
+    mv: decimal,
+    fm: decimal,
+    gf: whole,
+    gs: whole,
+    rp: whole,
+    rc: whole,
+    'r+': whole,
+    'r-': whole,
+    ass: whole,
+    amm: whole,
+    esp: whole,
+    au: whole,
+  })
+  .transform((row) => ({
+    sourceId: row.id,
+    name: row.nome,
+    team: row.squadra,
+    roleClassic: row.r,
+    matchesRated: row.pv, // 'Pv': matches WITH A VOTE, not appearances
+    /**
+     * A player with no rated match has `Mv 0` and `Fm 0` in the file, and zero is
+     * not an average — it is how the file spells "no data". Kept as 0 it would
+     * rank him below everyone who actually played badly, which is the opposite of
+     * what it means. Document 4 §4 wants the dataset faithful, and null is the
+     * faithful reading of that cell.
+     */
+    avgVote: row.pv === 0 ? null : row.mv,
+    fantaAvg: row.pv === 0 ? null : row.fm,
+    goals: row.gf,
+    goalsConceded: row.gs,
+    penaltiesSaved: row.rp, // 'Rp' parati
+    penaltiesTaken: row.rc, // 'Rc' calciati
+    penaltiesScored: row['r+'],
+    penaltiesMissed: row['r-'],
+    assists: row.ass,
+    yellowCards: row.amm,
+    redCards: row.esp,
+    ownGoals: row.au,
+  }))
+
+export type Statistica = z.infer<typeof statistica>
+
+export const STATISTICHE_COLUMNS = ['Id', 'R', 'Nome', 'Squadra', 'Pv', 'Mv', 'Fm', 'Gf', 'Gs', 'Rp', 'Rc', 'R+', 'R-', 'Ass', 'Amm', 'Esp', 'Au']
 
 /** The columns that identify the header row, per document 4 §6. */
 export const LISTONE_MARKERS = ['Id', 'Nome', 'Squadra']

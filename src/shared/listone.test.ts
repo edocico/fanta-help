@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectRows, quotazione, QUOTAZIONI_COLUMNS, seasonFromFilename } from './listone'
+import { collectRows, quotazione, QUOTAZIONI_COLUMNS, seasonFromFilename, statistica, STATISTICHE_COLUMNS } from './listone'
 import type { Sheet } from './sheet'
 
 /**
@@ -119,5 +119,73 @@ describe('rolesMantra', () => {
 
   it('still refuses a role that is not a role', () => {
     expect(() => parse('Dd;Zz')).toThrow()
+  })
+})
+
+const STATISTICHE_HEADERS = [
+  'Id', 'R', 'Rm', 'Nome', 'Squadra', 'Pv', 'Mv', 'Fm',
+  'Gf', 'Gs', 'Rp', 'Rc', 'R+', 'R-', 'Ass', 'Amm', 'Esp', 'Au',
+]
+
+function statRow(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 1, r: 'A', rm: 'Pc', nome: 'Tizio', squadra: 'Inter',
+    pv: 3, mv: 6, fm: 7, gf: 2, gs: 0, rp: 0, rc: 1, 'r+': 1, 'r-': 0,
+    ass: 1, amm: 2, esp: 0, au: 0, ...over,
+  }
+}
+
+describe('lo schema delle statistiche', () => {
+  /**
+   * The header the real files carry has eighteen columns; the schema asks for
+   * seventeen. `Rm` — the Mantra role — is in the file and unused here, and
+   * `collectRows` has to let it pass rather than treat the sheet as unknown.
+   * Measured: all four Statistiche files carry it, in third position.
+   */
+  it('ignora la colonna Rm, che il file ha e lo schema non chiede', () => {
+    const out = collectRows(sheet(STATISTICHE_HEADERS, [statRow()]), statistica, STATISTICHE_COLUMNS)
+    expect(out.missing).toEqual([])
+    expect(out.rejected).toEqual([])
+    expect(out.rows[0]).toMatchObject({ sourceId: 1, name: 'Tizio', assists: 1, yellowCards: 2 })
+  })
+
+  /**
+   * The likeliest wrong file: the two sit in the same download folder, and the
+   * quotazioni sheet has no `Pv`. The app shows this in the preview rather than
+   * refusing silently, so the list of missing names has to be right.
+   */
+  it('su un foglio di quotazioni elenca le colonne che mancano', () => {
+    const out = collectRows(
+      sheet(['Id', 'R', 'Nome', 'Squadra'], [{ id: 1, r: 'A', nome: 'Tizio', squadra: 'Inter' }]),
+      statistica,
+      STATISTICHE_COLUMNS,
+    )
+    expect(out.missing).toContain('Pv')
+    expect(out.missing).toContain('Fm')
+    expect(out.rows).toEqual([])
+  })
+
+  it('rifiuta una riga con un ruolo che non esiste, e dice quale riga', () => {
+    const out = collectRows(
+      sheet(STATISTICHE_HEADERS, [statRow(), statRow({ id: 2, r: 'Z' })]),
+      statistica,
+      STATISTICHE_COLUMNS,
+    )
+    expect(out.rows).toHaveLength(1)
+    expect(out.rejected).toHaveLength(1)
+    expect(out.rejected[0]).toContain('riga')
+  })
+
+  /**
+   * `Rc` is what the penalty-taker guess reads, and a decimal comma in an
+   * Italian export is the way a whole number stops being one.
+   */
+  it('legge i numeri scritti con la virgola', () => {
+    const out = collectRows(
+      sheet(STATISTICHE_HEADERS, [statRow({ mv: '6,5', fm: '7,25' })]),
+      statistica,
+      STATISTICHE_COLUMNS,
+    )
+    expect(out.rows[0]).toMatchObject({ avgVote: 6.5, fantaAvg: 7.25 })
   })
 })

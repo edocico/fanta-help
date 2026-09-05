@@ -1,24 +1,25 @@
 import { z } from 'zod'
-import { CLASSIC_ROLES } from '@shared/domain'
 import {
-  cell,
   collectRows,
   LISTONE_MARKERS,
   MAX_REJECTED_ROWS,
   QUOTAZIONI_COLUMNS,
   quotazione,
+  statistica,
+  STATISTICHE_COLUMNS,
   type Quotazione,
+  type Statistica,
 } from '@shared/listone'
 import { readSheet, type Sheet } from './xlsx'
 
 /**
  * Stage 1 of document 4: the two Fantacalcio.it files.
  *
- * The quotazioni half moved to `@shared/listone` when T8 taught the app to read
- * the same file: robustness rules that two programs apply to one file have to be
- * one implementation, or the pipeline and the app end up disagreeing about what a
- * listone says. What stays here is the statistiche schema, which only this side
- * reads, and the pipeline's policy on a bad row — print it and stop.
+ * Both schemas live in `@shared/listone` now: robustness rules that two programs
+ * apply to one file have to be one implementation, or the pipeline and the app
+ * end up disagreeing about what a listone says. Quotazioni moved when T8 taught
+ * the app to read that file, statistiche when the app learned to read this one
+ * too. What stays here is the pipeline's policy on a bad row — print it and stop.
  */
 
 /**
@@ -30,59 +31,7 @@ import { readSheet, type Sheet } from './xlsx'
  */
 z.config(z.locales.it())
 
-const { decimal, whole, filled } = cell
-
-const statistica = z
-  .object({
-    id: whole,
-    r: z.enum(CLASSIC_ROLES),
-    nome: filled,
-    squadra: filled,
-    pv: whole,
-    mv: decimal,
-    fm: decimal,
-    gf: whole,
-    gs: whole,
-    rp: whole,
-    rc: whole,
-    'r+': whole,
-    'r-': whole,
-    ass: whole,
-    amm: whole,
-    esp: whole,
-    au: whole,
-  })
-  .transform((row) => ({
-    sourceId: row.id,
-    name: row.nome,
-    team: row.squadra,
-    roleClassic: row.r,
-    matchesRated: row.pv, // 'Pv': matches WITH A VOTE, not appearances
-    /**
-     * A player with no rated match has `Mv 0` and `Fm 0` in the file, and zero is
-     * not an average — it is how the file spells "no data". Kept as 0 it would
-     * rank him below everyone who actually played badly, which is the opposite of
-     * what it means. Document 4 §4 wants the dataset faithful, and null is the
-     * faithful reading of that cell.
-     */
-    avgVote: row.pv === 0 ? null : row.mv,
-    fantaAvg: row.pv === 0 ? null : row.fm,
-    goals: row.gf,
-    goalsConceded: row.gs,
-    penaltiesSaved: row.rp, // 'Rp' parati
-    penaltiesTaken: row.rc, // 'Rc' calciati
-    penaltiesScored: row['r+'],
-    penaltiesMissed: row['r-'],
-    assists: row.ass,
-    yellowCards: row.amm,
-    redCards: row.esp,
-    ownGoals: row.au,
-  }))
-
-export type { Quotazione }
-export type Statistica = z.infer<typeof statistica>
-
-const STATISTICHE_COLUMNS = ['Id', 'R', 'Nome', 'Squadra', 'Pv', 'Mv', 'Fm', 'Gf', 'Gs', 'Rp', 'Rc', 'R+', 'R-', 'Ass', 'Amm', 'Esp', 'Au']
+export type { Quotazione, Statistica }
 
 /**
  * The pipeline's policy on what `collectRows` reports.
