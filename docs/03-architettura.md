@@ -270,7 +270,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-Una quarantina, raggruppati per prefisso.
+49, raggruppati per prefisso.
 
 ```
 app.instance

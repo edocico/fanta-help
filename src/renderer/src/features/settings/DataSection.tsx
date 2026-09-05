@@ -57,11 +57,20 @@ export default function DataSection(): JSX.Element {
   // build half of B without saying so.
   const [justImported, setJustImported] = useState<string | null>(null)
 
+  // Bare, like `ImportSession.tsx`, `ReportView.tsx` and `ReviewView.tsx`: a
+  // listone import is more global than any mutation those three answer for —
+  // it can rewrite `name`, `teamName`, `teamCode` and `qtClassicCurrent` on
+  // every player, and those four columns also travel on `target.list` and
+  // `plan.list` rows (`contracts.ts`), which a narrower list here would keep
+  // missing exactly as it did before. Listing channels one by one is a bet
+  // that nobody adds a fifth cache that reads the listone; the bare call
+  // never loses that bet.
+  const invalidateAfterImport = (): void => {
+    void qc.invalidateQueries()
+  }
+
   const afterImport = (seasonId: string): void => {
-    void qc.invalidateQueries({ queryKey: ['dataset.list'] })
-    void qc.invalidateQueries({ queryKey: ['dataset.affected'] })
-    void qc.invalidateQueries({ queryKey: ['player.list'] })
-    void qc.invalidateQueries({ queryKey: ['league.list'] })
+    invalidateAfterImport()
     setJustImported(seasonId)
     setRound((n) => n + 1)
   }
@@ -88,6 +97,15 @@ export default function DataSection(): JSX.Element {
         <ImportFlow
           key={round}
           doneLabel="Fatto"
+          // Invalidates as soon as the import succeeds, not only once "Fatto"
+          // is clicked: `Installed` above reads `dataset.list` and
+          // `dataset.affected`, and between success and that click it would
+          // otherwise still show the version, date and count from before —
+          // stale, sitting right above a report that already says otherwise.
+          // `afterImport` also remounts `ImportFlow` via `round`, which would
+          // wipe the very report this callback fires from; only the
+          // invalidation belongs here.
+          onImported={invalidateAfterImport}
           onDone={(report) => afterImport(report.seasonId)}
         />
       </section>
@@ -225,9 +243,16 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
       const chosen = await call('dataset.pick')
       if (!chosen) return // cancelled: not an error
       setBusy(true)
+      // Cleared once a real import is starting, not before the cancel check:
+      // otherwise a second run left the first report on screen for the whole
+      // "Importo…" wait, looking like it belonged to the run in progress.
+      setReport(null)
       const result = await call('dataset.import', { dir: chosen.dir, force })
       setReport(result)
-      onDone(result.seasonId)
+      // Not when `upToDate`: nothing was written, and calling `onDone` anyway
+      // invalidated caches and popped "Fuori dal listone" with rosters, as if
+      // an import had actually happened.
+      if (!result.upToDate) onDone(result.seasonId)
     } catch (e) {
       setError(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
     } finally {
@@ -271,17 +296,32 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
             <p className="mt-3 text-base text-fg-muted">
               {report.seasonId} aggiornata alla versione {report.version}.
             </p>
-            {/* Labels and figures, not a sentence, for the same reason as
-                the other two times in this file: here the figures are TWO
-                and independent, so a sentence would have four agreement
-                combinations and get three of them wrong. "1 giocatori, 1
-                righe di storico" is the defect that in this repo has come
-                out of three different pieces of code in three tasks
-                running. */}
+            {/* Labels and figures, not a sentence, for the same reason as the
+                other two times in this file. And all four of `added`,
+                `updated`, `delisted` and `restored`, not the two-figure
+                summary this used to stop at: `dataset.import` marks
+                `delisted_at` with the same arithmetic, on the same
+                `source_id`s, from the same Fantacalcio.it files as the XLSX
+                path — a renumbered listone is exactly as dangerous here, and
+                this report is the only net this route has, since it writes
+                with no preview and no diff shown first. If `delisted` comes
+                back high, it has to be sitting right here to be seen at all. */}
             <dl className="mt-2 grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
               <div>
-                <dt className="label text-micro text-fg-muted">giocatori</dt>
-                <dd><Figure value={report.added + report.updated} /></dd>
+                <dt className="label text-micro text-fg-muted">nuovi</dt>
+                <dd><Figure value={report.added} /></dd>
+              </div>
+              <div>
+                <dt className="label text-micro text-fg-muted">aggiornati</dt>
+                <dd><Figure value={report.updated} /></dd>
+              </div>
+              <div>
+                <dt className="label text-micro text-fg-muted">in uscita</dt>
+                <dd><Figure value={report.delisted} /></dd>
+              </div>
+              <div>
+                <dt className="label text-micro text-fg-muted">rientrati</dt>
+                <dd><Figure value={report.restored} /></dd>
               </div>
               <div>
                 <dt className="label text-micro text-fg-muted">storico</dt>

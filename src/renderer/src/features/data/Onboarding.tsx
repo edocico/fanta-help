@@ -22,9 +22,14 @@ export default function Onboarding({ onDone }: { onDone: () => void }): JSX.Elem
   return (
     <div className="min-h-screen bg-surface text-fg">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <h1 className="font-display text-heading font-medium">
-          {imported ? 'Listone importato' : 'Servono i giocatori'}
-        </h1>
+        {/* No title once imported: `ImportFlow` below renders its own
+            "Listone importato" heading the moment `report` is set, and a
+            second copy of the same phrase stacked right above it is the seam
+            of this component having been split out of `Onboarding`, not two
+            separate facts worth saying twice. */}
+        {!imported && (
+          <h1 className="font-display text-heading font-medium">Servono i giocatori</h1>
+        )}
 
         {/* The two proposals disappear once the import succeeds: offering an
             unavailable download above a report that says the players are

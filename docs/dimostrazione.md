@@ -299,7 +299,7 @@ I backup automatici dell'import stanno in `<userData>/backups/`, tenuti a dieci.
 | `NODE_MODULE_VERSION mismatch` | la riga dell'ABI in §3 | `npx electron-builder install-app-deps` |
 | Comando o import che non risolve | `git log --oneline -3` contro `ls node_modules` | `npm ci` e poi `install-app-deps` |
 | Parte vuota: nessuna lega, nessun giocatore | il percorso in §6 | è la cartella sbagliata: in sviluppo il suffisso ` (dev)` |
-| L'import dice `DATASET_LOCKED` | lo stato della lega, §6 | c'è un'asta aperta: importa su una copia senza aste |
+| L'import dice `DATASET_LOCKED` | lo stato della lega, §6 | c'è un'asta aperta o una revisione in corso su quella stagione: importa su una copia senza leghe in quello stato |
 | La lista sembra congelata sulle prime righe | la finestra è davanti? | è occlusa: niente eventi di scorrimento. Portala davanti |
 | `.deb` che non si costruisce | — | `sudo dnf install libxcrypt-compat`. L'AppImage non ne ha bisogno |
 

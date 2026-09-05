@@ -60,6 +60,11 @@ export default function ImportFlow({
       const chosen = await call('listone.pick')
       if (!chosen) return // cancelled: not an error, and not worth a message
       setBusy(true)
+      // Cleared before the read, not after a failure: if `listone.preview`
+      // throws, leaving the old file's panel up would show the new error
+      // sitting on top of a description of a different file.
+      setFilePath(null)
+      setPreview(null)
       const read = await call('listone.preview', { filePath: chosen.filePath })
       setFilePath(chosen.filePath)
       setPreview(read)
@@ -92,18 +97,27 @@ export default function ImportFlow({
   // Null also when the typed season is not installed, which is the case where
   // there is nothing to compare against and nothing that could be locked.
   const chosen: SeasonRow | null = preview?.seasons.find((s) => s.id === seasonId) ?? null
+  const seasonWellFormed = SEASON.test(seasonId)
+  // A well-formed season nobody has installed yet is not an error — `season.id`
+  // gets minted the moment the import writes, exactly as invariant 17 in
+  // document 1 §5 expects for the very first season. `chosen` stays null and
+  // `canImport` below stays open for it: the loose `== null` lets `undefined`
+  // (no matching row) through the same door as an explicit `locked: null`.
+  const seasonUnknown = seasonWellFormed && chosen === null
   const canImport =
-    preview !== null &&
-    preview.refusal === null &&
-    SEASON.test(seasonId) &&
-    chosen?.locked == null
+    preview !== null && preview.refusal === null && seasonWellFormed && chosen?.locked == null
 
   if (report) {
     return (
       <div>
         <h2 className="text-title font-medium">Listone importato</h2>
         <p className="mt-2 text-base text-fg-muted">
-          {report.label} ·{' '}
+          {/* The season by its id, not its label: `DataSection` names the same
+              season by `seasonId` two sections below, and the two screens
+              disagreeing on "Serie A 2026/27" versus "2026-27" in the same
+              settings page is worse than either alone. `dataset.import` has
+              no label to offer, so the id is the one both sides can say. */}
+          {report.seasonId} ·{' '}
           {report.added + report.updated === 1
             ? '1 giocatore'
             : `${report.added + report.updated} giocatori`}
@@ -111,6 +125,11 @@ export default function ImportFlow({
           {report.teams === 1 ? '1 squadra' : `${report.teams} squadre`}
           {'.'}
         </p>
+        {report.seasonCreated && (
+          <p className="mt-1 text-base text-fg-muted">
+            È una stagione nuova: prima di questo import non esisteva.
+          </p>
+        )}
         {report.delisted > 0 && (
           <p className="mt-1 text-base text-fg-muted">
             {report.delisted === 1
@@ -211,6 +230,26 @@ export default function ImportFlow({
                 onChange={(e) => setSeasonId(e.target.value.trim())}
                 placeholder="2026-27"
               />
+              {/* Document 2 §3.4: the button turns itself off with the reason
+                  written next to it. `chosen?.locked` below already does this
+                  for a season that exists and is busy; these three cover why
+                  it is off before a season is even chosen — and the one case
+                  where it stays ON but the choice is worth naming out loud. */}
+              {seasonId === '' ? (
+                <p className="mt-2 text-base text-fg-muted">
+                  Scrivi la stagione, per esempio 2026-27.
+                </p>
+              ) : !seasonWellFormed ? (
+                <p className="mt-2 text-base text-blocking">
+                  La stagione deve avere la forma 2026-27.
+                </p>
+              ) : (
+                seasonUnknown && (
+                  <p className="mt-2 text-base text-fg-muted">
+                    Non è fra le stagioni installate: l’import ne creerà una nuova.
+                  </p>
+                )
+              )}
               {preview.seasons.length > 0 && (
                 <p className="mt-2 text-base text-fg-muted">
                   già installate:{' '}

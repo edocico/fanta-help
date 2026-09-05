@@ -410,7 +410,8 @@ Ogni riga è un comportamento da implementare, non un suggerimento.
 | Prezzo sotto la puntata minima | Bloccata | "La puntata minima è 1" |
 | Rosa completa | La squadra sparisce dal selettore | "Zona Cesarini ha completato la rosa" |
 | Chiudi asta con rose incomplete | Permesso, con avviso | "3 squadre hanno slot liberi. Chiudere lo stesso?" |
-| Import listone con asta in corso, in revisione o chiusa | Bloccato | "Non puoi aggiornare il listone con un'asta aperta o in revisione." |
+| Import listone con una lega della stessa stagione in asta | Bloccato | "«Real Fanta» ha un'asta in corso su questa stagione. Aggiorna il listone quando ha finito." |
+| Import listone con una lega della stessa stagione in revisione | Bloccato | "«Real Fanta» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso." |
 | Giocatore infortunato in asta | Segnalato, mai bloccante | "Infortunato · rientro previsto a novembre · dato di 2 giorni fa" |
 | Dati infortuni non disponibili | Colonna e avviso assenti, nessun errore | nessuno |
 | Chiave API assente o rifiutata | Detto una volta nelle impostazioni | "La chiave non è valida. Gli infortuni restano nascosti." |
