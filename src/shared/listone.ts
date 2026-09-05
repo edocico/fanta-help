@@ -120,6 +120,16 @@ export const LISTONE_MARKERS = ['Id', 'Nome', 'Squadra']
  */
 export const MAX_REJECTED_ROWS = 5
 
+/**
+ * How many departing names the preview carries in full.
+ *
+ * Same reasoning as `MAX_REJECTED_ROWS`: enough to recognise a real January —
+ * where they leave in tens or twenties — and not enough to become the screen
+ * when the listone has been renumbered and five hundred leave at once. The
+ * total travels separately, and that is what tells the two cases apart.
+ */
+export const MAX_LEAVING_SHOWN = 40
+
 export type RowOutcome<T> = {
   rows: T[]
   /** Columns the caller asked for that the sheet does not carry. */

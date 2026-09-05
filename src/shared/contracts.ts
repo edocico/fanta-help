@@ -168,12 +168,46 @@ const listonePreview = z.object({
   file: z.string(),
   /** Only ever a proposal: the file does not say its season reliably. */
   seasonGuess: z.string().nullable(),
+  /**
+   * Every season already installed, with what would happen to it.
+   *
+   * The comparison lives here and not at the root because the season is
+   * chosen by whoever imports, in a field, after seeing the preview: a
+   * single answer would hold for the season guessed from the file name and
+   * would lie the moment that field changes.
+   */
   seasons: z.array(
     z.object({
       id: z.string(),
       label: z.string(),
       /** History rows this season already has. An XLSX import leaves them alone. */
       stats: z.number().int(),
+      /**
+       * What installing this file on this season would change.
+       *
+       * Null when the file cannot be imported: with zero rows read the
+       * comparison would say the whole championship is leaving, which is
+       * true and useless.
+       */
+      diff: z
+        .object({
+          added: z.number().int(),
+          updated: z.number().int(),
+          delisted: z.number().int(),
+          restored: z.number().int(),
+          /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
+          leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
+        })
+        .nullable(),
+      /**
+       * Why importing onto this season would be refused, as data.
+       *
+       * Same shape as `refusal`: an `AppError` that travels instead of
+       * being thrown, so the interface can grey out the button with the
+       * reason written beside it. The service checks again regardless —
+       * rule 2.
+       */
+      locked: appErrorShape.nullable(),
     }),
   ),
   headerRow: z.number().int().nullable(),

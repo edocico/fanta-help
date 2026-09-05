@@ -1,11 +1,12 @@
 import { basename } from 'node:path'
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { Output } from '@shared/contracts'
-import { normalizeName } from '@shared/domain'
+import { listoneDiff, normalizeName, type ListoneIncoming } from '@shared/domain'
 import { appError, DomainError, raise, type AppError } from '@shared/errors'
 import {
   collectRows,
   LISTONE_MARKERS,
+  MAX_LEAVING_SHOWN,
   MAX_REJECTED_ROWS,
   QUOTAZIONI_COLUMNS,
   quotazione,
@@ -25,7 +26,7 @@ import {
   season,
   serieATeam,
 } from '../db/schema'
-import { refuseIfFrozen } from './dataset-import'
+import { frozenBy, refuseIfFrozen } from './dataset-import'
 
 /**
  * The XLSX import of document 4 §6, "Dal file XLSX".
@@ -132,8 +133,19 @@ async function read(file: string, ctx: ListoneContext): Promise<Reading> {
   }
 }
 
-/** The seasons already installed, with how much history each would keep. */
-function installedSeasons(db: Db): ListonePreview['seasons'] {
+/**
+ * The seasons already installed, with how much history each would keep, what
+ * this file would change on it, and whether an auction is currently running
+ * on it.
+ *
+ * `incoming` is null when the file cannot be imported: then the comparison is
+ * skipped, because with zero rows read it would say the whole championship is
+ * leaving.
+ */
+function installedSeasons(
+  db: Db,
+  incoming: readonly ListoneIncoming[] | null,
+): ListonePreview['seasons'] {
   return db
     .select()
     .from(season)
@@ -157,7 +169,35 @@ function installedSeasons(db: Db): ListonePreview['seasons'] {
         )
         .get()
 
-      return { id: s.id, label: s.label, stats: counted?.n ?? 0 }
+      const known = db
+        .select({
+          sourceId: player.sourceId,
+          name: player.name,
+          delistedAt: player.delistedAt,
+        })
+        .from(player)
+        .where(eq(player.seasonId, s.id))
+        .all()
+
+      const full = incoming === null ? null : listoneDiff(known, incoming)
+      const busy = frozenBy(db, s.id)
+
+      return {
+        id: s.id,
+        label: s.label,
+        stats: counted?.n ?? 0,
+        diff:
+          full === null
+            ? null
+            : {
+                added: full.added,
+                updated: full.updated,
+                delisted: full.delisted,
+                restored: full.restored,
+                leaving: full.leaving.slice(0, MAX_LEAVING_SHOWN),
+              },
+        locked: busy === null ? null : appError('DATASET_LOCKED', busy),
+      }
     })
 }
 
@@ -178,7 +218,10 @@ export async function previewListone(
   return {
     file,
     seasonGuess: seasonFromFilename(file),
-    seasons: installedSeasons(ctx.db),
+    // The comparison only if the file can be installed at all: `refusal` not
+    // null means zero valid rows or missing columns, and a diff on zero rows
+    // would announce that everyone is leaving.
+    seasons: installedSeasons(ctx.db, reading.refusal === null ? reading.rows : null),
     headerRow: reading.sheet?.headerRow ?? null,
     recognised: reading.recognised,
     unrecognised: reading.unrecognised,
@@ -281,11 +324,23 @@ export async function importListone(
     )
 
     const before = tx
-      .select({ sourceId: player.sourceId, id: player.id, delistedAt: player.delistedAt })
+      .select({
+        sourceId: player.sourceId,
+        id: player.id,
+        name: player.name,
+        delistedAt: player.delistedAt,
+      })
       .from(player)
       .where(eq(player.seasonId, input.seasonId))
       .all()
-    const knownBefore = new Map(before.map((p) => [p.sourceId, p]))
+
+    // The same numbers as the preview, from the same function: two counts
+    // written in two places drift apart the day only one of them changes.
+    const diff = listoneDiff(before, reading.rows)
+    added = diff.added
+    updated = diff.updated
+    restored = diff.restored
+    delisted = diff.delisted
 
     for (const row of reading.rows) {
       const columns = {
@@ -318,22 +373,18 @@ export async function importListone(
           set: columns,
         })
         .run()
-
-      const was = knownBefore.get(row.sourceId)
-      if (!was) added += 1
-      else {
-        updated += 1
-        if (was.delistedAt !== null) restored += 1
-      }
     }
 
     // Invariant 10, on this path too: purchases, targets and plans point at these
-    // rows, so whoever left the listone is marked and never removed.
-    const incoming = new Set(reading.rows.map((r) => r.sourceId))
-    for (const p of before) {
-      if (incoming.has(p.sourceId) || p.delistedAt !== null) continue
-      tx.update(player).set({ delistedAt: now }).where(eq(player.id, p.id)).run()
-      delisted += 1
+    // rows, so whoever left the listone is marked and never removed. `leaving`
+    // is already filtered to those not yet marked: re-marking them would move
+    // an old fact's date to today.
+    const byId = new Map(before.map((p) => [p.sourceId, p.id]))
+    for (const gone of diff.leaving) {
+      tx.update(player)
+        .set({ delistedAt: now })
+        .where(eq(player.id, byId.get(gone.sourceId) as number))
+        .run()
     }
 
     const idBySourceId = new Map(
