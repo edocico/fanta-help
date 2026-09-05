@@ -328,7 +328,7 @@ Il XLSX è per gli amici, il JSON è per l'app. Il primo è un foglio leggibile 
 
 Due cose si aggiornano e vanno tenute distinte nell'interfaccia, perché rispondono a bisogni diversi: **il listone** cambia tre volte a settembre, **l'applicazione** cambia quando ci lavori sopra.
 
-**Impostazioni → Dati.** Versione del listone installata, data, numero di giocatori. Se ce n'è una più recente compare la nota del manifest, che dice a cosa serve: "Aggiornamento dopo la chiusura del mercato" è un'informazione, "v4 disponibile" non lo è. Sotto, il bottone per importare un XLSX.
+**Impostazioni → Dati.** Versione del listone installata, data, numero di giocatori. Se ce n'è una più recente compare la nota del manifest, che dice a cosa serve: "Aggiornamento dopo la chiusura del mercato" è un'informazione, "v4 disponibile" non lo è. Sotto, l'import: il bottone per un XLSX di Fantacalcio.it e quello per una cartella di dataset completo. **L'anteprima confronta col listone installato prima di scrivere** — quanti nuovi, quanti aggiornati, chi esce, con i nomi — perché è la sola forma in cui un listone rinumerato si vede finché è ancora reversibile. Chi esce e si trova in una rosa viene nominato per squadra: è il resoconto dell'import, non una vista permanente. La nota del manifest su una versione più recente arriva con T7b, insieme al download; la chiave API con la quota è T19.
 
 **Impostazioni → Aggiornamenti.** Versione dell'app, e lo stato del controllo:
 

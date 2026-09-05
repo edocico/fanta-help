@@ -248,7 +248,8 @@ I codici sono la traduzione diretta della tabella dei casi limite del documento 
 | `BELOW_MIN_BID` | La puntata minima è {n} |
 | `LEAGUE_FROZEN` | Il resoconto è cristallizzato. Riaprilo per modificarlo. |
 | `RULES_LOCKED` | Il regolamento si blocca quando parte l'asta. |
-| `DATASET_LOCKED` | Non puoi aggiornare il listone durante un'asta. |
+| `DATASET_LOCKED` | «{league}» ha un'asta in corso su questa stagione. Aggiorna il listone quando ha finito. |
+| `DATASET_LOCKED` (in revisione) | «{league}» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso. |
 | `TEAMS_LOCKED` | Le squadre si aggiungono, si tolgono e si riordinano prima dell'asta. |
 | `TEAM_NAME_TAKEN` | C'è già una squadra che si chiama {name} |
 | `TOO_FEW_TEAMS` | Servono almeno due squadre. |

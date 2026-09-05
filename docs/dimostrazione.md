@@ -171,9 +171,10 @@ Due cose che non si deducono leggendo il codice:
 - **L'interfaccia non si accorge dell'import fatto dalla console.** Resta sulla
   schermata «Servono i giocatori» finché non ricarichi la finestra — `Ctrl+R`,
   dallo stesso menu predefinito.
-- **Con un'asta aperta l'import è rifiutato.** Torna
-  `{ ok: false, error: { code: 'DATASET_LOCKED', message: 'Non puoi aggiornare il listone durante un’asta.' } }`.
-  Quindi: prima i dati, poi si apre l'asta. Mai il contrario.
+- **Con un'asta in corso su quella stagione l'import è rifiutato.** Torna
+  `{ ok: false, error: { code: 'DATASET_LOCKED', message: '«Fanta fotta» ha un'asta in corso su questa stagione. Aggiorna il listone quando ha finito.' } }`.
+  A lega chiusa invece passa: il resoconto è già cristallizzato e un import non
+  lo tocca. È quello che rende possibile il reimport di gennaio.
 
 ---
 

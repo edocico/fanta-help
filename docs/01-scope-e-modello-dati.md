@@ -485,9 +485,18 @@ Regole che il livello dati deve garantire, non l'interfaccia. Implementate nei s
 14. Cristallizzare assegna `version = MAX(version) + 1`. Gli snapshot non si cancellano e non si sovrascrivono mai.
 15. `content_hash` si calcola su una serializzazione canonica: chiavi ordinate, acquisti ordinati per `uuid`, numeri senza zeri decimali superflui. Due snapshot con lo stesso contenuto devono produrre lo stesso hash su macchine diverse.
 16. `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono modificabili solo in `setup` e `pre_auction`. Da `auction` in poi sono di sola lettura, revisione compresa.
-17. L'import di un dataset è bloccato negli stati `auction`, `review` e `closed`.
+17. L'import di un dataset è bloccato se **una lega di quella stagione** è in `auction` o `review`.
 
 La 13 nomina tre tabelle e non ne sottintende altre: `target` e `plan` restano scrivibili anche a lega cristallizzata. Non è una svista — obiettivi e piani sono gli appunti di chi si preparava, non il risultato, e lo snapshot del §7 contiene soltanto `league`, `teams` e `purchases`, quindi modificarli non può contraddire nessun resoconto firmato.
+
+**La 17 diceva di più di quello che intendeva, e per questo non funzionava.**
+Comprendeva `closed` e non filtrava per stagione, quindi dalla prima asta chiusa
+in poi nessun import era più possibile — per nessuna stagione, per sempre — e
+un'asta del 2026-27 bloccava anche il listone del 2025-26. La ragione che il
+documento 4 §6 le dà nomina la riconciliazione dei prezzi pagati, che è la
+revisione, e il battere, che è l'asta. In `closed` non si riconcilia più niente:
+il resoconto è cristallizzato in un file con la propria impronta, che un import
+non tocca. Restringerla non l'ha indebolita, l'ha riportata a ciò che dichiara.
 
 **L'import di una sessione è l'eccezione dichiarata alla 13 e alla 14.** Riprendere una sessione da un file sostituisce la lega con lo stesso `uuid`: la cancella intera — acquisti, squadre e snapshot locali — e ne riscrive una identica al file, già `closed`, con la versione e l'impronta che il file porta. Non è una scrittura *dentro* una lega cristallizzata, è quella lega che smette di esserci. Le due invarianti proteggono un resoconto firmato dal cambiare sotto gli occhi di chi lo sta leggendo; un import è un gesto che nomina per esteso cosa toglie e fa un backup del database prima di toglierlo.
 

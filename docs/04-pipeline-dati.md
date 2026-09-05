@@ -373,7 +373,7 @@ Le due cifre dei nomi per esteso sono separate di proposito. La prima dice quant
 
 **Un backup del database precede ogni import.**
 
-**Bloccato negli stati `auction`, `review` e `closed`.** Cambiare le quotazioni mentre si riconciliano i prezzi pagati è sbagliato quanto farlo durante l'asta.
+**Bloccato negli stati `auction` e `review`, e solo per le leghe di quella stagione.** Cambiare le quotazioni mentre si riconciliano i prezzi pagati è sbagliato quanto farlo durante l'asta. In `closed` non si riconcilia più niente e il resoconto è già cristallizzato: un import non lo tocca, e bloccarlo lì rendeva l'aggiornamento del listone impossibile per sempre dalla prima asta finita — che è esattamente il caso di gennaio, dopo il mercato invernale.
 
 ### Dal file XLSX
 
