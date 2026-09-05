@@ -24,6 +24,7 @@ import {
   hasHistory,
   LEAGUE_STATUSES,
   LEAGUE_TRANSITIONS,
+  listoneDiff,
   move,
   permutationOf,
   planCells,
@@ -1777,6 +1778,83 @@ describe('la griglia del piano, documento 2 §4.7', () => {
     expect(cells.P.filled).toEqual([])
     expect(cells.P.empty).toBe(0)
     expect(cells.P.overflow).toHaveLength(1)
+  })
+})
+
+describe('il confronto fra due listoni, documento 4 §6', () => {
+  const noto = (sourceId: number, name: string, delistedAt: number | null = null) => ({
+    sourceId,
+    name,
+    delistedAt,
+  })
+
+  it('conta chi arriva, chi resta e chi se ne va', () => {
+    const d = listoneDiff(
+      [noto(1, 'Maignan'), noto(2, 'Bastoni'), noto(3, 'Zirkzee')],
+      [
+        { sourceId: 1, name: 'Maignan' },
+        { sourceId: 2, name: 'Bastoni' },
+        { sourceId: 9, name: 'Nuovo' },
+      ],
+    )
+    expect(d.added).toBe(1)
+    expect(d.updated).toBe(2)
+    expect(d.delisted).toBe(1)
+    expect(d.restored).toBe(0)
+    expect(d.leaving).toEqual([{ sourceId: 3, name: 'Zirkzee' }])
+  })
+
+  it('un listone rinumerato si vede: tutti dentro e tutti fuori', () => {
+    // Il caso che nessuno ha mai misurato. L'upsert su (season_id, source_id)
+    // non fallirebbe: inserirebbe un listone intero e marcherebbe delisted_at
+    // su quello vecchio. Questa è la sola forma in cui si può vedere prima.
+    const d = listoneDiff(
+      [noto(1, 'Maignan'), noto(2, 'Bastoni'), noto(3, 'Zirkzee')],
+      [
+        { sourceId: 101, name: 'Maignan' },
+        { sourceId: 102, name: 'Bastoni' },
+        { sourceId: 103, name: 'Zirkzee' },
+      ],
+    )
+    expect(d.added).toBe(3)
+    expect(d.updated).toBe(0)
+    expect(d.delisted).toBe(3)
+    expect(d.leaving.map((p) => p.name)).toEqual(['Bastoni', 'Maignan', 'Zirkzee'])
+  })
+
+  it('chi era marcato e ricompare conta come aggiornato e come ripristinato', () => {
+    const d = listoneDiff([noto(1, 'Maignan', 1_700_000_000_000)], [{ sourceId: 1, name: 'Maignan' }])
+    expect(d.updated).toBe(1)
+    expect(d.restored).toBe(1)
+    expect(d.added).toBe(0)
+    expect(d.delisted).toBe(0)
+  })
+
+  it('chi era già marcato e resta fuori non si conta una seconda volta', () => {
+    // Invariante 10: chi sparisce si marca e non si cancella. Al secondo import
+    // è ancora nella tabella, ma non è una notizia nuova.
+    const d = listoneDiff(
+      [noto(1, 'Maignan'), noto(7, 'Partito', 1_700_000_000_000)],
+      [{ sourceId: 1, name: 'Maignan' }],
+    )
+    expect(d.delisted).toBe(0)
+    expect(d.leaving).toEqual([])
+  })
+
+  it('il primo import di una stagione non fa uscire nessuno', () => {
+    const d = listoneDiff([], [{ sourceId: 1, name: 'Maignan' }])
+    expect(d).toEqual({ added: 1, updated: 0, delisted: 0, restored: 0, leaving: [] })
+  })
+
+  it('ordina i nomi in modo indipendente dalla macchina', () => {
+    // `localeCompare` dipende dall'ICU del sistema, e questo progetto si
+    // sviluppa su Fedora e su macOS: un ordine che cambia fra le due farebbe
+    // fallire questo test su una sola delle due, che è il modo peggiore.
+    const d = listoneDiff(
+      [noto(1, 'Zaccagni'), noto(2, 'Adli'), noto(3, 'Maignan')],
+      [],
+    )
+    expect(d.leaving.map((p) => p.name)).toEqual(['Adli', 'Maignan', 'Zaccagni'])
   })
 })
 

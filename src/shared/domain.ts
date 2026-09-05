@@ -1429,3 +1429,70 @@ export function boardGrid<T extends BoardCell>(
 
   return { groups, columns }
 }
+
+/* ------------------------------------------------ l'import del listone */
+
+/** Una riga già nel database, con la sua marcatura. */
+export type ListoneKnown = { sourceId: number; name: string; delistedAt: number | null }
+
+/** Una riga del file che si sta per installare. */
+export type ListoneIncoming = { sourceId: number; name: string }
+
+export type ListoneDiff = {
+  added: number
+  updated: number
+  /** Chi c'era, non è nel file nuovo, e non era già marcato. */
+  delisted: number
+  /** Chi era marcato e ricompare: `delisted_at` torna a null. */
+  restored: number
+  /**
+   * I nomi di chi sparisce, per esteso.
+   *
+   * Un conteggio dice quanti, e a gennaio la domanda è *chi*: sono i giocatori
+   * che qualcuno ha in rosa.
+   */
+  leaving: readonly ListoneIncoming[]
+}
+
+/**
+ * Cosa cambierebbe installando un listone sopra quello che c'è già.
+ *
+ * Esiste per essere chiamata due volte, dall'anteprima e dall'import, così i
+ * numeri mostrati prima e quelli scritti dopo sono gli stessi per costruzione e
+ * non due conteggi scritti in due posti.
+ *
+ * Il caso per cui è stata scritta è quello che nessuno ha mai misurato: la prova
+ * di stabilità degli Id del documento 5 fu fatta *fra* stagioni, e dentro una
+ * stagione non esiste. Se Fantacalcio.it rinumerasse i giocatori a gennaio,
+ * l'upsert su `(season_id, source_id)` non fallirebbe — inserirebbe un listone
+ * intero e marcherebbe l'altro. Da qui esce come `added: 524, delisted: 524`.
+ */
+export function listoneDiff(
+  known: readonly ListoneKnown[],
+  incoming: readonly ListoneIncoming[],
+): ListoneDiff {
+  const before = new Map(known.map((k) => [k.sourceId, k]))
+  const arriving = new Set(incoming.map((r) => r.sourceId))
+
+  let added = 0
+  let updated = 0
+  let restored = 0
+  for (const row of incoming) {
+    const was = before.get(row.sourceId)
+    if (was === undefined) added += 1
+    else {
+      updated += 1
+      if (was.delistedAt !== null) restored += 1
+    }
+  }
+
+  const leaving = known
+    .filter((k) => !arriving.has(k.sourceId) && k.delistedAt === null)
+    .map((k) => ({ sourceId: k.sourceId, name: k.name }))
+    // Confronto di stringhe e non `localeCompare`: quello dipende dall'ICU del
+    // sistema, e questo progetto si sviluppa su due macchine. Un ordine che
+    // cambia fra le due farebbe fallire il test su una sola.
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
+  return { added, updated, delisted: leaving.length, restored, leaving }
+}
