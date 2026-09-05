@@ -103,7 +103,13 @@ export default function ImportFlow({
       <div>
         <h2 className="text-title font-medium">Listone importato</h2>
         <p className="mt-2 text-base text-fg-muted">
-          {report.label} · {report.added + report.updated} giocatori, {report.teams} squadre.
+          {report.label} ·{' '}
+          {report.added + report.updated === 1
+            ? '1 giocatore'
+            : `${report.added + report.updated} giocatori`}
+          {', '}
+          {report.teams === 1 ? '1 squadra' : `${report.teams} squadre`}
+          {'.'}
         </p>
         {report.delisted > 0 && (
           <p className="mt-1 text-base text-fg-muted">
@@ -146,7 +152,10 @@ export default function ImportFlow({
             <p className="mt-2 text-base text-blocking">{preview.refusal.message}</p>
           ) : (
             <p className="mt-2 text-base text-fg-muted">
-              {preview.validRows} giocatori, intestazione alla riga {preview.headerRow}.
+              {preview.validRows === 1 ? '1 giocatore' : `${preview.validRows} giocatori`}
+              {', intestazione alla riga '}
+              {preview.headerRow}
+              {'.'}
             </p>
           )}
 
@@ -221,7 +230,9 @@ export default function ImportFlow({
 
               <p className="mt-3 text-base text-fg-muted">
                 {chosen && chosen.stats > 0
-                  ? `Le ${chosen.stats} righe di storico di ${chosen.label} restano come sono: questo file contiene solo quotazioni e ruoli.`
+                  ? chosen.stats === 1
+                    ? `L’unica riga di storico di ${chosen.label} resta com’è: questo file contiene solo quotazioni e ruoli.`
+                    : `Le ${chosen.stats} righe di storico di ${chosen.label} restano come sono: questo file contiene solo quotazioni e ruoli.`
                   : 'Questa stagione non ha storico: le colonne di rendimento resteranno vuote finché non importi un dataset completo.'}
               </p>
 
