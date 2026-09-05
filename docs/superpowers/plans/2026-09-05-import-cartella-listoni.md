@@ -188,31 +188,71 @@ void (async () => {
   await importDataset({ dir: DIR }, dctx)
   console.log('dopo il dataset completo: ', quadro())
 
-  // Il gesto che questo task esiste per proteggere: riscrivere UNA stagione.
-  // Lo eseguo direttamente sul blocco corretto, con lo stesso payload che un
-  // file di una stagione sola produrrebbe.
-  const soloCorrente = db
-    .all(sql`select identity_key as k from player_season_stat where season_id = '2026-27'`)
-    .map((r: any) => r.k)
-  db.run(sql`delete from player_season_stat
-             where season_id = '2026-27'
-               and identity_key in (${sql.join(soloCorrente.map((k: string) => sql`${k}`), sql`, `)})`)
-  console.log('dopo aver riscritto la sola 2026-27:', quadro())
+  // IL GESTO CHE QUESTO TASK ESISTE PER PROTEGGERE, e va eseguito dal servizio
+  // vero: un DELETE scritto qui a mano proverebbe che una query scritta a mano
+  // e' scoperchiata, non che lo sia quella di importDataset — stamperebbe le
+  // stesse due righe prima e dopo la correzione. Serve un dataset sintetico che
+  // porti UNA stagione sola, cioe' esattamente cio' che la pipeline non produce
+  // mai e che l'import di una cartella produrra'.
+  const { gunzipSync, gzipSync } = await import('node:zlib')
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs')
+  const { createHash } = await import('node:crypto')
+
+  const pieno = JSON.parse(gunzipSync(readFileSync(`${DIR}/2026-27/v1.json.gz`)).toString())
+  const parziale = {
+    ...pieno,
+    version: 'v2',
+    stats: pieno.stats.filter((s: any) => s.seasonId === '2026-27'),
+  }
+  const FINTO = '/tmp/fanta-parziale'
+  mkdirSync(`${FINTO}/2026-27`, { recursive: true })
+  const bytes = gzipSync(Buffer.from(JSON.stringify(parziale)))
+  writeFileSync(`${FINTO}/2026-27/v2.json.gz`, bytes)
+  writeFileSync(`${FINTO}/manifest.json`, JSON.stringify({
+    format: 'fanta-help/manifest',
+    formatVersion: 1,
+    seasons: [{
+      seasonId: '2026-27',
+      label: 'Serie A 2026/27',
+      latest: 'v2',
+      versions: [{
+        version: 'v2',
+        publishedAt: '2026-09-06',
+        playerCount: parziale.players.length,
+        hasFbref: false,
+        hasExternalIds: false,
+        url: '2026-27/v2.json.gz',
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      }],
+    }],
+  }))
+
+  console.log('il finto porta', parziale.stats.length, 'righe, tutte 2026-27')
+  await importDataset({ dir: FINTO }, dctx)
+  console.log('dopo un import di UNA stagione sola:', quadro())
 })()
 ```
 
 Lancia: `bash .claude/skills/prova-servizio/run.sh <scratchpad>/h.ts`
 
-Atteso, e sono le due righe che contano:
+Atteso, e sono le tre righe che contano:
 
 ```
 dopo il dataset completo:  2023-24=223  2024-25=297  2025-26=373  2026-27=524
-dopo aver riscritto la sola 2026-27: 2023-24=223  2024-25=297  2025-26=373  2026-27=0
+il finto porta 524 righe, tutte 2026-27
+dopo un import di UNA stagione sola: 2023-24=223  2024-25=297  2025-26=373  2026-27=524
 ```
 
-**Le prime tre stagioni devono restare ferme.** Se scendono a zero, il `delete`
-sta ancora guardando la sola `identityKey` — che e' esattamente il difetto, e la
-riga sotto lo mostrerebbe come `2023-24=0  2024-25=0  2025-26=0`.
+**Le prime tre stagioni devono restare ferme.** Senza la correzione la stessa
+riga direbbe `2023-24=0  2024-25=0  2025-26=0  2026-27=524`: l'import avrebbe
+cancellato 893 righe di storico e restituito un rapporto che dichiara successo.
+
+**Provalo nei due versi prima di crederci.** Rimetti a mano il `delete` vecchio
+— la sola `inArray(playerSeasonStat.identityKey, batch)` — rilancia l'harness, e
+guarda uscire i tre zeri. Poi rimetti la correzione. Un harness che stampa i
+numeri giusti e li stamperebbe anche col codice rotto non prova niente, ed e'
+esattamente il modo in cui questa prova era scritta prima: con un `DELETE` a
+mano invece che con quello del servizio.
 
 - [ ] **Step 6: Commit**
 
