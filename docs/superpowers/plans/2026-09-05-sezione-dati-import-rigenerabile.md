@@ -2283,13 +2283,34 @@ function ImportaDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX
 
       {error && <p className="mt-3 text-base text-blocking">{error}</p>}
 
-      {report && (
-        <p className="mt-3 text-base text-fg-muted">
-          {report.upToDate
-            ? `${report.seasonId} è già alla versione ${report.version}.`
-            : `${report.seasonId} aggiornata alla versione ${report.version}: ${report.added + report.updated} giocatori, ${report.stats} righe di storico.`}
-        </p>
-      )}
+      {report &&
+        (report.upToDate ? (
+          <p className="mt-3 text-base text-fg-muted">
+            {report.seasonId} è già alla versione {report.version}.
+          </p>
+        ) : (
+          <>
+            <p className="mt-3 text-base text-fg-muted">
+              {report.seasonId} aggiornata alla versione {report.version}.
+            </p>
+            {/* Etichette e cifre, non una frase, per la stessa ragione delle
+                altre due volte in questo file: qui le cifre sono DUE e
+                indipendenti, quindi una frase avrebbe quattro combinazioni di
+                concordanza e ne sbaglierebbe tre. «1 giocatori, 1 righe di
+                storico» e' il difetto che in questa repo e' uscito da tre
+                codici diversi in tre task di fila. */}
+            <dl className="mt-2 grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
+              <div>
+                <dt className="label text-micro text-fg-muted">giocatori</dt>
+                <dd><Figure value={report.added + report.updated} /></dd>
+              </div>
+              <div>
+                <dt className="label text-micro text-fg-muted">storico</dt>
+                <dd><Figure value={report.stats} /></dd>
+              </div>
+            </dl>
+          </>
+        ))}
     </div>
   )
 }
