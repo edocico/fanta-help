@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { scanFolder } from './folder'
+
+/** I nomi veri, come Fantacalcio.it li consegna. */
+const OTTO = [
+  'Quotazioni_Fantacalcio_Stagione_2023_24.xlsx',
+  'Quotazioni_Fantacalcio_Stagione_2024_25.xlsx',
+  'Quotazioni_Fantacalcio_Stagione_2025_26.xlsx',
+  'Quotazioni_Fantacalcio_Stagione_2026_27.xlsx',
+  'Statistiche_Fantacalcio_Stagione_2023_24.xlsx',
+  'Statistiche_Fantacalcio_Stagione_2024_25.xlsx',
+  'Statistiche_Fantacalcio_Stagione_2025_26.xlsx',
+  'Statistiche_Fantacalcio_Stagione_2026_27.xlsx',
+]
+
+describe('scanFolder', () => {
+  it('riconosce gli otto file veri e sceglie la stagione corrente', () => {
+    const out = scanFolder(OTTO)
+    expect(out.files).toHaveLength(8)
+    expect(out.seasons).toEqual(['2023-24', '2024-25', '2025-26', '2026-27'])
+    expect(out.current).toBe('2026-27')
+    expect(out.ignored).toEqual([])
+  })
+
+  /**
+   * The whole point of the second year: two files land on top of four seasons
+   * already installed, and the scan has to read them as a season of their own
+   * rather than as an incomplete version of the folder it saw last time.
+   */
+  it('due soli file sono una cartella valida', () => {
+    const out = scanFolder([
+      'Quotazioni_Fantacalcio_Stagione_2027_28.xlsx',
+      'Statistiche_Fantacalcio_Stagione_2027_28.xlsx',
+    ])
+    expect(out.seasons).toEqual(['2027-28'])
+    expect(out.current).toBe('2027-28')
+  })
+
+  /**
+   * `current` is the season that gets installed, so it must come from a
+   * quotazioni file: a folder of statistics alone has history and no listone,
+   * and installing a season out of it would create one with no players.
+   */
+  it('senza quotazioni non c\'è nessuna stagione corrente', () => {
+    const out = scanFolder(['Statistiche_Fantacalcio_Stagione_2026_27.xlsx'])
+    expect(out.current).toBeNull()
+    expect(out.seasons).toEqual(['2026-27'])
+  })
+
+  it('la stagione corrente è la più recente CON le quotazioni, non la più recente in assoluto', () => {
+    const out = scanFolder([
+      'Quotazioni_Fantacalcio_Stagione_2025_26.xlsx',
+      'Statistiche_Fantacalcio_Stagione_2026_27.xlsx',
+    ])
+    expect(out.current).toBe('2025-26')
+  })
+
+  it('elenca ciò che ha ignorato, invece di tacerlo', () => {
+    const out = scanFolder([...OTTO, 'appunti.txt', 'manifest.json', 'export_2026_31.xlsx'])
+    expect(out.files).toHaveLength(8)
+    expect(out.ignored).toEqual(['appunti.txt', 'export_2026_31.xlsx', 'manifest.json'])
+  })
+
+  /**
+   * Neither the OS nor the picker promises an order, and a scan whose answer
+   * depends on the order it was handed would install a different season on two
+   * machines from the same folder. Sorted with a plain string compare, never
+   * `localeCompare`: this project lives on Fedora and macOS.
+   */
+  it('non dipende dall\'ordine in cui i nomi arrivano', () => {
+    const dritto = scanFolder(OTTO)
+    const storto = scanFolder([...OTTO].reverse())
+    expect(storto).toEqual(dritto)
+  })
+
+  it('una cartella senza nessun listone non ha stagioni', () => {
+    const out = scanFolder(['manifest.json', 'v1.json.gz'])
+    expect(out.seasons).toEqual([])
+    expect(out.current).toBeNull()
+    expect(out.ignored).toEqual(['manifest.json', 'v1.json.gz'])
+  })
+})
