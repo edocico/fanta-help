@@ -1946,9 +1946,13 @@ describe('il giro di chiamata, la deduzione', () => {
    * stesse squadre che passa come `teams`, quindi con l'unico chiamante vero
    * questo caso non si presenta mai — ma la funzione è pubblica e i suoi due
    * parametri non sono legati dal tipo, quindi un acquisto orfano è un input
-   * legittimo da testare. Senza il filtro l'acquisto fantasma farebbe comunque
-   * avanzare `nextAfter`, e il turno passerebbe alla 101 senza che nessuno
-   * abbia davvero chiamato.
+   * legittimo da testare. Senza il filtro, `at.get(999)` torna `undefined` e il
+   * primo `filled[at.get(p.teamId)!][role] += 1` esplode leggendo `role` da
+   * `undefined`, prima ancora di arrivare a `nextAfter` — un'eccezione, non un
+   * turno sbagliato. Il test uccide la mutazione lo stesso (un'eccezione non
+   * gestita fa fallire il test), e la guardia protegge la stessa cosa in
+   * entrambi i casi: non fidarsi di un acquisto che nomina una squadra che non
+   * è nell'elenco.
    */
   it('un acquisto di una squadra fuori dall’elenco non fa avanzare il turno', () => {
     const r = callRound({
@@ -2044,7 +2048,9 @@ describe('il giro di chiamata, i numeri', () => {
 
   it('un reparto senza slot si salta e non consuma nessuna chiamata', () => {
     // Legale: league_slot ha solo CHECK(slots >= 0), nessun tetto e nessun
-    // pavimento oltre lo zero. Senza la guardia il puntatore girerebbe a vuoto.
+    // pavimento oltre lo zero. Con zero slot nessuna squadra è nel giro,
+    // quindi `firstFrom` torna `null` e il primo controllo dopo lo intercetta
+    // senza toccare `startAt` — non serve una guardia esplicita apposta.
     const r = callRound({
       teams: teams(),
       slots: { P: 0, D: 8, C: 8, A: 6 },

@@ -1631,10 +1631,11 @@ export function callRound(input: {
     // A reparto with no slots has no calls at all, but nothing special has to
     // say so: `done[i]` never goes negative, so `inRound` is false for every
     // team the moment `cap <= 0`, and `firstFrom` below returns `null` in
-    // bounded time — the fallthrough two lines down already produces the
-    // `continue` a dedicated guard would. Verified with /muta: removing an
-    // earlier, explicit `if (cap === 0) continue` here left every test green,
-    // including the run over all 194, with no infinite loop.
+    // bounded time — the `if (pointer === null) continue` right after it
+    // already produces the same `continue` a dedicated guard would. Verified
+    // with /muta: removing an earlier, explicit `if (cap === 0) continue`
+    // here left every test green, including the run over all 194, with no
+    // infinite loop.
     const done = order.map(() => 0)
     const inRound = (i: number): boolean => done[i] < cap
 
