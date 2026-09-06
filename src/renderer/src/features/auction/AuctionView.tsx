@@ -14,6 +14,7 @@ import type { AuctionState } from '@shared/types'
 import { FORMAT_LABELS, MODE_LABELS } from '@/features/leagues/labels'
 import AssignPanel, { type AssignInput } from './AssignPanel'
 import CalledPlayer from './CalledPlayer'
+import CallOrder from './CallOrder'
 import FreeTargets from './FreeTargets'
 import History from './History'
 import RosterPane from './RosterPane'
@@ -182,6 +183,7 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
   const [refusal, setRefusal] = useState<string | null>(null)
   const [last, setLast] = useState<Registered | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [roundOpen, setRoundOpen] = useState(false)
   /**
    * Bumped to send the focus back to the search box from outside the panel.
    *
@@ -285,6 +287,10 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
       if (e.key === 'Escape') {
+        if (roundOpen) {
+          setRoundOpen(false)
+          return
+        }
         if (historyOpen) {
           setHistoryOpen(false)
           return
@@ -338,12 +344,31 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
         // projection the key carries you where you can act instead of opening a
         // column of timestamps over the board for the table to read.
         if (projected) leaveProjection()
+        setRoundOpen(false)
         setHistoryOpen((open) => !open)
+      }
+      /**
+       * `Ctrl/Cmd+G`, «giro». Libera: le tredici scorciatoie del documento 2 §6
+       * non usano la G, e nessun listener del renderer la ascoltava.
+       *
+       * Come la cronologia, porta fuori dalla proiezione invece di aprirsi
+       * sopra la board: «fra quante chiamate tocca a te» è tuo, e il
+       * televisore è del tavolo.
+       *
+       * E nel formato `draft` non fa niente, perché lì il turno avanza da solo
+       * dopo ogni assegnazione e il campo scritto è già affidabile: dedurlo
+       * darebbe una seconda risposta alla stessa domanda.
+       */
+      if (key === 'g' && state.league.auctionFormat === 'call') {
+        e.preventDefault()
+        if (projected) leaveProjection()
+        setHistoryOpen(false)
+        setRoundOpen((open) => !open)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, historyOpen, projected, leaveProjection, toggleProjection])
+  }, [undo, historyOpen, roundOpen, projected, leaveProjection, toggleProjection, state.league.auctionFormat])
 
   return (
     <div className="flex h-screen min-h-0 flex-col">
@@ -353,6 +378,10 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
         onAbsorb={absorb}
         onRefusal={setRefusal}
         onHistory={() => setHistoryOpen((o) => !o)}
+        onRound={() => {
+          setHistoryOpen(false)
+          setRoundOpen((o) => !o)
+        }}
         onProjection={toggleProjection}
       />
 
@@ -437,6 +466,12 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
             />
           </div>
         )}
+
+        {roundOpen && !projected && (
+          <div className="absolute inset-y-0 right-0 z-20 flex max-w-full">
+            <CallOrder state={state} onClose={() => setRoundOpen(false)} />
+          </div>
+        )}
       </div>
 
       {/*
@@ -472,6 +507,7 @@ function TopBar({
   onAbsorb,
   onRefusal,
   onHistory,
+  onRound,
   onProjection,
 }: {
   state: AuctionState
@@ -479,6 +515,7 @@ function TopBar({
   onAbsorb: (next: AuctionState) => void
   onRefusal: (message: string | null) => void
   onHistory: () => void
+  onRound: () => void
   onProjection: () => void
 }): JSX.Element {
   const [confirming, setConfirming] = useState(false)
@@ -605,6 +642,12 @@ function TopBar({
               Cronologia
               <span className="pl-1.5 text-fg-muted">Ctrl/Cmd+H</span>
             </button>
+
+            {state.league.auctionFormat === 'call' && (
+              <button className="label text-micro text-fg-muted hover:text-fg" onClick={onRound}>
+                Giro
+              </button>
+            )}
 
             <button
               className="label shrink-0 rounded-md border border-line px-2 py-1 text-micro text-fg-muted hover:text-fg"
