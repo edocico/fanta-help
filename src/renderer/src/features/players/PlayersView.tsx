@@ -348,10 +348,13 @@ export default function PlayersView(): JSX.Element {
    * §4.4 hides them to avoid, and the rule the omissions in this view rest on.
    *
    * A conjunction rather than the data check alone, so the flag documents 1 §6
-   * and 2 §4.4 both name by hand stays the outer gate. The two can only disagree
-   * one way — flag off, data present — and an import replaces the statistics of
-   * every identity it carries, so a dataset built without FBref leaves no FBref
-   * numbers behind to be hidden.
+   * and 2 §4.4 both name by hand stays the outer gate. The two disagree in one
+   * direction only — flag off, data present — and the folder import is what
+   * makes that case real: it writes `has_fbref` false on the season it installs,
+   * while the seasons it does not carry keep their FBref numbers in
+   * `player_season_stat`. Those rows stay whole and stop being drawn here, which
+   * is why `folderPreview` counts them and says how many before the import,
+   * rather than leaving a column to go quietly blank afterwards.
    */
   const showFbref = useMemo(
     () =>

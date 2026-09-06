@@ -47,8 +47,18 @@ l'export/import JSON dall'app, non una copia di file.
 
 Il listone e le statistiche si scaricano **a mano** e la pipeline legge file
 locali — non ci sono scraper. `npm run dataset:build` produce il dataset dai
-file in `tools/dataset/input/` (ignorati da git). Senza quel passo il database
-di sviluppo ha le colonne di rendimento vuote, ed è normale.
+file in `tools/dataset/input/` (ignorati da git).
+
+**Ma la pipeline non è più l'unica strada per avere lo storico.** Quella stessa
+cartella di `.xlsx` si importa dall'app, senza terminale: Impostazioni → Dati →
+«Importa una cartella di listoni». Installa il listone più recente e aggancia lo
+storico di tutte le annate che la cartella porta, quindi le colonne di rendimento
+si riempiono. La pipeline serve per ciò che la cartella **non** dà: le sigle
+delle squadre, i rigoristi designati e — il giorno che lo stadio facoltativo
+girerà — i campi FBref. Il documento 4 §6 le mette a confronto.
+
+Un database di sviluppo che non ha visto né l'una né l'altra ha le colonne di
+rendimento vuote, ed è normale.
 
 ---
 

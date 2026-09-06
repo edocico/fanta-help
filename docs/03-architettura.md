@@ -39,6 +39,7 @@ fanta-help/
     │   ├── services/               logica di dominio, qui vivono le invarianti
     │   │   ├── dataset-import.ts   manifest, sha256, import del dataset
     │   │   ├── listone-import.ts   anteprima e import del listone .xlsx
+    │   │   ├── folder-import.ts    anteprima e import di una cartella di listoni
     │   │   ├── xlsx-reader.ts      adattatore exceljs: workbook → griglia di celle
     │   │   ├── availability.ts     dati vivi, cache degli infortuni
     │   │   ├── update.ts           electron-updater
@@ -68,6 +69,7 @@ fanta-help/
     │   ├── dataset.ts              formato d'interscambio del dataset, in zod
     │   ├── sheet.ts                ricerca dell'intestazione e mappatura per nome
     │   ├── listone.ts              schema del listone, condiviso con tools/
+    │   ├── folder.ts               quali file di una cartella sono listoni, e di che stagione
     │   └── domain.ts               ruoli, calcoli puri, costanti
     └── renderer/
         ├── index.html
@@ -79,7 +81,7 @@ fanta-help/
             │   └── query.ts        client TanStack Query
             ├── routes/
             ├── features/           un cartella per dominio
-            │   ├── data/          onboarding e import del listone
+            │   ├── data/          onboarding e le tre strade d'import
             │   ├── players/
             │   ├── league/
             │   ├── targets/
@@ -270,7 +272,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-49, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+52, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
 (`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
 confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
 lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
@@ -279,6 +281,7 @@ lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si togli
 app.instance
 dataset.list            dataset.pick            dataset.import          dataset.affected
 listone.pick            listone.preview         listone.import
+folder.pick             folder.preview          folder.import
 league.list             league.get              league.create           league.update
 league.delete
 team.create             team.update             team.delete             team.reorder
@@ -465,7 +468,7 @@ new BrowserWindow({
 - Content-Security-Policy restrittiva nel renderer, senza `unsafe-eval`.
 - I link esterni si aprono nel browser di sistema con `shell.openExternal`, con una lista di domini ammessi.
 - Il download del dataset accetta solo l'host configurato, non un URL arbitrario.
-- **Due punti fanno entrare un file non controllato: l'import XLSX e l'import di un dataset da cartella.** Il primo passa dal main con ExcelJS, ogni riga per uno schema zod, e un file malformato viene rifiutato per intero invece di essere importato a metà. Il secondo legge un manifest e un payload compresso da una cartella scelta dall'utente, e in più verifica lo `sha256` che il manifest dichiara contro il file letto — una garanzia che l'XLSX non ha.
+- **Tre punti fanno entrare un file non controllato, e il più largo è quello aggiunto per ultimo.** L'**import XLSX** apre con ExcelJS, nel main, il singolo file che l'utente ha scelto: ogni riga passa per uno schema zod, e un file malformato viene rifiutato per intero invece di essere importato a metà. L'**import di una cartella di listoni** fa la stessa cosa moltiplicata per quanti file la cartella contiene — enumera la directory scelta e apre ogni nome che riconosce come listone, otto workbook sulla cartella misurata — con la stessa validazione riga per riga e lo stesso rifiuto per intero, applicati a ciascun file: un file di quotazioni malformato ferma l'import, uno di statistiche viene saltato e l'anteprima dice quale. L'**import di un dataset da cartella** legge un manifest e un payload compresso, e in più verifica lo `sha256` che il manifest dichiara contro il file letto. Quella garanzia ce l'ha **solo** lui, e non perché le altre due siano più sciatte: una cartella di `.xlsx` scaricati da Fantacalcio.it non porta nessun manifest contro cui verificarla, e inventarne uno significherebbe firmare da soli ciò che si sta per leggere.
 
 ### I due segreti
 

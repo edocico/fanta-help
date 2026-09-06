@@ -188,31 +188,71 @@ void (async () => {
   await importDataset({ dir: DIR }, dctx)
   console.log('dopo il dataset completo: ', quadro())
 
-  // Il gesto che questo task esiste per proteggere: riscrivere UNA stagione.
-  // Lo eseguo direttamente sul blocco corretto, con lo stesso payload che un
-  // file di una stagione sola produrrebbe.
-  const soloCorrente = db
-    .all(sql`select identity_key as k from player_season_stat where season_id = '2026-27'`)
-    .map((r: any) => r.k)
-  db.run(sql`delete from player_season_stat
-             where season_id = '2026-27'
-               and identity_key in (${sql.join(soloCorrente.map((k: string) => sql`${k}`), sql`, `)})`)
-  console.log('dopo aver riscritto la sola 2026-27:', quadro())
+  // IL GESTO CHE QUESTO TASK ESISTE PER PROTEGGERE, e va eseguito dal servizio
+  // vero: un DELETE scritto qui a mano proverebbe che una query scritta a mano
+  // e' scoperchiata, non che lo sia quella di importDataset — stamperebbe le
+  // stesse due righe prima e dopo la correzione. Serve un dataset sintetico che
+  // porti UNA stagione sola, cioe' esattamente cio' che la pipeline non produce
+  // mai e che l'import di una cartella produrra'.
+  const { gunzipSync, gzipSync } = await import('node:zlib')
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs')
+  const { createHash } = await import('node:crypto')
+
+  const pieno = JSON.parse(gunzipSync(readFileSync(`${DIR}/2026-27/v1.json.gz`)).toString())
+  const parziale = {
+    ...pieno,
+    version: 'v2',
+    stats: pieno.stats.filter((s: any) => s.seasonId === '2026-27'),
+  }
+  const FINTO = '/tmp/fanta-parziale'
+  mkdirSync(`${FINTO}/2026-27`, { recursive: true })
+  const bytes = gzipSync(Buffer.from(JSON.stringify(parziale)))
+  writeFileSync(`${FINTO}/2026-27/v2.json.gz`, bytes)
+  writeFileSync(`${FINTO}/manifest.json`, JSON.stringify({
+    format: 'fanta-help/manifest',
+    formatVersion: 1,
+    seasons: [{
+      seasonId: '2026-27',
+      label: 'Serie A 2026/27',
+      latest: 'v2',
+      versions: [{
+        version: 'v2',
+        publishedAt: '2026-09-06',
+        playerCount: parziale.players.length,
+        hasFbref: false,
+        hasExternalIds: false,
+        url: '2026-27/v2.json.gz',
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      }],
+    }],
+  }))
+
+  console.log('il finto porta', parziale.stats.length, 'righe, tutte 2026-27')
+  await importDataset({ dir: FINTO }, dctx)
+  console.log('dopo un import di UNA stagione sola:', quadro())
 })()
 ```
 
 Lancia: `bash .claude/skills/prova-servizio/run.sh <scratchpad>/h.ts`
 
-Atteso, e sono le due righe che contano:
+Atteso, e sono le tre righe che contano:
 
 ```
 dopo il dataset completo:  2023-24=223  2024-25=297  2025-26=373  2026-27=524
-dopo aver riscritto la sola 2026-27: 2023-24=223  2024-25=297  2025-26=373  2026-27=0
+il finto porta 524 righe, tutte 2026-27
+dopo un import di UNA stagione sola: 2023-24=223  2024-25=297  2025-26=373  2026-27=524
 ```
 
-**Le prime tre stagioni devono restare ferme.** Se scendono a zero, il `delete`
-sta ancora guardando la sola `identityKey` — che e' esattamente il difetto, e la
-riga sotto lo mostrerebbe come `2023-24=0  2024-25=0  2025-26=0`.
+**Le prime tre stagioni devono restare ferme.** Senza la correzione la stessa
+riga direbbe `2023-24=0  2024-25=0  2025-26=0  2026-27=524`: l'import avrebbe
+cancellato 893 righe di storico e restituito un rapporto che dichiara successo.
+
+**Provalo nei due versi prima di crederci.** Rimetti a mano il `delete` vecchio
+— la sola `inArray(playerSeasonStat.identityKey, batch)` — rilancia l'harness, e
+guarda uscire i tre zeri. Poi rimetti la correzione. Un harness che stampa i
+numeri giusti e li stamperebbe anche col codice rotto non prova niente, ed e'
+esattamente il modo in cui questa prova era scritta prima: con un `DELETE` a
+mano invece che con quello del servizio.
 
 - [ ] **Step 6: Commit**
 
@@ -383,10 +423,12 @@ Atteso: **338 test in 16 file** (334 + 4).
 lo zero delle medie diventa un numero	s/row\.pv === 0 \? null : row\.mv/row.mv/
 lo zero della fantamedia diventa un numero	s/row\.pv === 0 \? null : row\.fm/row.fm/
 i rigori calciati e segnati si scambiano	s/penaltiesTaken: row\.rc/penaltiesTaken: row['r+']/
-il ruolo accetta qualunque stringa	s/r: z\.enum\(CLASSIC_ROLES\)/r: z.string()/
+il ruolo delle statistiche accetta qualunque stringa	s/(?<=const statistica = z)([\s\S]*?)r: z\.enum\(CLASSIC_ROLES\)/$1r: z.string()/
 ```
 
 **Ancora ogni espressione al codice, non al valore nudo.** `perl -0pi -e` senza `/g` sostituisce la **prima** occorrenza, e in questa repo la prima e' quasi sempre in un commento: il docblock dello zero delle medie nomina `Mv`, `Fm` e lo zero per esteso. Conta prima con `grep -c`.
+
+**Preso su questo file stesso, alla prima esecuzione.** `r: z.enum(CLASSIC_ROLES)` compare **due volte** in `listone.ts` dopo lo spostamento — una in `quotazione` e una in `statistica` — e la mutazione scritta sul valore nudo colpiva la prima, cioe' provava la guardia sbagliata. Moriva lo stesso, grazie a due prove preesistenti sulle quotazioni, quindi **sembrava** che la guardia delle statistiche fosse coperta. E' la forma peggiore: una mutazione che uccide per la ragione sbagliata dice che il test c'e' quando non c'e'. Verifica con `grep -c` **prima** di lanciarla: se il valore nudo lo conti due volte, l'espressione non e' ancorata abbastanza.
 
 ```bash
 bash .claude/skills/muta/muta.sh src/shared/listone.ts <scratchpad>/mutazioni.tsv src/shared/listone.test.ts
@@ -1637,6 +1679,17 @@ E la terza, staccata da una riga e detta per quello che e':
 `hasFbref: false`, zero nomi per esteso e zero id esterni. Dirla e' il modo in
 cui il documento 4 §6 vuole che un limite si nomini invece di lasciarlo scoprire.
 
+> **Corretto dopo — 6 settembre 2026, task 8.** «Oggi contiene le stesse
+> informazioni della cartella dei listoni» è **falsa**, e lo è anche nel
+> messaggio di commit qui sotto, che è stato usato così. La misura che la
+> reggeva riguardava **FBref**, e da lì è stata generalizzata a tutto il
+> dataset: il dataset compilato porta anche le **sigle delle squadre**
+> (`build.ts:128-129`, `name.slice(0, 3).toUpperCase()`) e i **rigoristi
+> designati** (`build.ts:577-582` e `606`, da `penaltiesTaken >= 3`), che non
+> vengono da FBref e che la rotta cartella non produce — scrive `code: null` e
+> lascia `penalty_taker` a zero. Il testo dell'app è stato riscritto dal commit
+> `6010193`; il riquadro in fondo al §2 della spec dice tutto per esteso.
+
 - [ ] **Step 3: Verde**
 
 ```bash
@@ -1744,10 +1797,25 @@ fatta in silenzio no.
 npm test
 ```
 
-Atteso: **345 test in 17 file**, invariato. Questo task non tocca codice: se il
+Atteso: **348 test in 17 file**, invariato. Questo task non tocca codice: se il
 totale cambia, hai toccato qualcosa che non dovevi.
 
+> **345 era la previsione, 348 è il fatto.** Il piano ha scritto 345 in cinque
+> punti prima di cominciare; i giri di correzione dei task 2 e 3 hanno aggiunto
+> tre test, e i file sono rimasti 17. Le cinque previsioni restano scritte come
+> erano — un piano è un registro — ma la riga qui sopra è un'istruzione e va
+> corretta, o il task 8 comincerebbe cercando una regressione che non c'è.
+
 - [ ] **Step 6: Commit — e questo porta il trailer della versione**
+
+> **Non è più vero che nessuno dei precedenti dichiari un salto.** Il commit
+> `7f197e4` del task 7 porta `Release: minor`, adiacente a `Co-Authored-By:`
+> come la regola vuole, e `npm run release:bump -- --spiega` lo vede: risponde
+> `minor 7f197e4` e chiude con `salto: minor`. L'intervallo pesa già quello che
+> deve, quindi il trailer qui sotto è superfluo — vince il più alto, non la
+> somma — e un commit di soli documenti che si dichiara `minor` direbbe una cosa
+> che non ha fatto lui. Va aggiunto solo se `--spiega` dovesse rispondere
+> altrimenti.
 
 Nessuno dei sette commit precedenti dichiara un salto, quindi peserebbero tutti
 `patch`. Ma questo lavoro aggiunge una strada d'import, tre canali IPC e uno

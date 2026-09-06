@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Figure from '@/components/Figure'
+import FolderFlow from '@/features/data/FolderFlow'
 import ImportFlow from '@/features/data/ImportFlow'
 import { STATUS_LABELS } from '@/features/leagues/labels'
 import { basename } from '@/lib/format'
@@ -102,11 +103,43 @@ export default function DataSection(): JSX.Element {
         )}
       </section>
 
-      <section>
-        <h2 className="text-title font-medium">Importa un listone XLSX</h2>
+      {/* Three routes, and not equals. The folder is the first launch and every
+          September; the single file is January, when the quotazioni move at
+          mercato aperto and the history is already there. The compiled dataset
+          is last and detached: it is the one that will bring the FBref columns
+          the day that stage runs, and today it already brings two things the
+          folder does not — the club codes and the penalty takers, neither of
+          which comes from FBref. Spelled out over the paragraph fifty lines
+          below, which said the opposite until it was measured. */}
+      <section className="rounded-md border border-line bg-surface-panel p-4">
+        <h2 className="text-title font-medium">Importa una cartella di listoni</h2>
         <p className="mt-1 text-base text-fg-muted">
-          Il file scaricato da Fantacalcio.it. Aggiorna quotazioni, ruoli e squadre, e lascia lo
-          storico dov’è.
+          I file scaricati da Fantacalcio.it, quotazioni e statistiche insieme, quante stagioni
+          vuoi. Installa il listone più recente e aggancia lo storico di tutte le altre. È la
+          strada del primo avvio e di ogni inizio di stagione.
+        </p>
+        {/* The same `round` as the flow below, and not one counter each: a
+            successful import makes the other flow's preview stale — its
+            comparison was computed against the database as it stood before —
+            so the one that finishes remounts both. */}
+        <FolderFlow
+          key={round}
+          doneLabel="Fatto"
+          onImported={(report) => handleImported(report.seasonId)}
+          onDone={handleDone}
+        />
+      </section>
+
+      <section className="rounded-md border border-line bg-surface-panel p-4">
+        <h2 className="text-title font-medium">Importa un listone XLSX</h2>
+        {/* Prices, roles AND clubs: at mercato aperto the club is the thing
+            that changes most, and a paragraph that says only "prezzi" sends
+            whoever wants to update the teams to the folder — the one route of
+            the three that rewrites the history and turns `has_fbref` off. An
+            omission that pushes towards the road that takes something away. */}
+        <p className="mt-1 text-base text-fg-muted">
+          Un solo file di quotazioni, per aggiornare prezzi, ruoli e squadre a mercato aperto
+          senza toccare lo storico.
         </p>
         <ImportFlow
           key={round}
@@ -124,12 +157,30 @@ export default function DataSection(): JSX.Element {
         />
       </section>
 
-      <section>
-        <h2 className="text-title font-medium">Importa un dataset completo</h2>
+      {/* Detached, and said for what it is rather than for what it is not. The
+          old paragraph sent whoever had a folder of .xlsx to "Importa un
+          listone XLSX", which took one file: from today that folder has its own
+          route, and this one is left with the only thing it can claim on its
+          own — the FBref columns, the day that stage runs. */}
+      <section className="mt-8 border-t border-line pt-6">
+        <h2 className="text-title font-medium text-fg-muted">Dataset compilato</h2>
+        {/* Not "the same information as the folder", which was false and would
+            have been read as "today you do not need this" exactly where it is
+            needed. `build.ts:128` derives the club codes — `name.slice(0, 3)`,
+            with no FBref stage anywhere near it — and `build.ts:606` derives the
+            penalty takers from last season's `penaltiesTaken`. The folder route
+            writes `code: null` and no penalty flag, so a database born only of
+            folders shows the long club name in six views and finds nobody under
+            the "rigoristi" filter.
+
+            And no "stadio" on screen: nothing above names one, and in a fantasy
+            football app the word reads as a football ground. The four columns
+            are counted as four — `tit.`, `min` and `CS` are what the interface
+            draws, plus the full name. */}
         <p className="mt-1 text-base text-fg-muted">
-          La cartella prodotta da «npm run dataset:build», con un file manifest.json e lo storico
-          delle stagioni già compresso. Non è la cartella con gli .xlsx scaricati da
-          Fantacalcio.it: quelli si importano con «Importa un listone XLSX».
+          La cartella prodotta da «npm run dataset:build». Porta anche le sigle delle squadre e i
+          rigoristi, che i listoni da soli non danno. Il giorno che la pipeline aggancerà FBref,
+          porterà anche il nome per esteso, la titolarità, i minuti a partita e i clean sheet.
         </p>
         <ImportDataset
           onDone={(seasonId) => {
@@ -270,9 +321,10 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
   const [report, setReport] = useState<Output<'dataset.import'> | null>(null)
   const [progress, setProgress] = useState<EventPayload<'dataset.progress'> | null>(null)
 
-  // The only one of the two import routes with no preview: reading the
-  // manifest, checking the sha256, decompressing, writing 524 players and
-  // 1417 rows of history and rebuilding the search index can take seconds
+  // The only one of the three import routes with no preview: reading the
+  // manifest, checking the sha256, decompressing, writing the 524 players and
+  // 1417 rows of history that the compiled dataset carries today, and
+  // rebuilding the search index, can take seconds
   // with nothing else on screen — "Importo…" and nothing more. The five real
   // step names already travel on `dataset.progress` (`dataset-import.ts`);
   // this is the first place in the app that listens for them.
@@ -314,9 +366,13 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
             the click opens the folder dialog and, unlike the XLSX route's
             "Scegli un file", goes straight on to write with no preview and no
             confirmation in between — the two buttons that started with the
-            same word meant two different things. */}
+            same word meant two different things.
+            "il dataset" and no longer "la cartella": both routes now open a
+            directory dialog, and two buttons reading "Importa la cartella" on
+            one screen would name the two folders the whole of this work exists
+            to keep apart. */}
         <button className={PRIMARY} onClick={() => void run(false)} disabled={busy}>
-          {busy ? 'Importo…' : 'Importa la cartella'}
+          {busy ? 'Importo…' : 'Importa il dataset'}
         </button>
         {/* The second button exists because a section called "regenerate"
             must be able to rewrite even an identical version: without it,
@@ -333,9 +389,8 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
           turns it off during the auction: here there is room, and "where
           there is room, don't abbreviate". */}
       <p className="mt-1 text-base text-fg-muted">
-        «Importa la cartella» scrive subito se trova una versione più recente, senza
-        anteprima da confermare prima. «Reimporta comunque» riscrive anche se la versione è
-        la stessa.
+        «Importa il dataset» scrive subito se trova una versione più recente, senza anteprima da
+        confermare prima. «Reimporta comunque» riscrive anche se la versione è la stessa.
       </p>
 
       {/* The one line that says the import is alive rather than stuck: this

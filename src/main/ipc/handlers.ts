@@ -37,6 +37,7 @@ import {
   updateLeague,
   updateTeam,
 } from '../services/league'
+import { importFolder, previewFolder } from '../services/folder-import'
 import { importListone, previewListone } from '../services/listone-import'
 import {
   addPlanItem,
@@ -87,8 +88,8 @@ export type HandlerContext = {
   update: UpdateService
   /** The native file dialog. Null when it was cancelled. */
   chooseXlsx: () => Promise<string | null>
-  /** The directory picker for a dataset. Null if cancelled. */
-  chooseDir: () => Promise<string | null>
+  /** The directory picker, with the dialog title. Null if cancelled. */
+  chooseDir: (title: string) => Promise<string | null>
   /**
    * Opening a workbook needs exceljs, 22 MB of it. Injected rather than imported
    * so this file's runtime graph stays what coverage.test.ts can load on Node in
@@ -96,6 +97,12 @@ export type HandlerContext = {
    * way, one step further out.
    */
   readGrid: (file: string) => Promise<CellValue[][]>
+  /**
+   * Names of a directory's entries, for `folder.preview`. Injected for the same
+   * reason as `readGrid`: the service names files, it does not import `node:fs`
+   * itself — this file must not either, for the reason `readGrid` already gives.
+   */
+  listDir: (dir: string) => string[]
   /** Il dialogo di salvataggio, col nome proposto. Null se annullato. */
   chooseSaveTo: (name: string) => Promise<string | null>
   /** Il dialogo di apertura per un export JSON. Null se annullato. */
@@ -195,9 +202,20 @@ export const handlers: HandlerMap = {
   'team.reorder': (input, ctx) => reorderTeams(input, ctx.db),
 
   'dataset.pick': async (_input, ctx) => {
-    const dir = await ctx.chooseDir()
+    const dir = await ctx.chooseDir('Scegli la cartella del dataset')
     return dir === null ? null : { dir }
   },
+
+  'folder.pick': async (_input, ctx) => {
+    const dir = await ctx.chooseDir('Scegli la cartella dei listoni')
+    return dir === null ? null : { dir }
+  },
+
+  'folder.preview': (input, ctx) =>
+    previewFolder(input, { db: ctx.db, readGrid: ctx.readGrid, listDir: ctx.listDir, backup: ctx.backup }),
+
+  'folder.import': (input, ctx) =>
+    importFolder(input, { db: ctx.db, readGrid: ctx.readGrid, listDir: ctx.listDir, backup: ctx.backup }),
 
   'dataset.import': (input, ctx) =>
     importDataset(input, {

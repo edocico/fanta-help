@@ -65,7 +65,10 @@ nel titolo della sezione che quella regola motiva: «Identità tra fonti
 
 ## 2. Cosa si ottiene, misurato sui file veri
 
-Rifatto a mano sugli otto file dell'utente, senza toccare un solo nome:
+Rifatto a mano sugli otto file dell'utente, senza toccare un solo nome. La
+cartella è `fanta-help-dati`, e dirlo non è pedanteria: `tools/dataset/input`
+ha gli **stessi otto nomi** e due file diversi, e dà un'altra terna — 524, 1417,
+1151. Vedi il §7.
 
 | | |
 |---|---|
@@ -85,6 +88,9 @@ legge un file solo — `teamCodes` a `build.ts:128` le ricava; e i **rigoristi
 designati**, dedotti da `penaltiesTaken >= 3` sull'ultima stagione passata
 (`build.ts:577-582`), nove giocatori sul dataset attuale.
 
+**Questo capoverso è stato corretto**: vedi il riquadro in fondo al §2. Quelle due
+cose la cartella le rende *derivabili*, e la rotta costruita non le deriva.
+
 ### La scoperta che rende la domanda più forte di come è stata posta
 
 **Sui dati che l'utente ha in mano, questa strada porta esattamente lo stesso
@@ -96,6 +102,47 @@ eseguiti, e nel database di sviluppo `player_external_id` ha **zero righe**.
 Quindi oggi la differenza informativa fra la strada che richiede il terminale e
 quella che stiamo per costruire è **nulla**. La differenza è che una l'utente la
 può fare e l'altra no.
+
+> **Correzione misurata a lavoro finito — 6 settembre 2026, task 8.**
+> Le due frasi qui sopra sono **false**, e lo sono per un motivo che questo
+> paragrafo aveva già in mano due capoversi prima. Il ragionamento — «FBref non
+> è mai girato, quindi il dataset compilato non porta niente che la cartella non
+> porti» — è giusto **per FBref** e basta, e generalizzarlo a tutto il dataset è
+> stato l'errore. Il dataset compilato porta **due** cose in più, e nessuna delle
+> due viene da FBref:
+>
+> - le **sigle delle squadre**. `tools/dataset/build.ts:128-129` fa
+>   `code: name.slice(0, 3).toUpperCase()`, senza nessuno stadio facoltativo di
+>   mezzo. La rotta cartella scrive `code: null`
+>   (`src/main/services/folder-import.ts`, `teams: […].map(name => ({ name, code: null }))`),
+>   e undici punti del codice scrivono `teamCode ?? teamName` — nove in sei viste
+>   del renderer, due in `auction.ts`, che serve le altre due — quindi con la sola
+>   cartella si legge il nome per esteso ovunque l'app stampi la squadra di un
+>   giocatore, e la sezione «Squadre» del
+>   riquadro `?`, che si costruisce da chi ha una sigla, sparisce;
+> - i **rigoristi designati**. `build.ts:577-582` riempie `derivedTakers` da
+>   `penaltiesTaken >= 3` delle Statistiche di Fantacalcio.it — la colonna `Rc`,
+>   che la cartella legge e scrive in `player_season_stat` come tutte le altre —
+>   e `build.ts:606` scrive `penaltyTaker`. La rotta cartella non deriva niente:
+>   `player.penalty_taker` resta a zero, e il filtro «rigoristi» della vista
+>   Giocatori, il glifo `◉` e la riga «Tira i rigori.» del dettaglio non trovano
+>   nessuno.
+>
+> Cade con esse anche la frase in cima a questo §2 che dava quelle due cose per
+> acquisite alla strada nuova («due cose che l'import di un file solo non può
+> dare e questo sì»): erano *derivabili* da una cartella, non *derivate*. Non
+> sono mai diventate una decisione del §4 né un task, e l'implementazione le
+> lascia fuori di proposito — `writeSeason` chiamata con `detail: 'listone'`
+> scrive le undici colonne che un foglio porta e non tocca le altre, che è la
+> cosa giusta perché è anche ciò che protegge i campi del dataset da un reimport
+> XLSX. Derivarle resta possibile e non è stato fatto.
+>
+> **La decisione però regge, e regge sulla seconda metà della frase**: l'altra
+> strada l'utente non la può fare comunque. Una cartella che dà lo storico e non
+> dà le sigle è incomparabilmente meglio di un dataset che l'utente non sa
+> generare. Quello che cambia non è la scelta, è cosa l'interfaccia deve dire: la
+> schermata Dati e il documento 4 §6 elencano oggi le due mancanze per nome
+> invece di dichiarare un'equivalenza.
 
 ---
 
@@ -206,7 +253,10 @@ Nella schermata Dati, due strade in evidenza e una in fondo:
   documento 4 §6 già descrive per quella strada.
 - *Dataset compilato*, più in basso, detto per quello che è: la strada che un
   giorno porterà i dati FBref, e che oggi chiede il terminale senza dare nulla in
-  più.
+  più. **«Senza dare nulla in più» è falso**, ed è la stessa affermazione
+  corretta in fondo al §2: oggi dà anche le sigle delle squadre e i rigoristi
+  designati, che non vengono da FBref. Il testo che l'app stampa qui è stato
+  riscritto di conseguenza; l'ordine — dataset in fondo — non cambia.
 
 **L'anteprima prima di scrivere**, con la stessa forma di quella del file
 singolo: quali file ha trovato e quali ha ignorato, quante stagioni di storico,
@@ -237,6 +287,23 @@ proprio per accoglierle.
 1413 righe di statistica, 407 giocatori con storico e 124 senza. Se non tornano è
 sbagliato anche se compila — è la regola del `CLAUDE.md`: «i numeri nei documenti
 sono specifiche eseguibili».
+
+**Ma su *quali* otto file.** Ce ne sono due cartelle con gli stessi otto nomi, e
+sei file su otto identici: differiscono solo le due del 2026-27, che sono proprio
+quelle che decidono chi entra e chi no. Misurate con `previewFolder`, il servizio
+vero:
+
+| | `fanta-help-dati` | `tools/dataset/input` |
+|---|---|---|
+| giocatori nel listone 2026-27 | 531 | 524 |
+| righe di statistica lette | 2599 | 2568 |
+| righe tenute | **1413** | **1417** |
+| righe scartate | 1186 | 1151 |
+| con storico / senza | 407 / 124 | 416 / 108 |
+
+Nessuna delle due terne è sbagliata: sono due popolazioni. Un numero preso
+dall'una e verificato sull'altra fallisce senza che nulla sia rotto, ed è successo
+in questo piano.
 
 - **Lo schema delle Statistiche con Vitest**, perché è puro, poi `/muta`.
 - **Il servizio con `/prova-servizio`**, e la prova che conta è **l'additività**:

@@ -20,10 +20,11 @@ import {
  * in TypeScript and emits nothing; check() emits the SQL constraint. Rule 2 of
  * CLAUDE.md wants the database to defend itself, not just the compiler.
  *
- * One exception, and it is the document's: `season.source` states its two values
- * in a comment rather than a CHECK, so there is no check() here either. Nothing
- * at the database level stops a third value — the import service of T7 has to
- * validate it.
+ * One exception, and it is the document's: `season.source` states its values in a
+ * comment rather than a CHECK, so there is no check() here either. Nothing at the
+ * database level stops a fourth value — the import service of T7 has to validate
+ * it. That is also why 'xlsx-folder' could be added without a migration: the
+ * applied DDL says `source text NOT NULL` and nothing more.
  *
  * `player_fts` is not here: drizzle-kit cannot express a virtual table, so the
  * FTS5 index lives as raw SQL in the migration.
@@ -40,8 +41,16 @@ const ROLES = ['P', 'D', 'C', 'A'] as const
 export const season = sqliteTable('season', {
   id: text('id').primaryKey(), // '2026-27'
   label: text('label').notNull(),
-  datasetVersion: text('dataset_version').notNull(), // aligned with the manifest
-  source: text('source', { enum: ['github', 'xlsx'] }).notNull(), // origin of the LAST import
+  // Aligned with the manifest when the import came from GitHub; with no manifest
+  // it repeats the source, 'xlsx' or 'xlsx-folder'. Document 1 §4 is the one
+  // that says so, and this file transcribes it.
+  datasetVersion: text('dataset_version').notNull(),
+  // Origin of the LAST import. 'github' is the compiled dataset, 'xlsx' one
+  // quotazioni file on its own, 'xlsx-folder' a folder of them with the
+  // statistiche beside it — told apart because the Data screen has to be able to
+  // say what a season is missing instead of letting it be discovered later, and
+  // a folder install carries history where a single file leaves it untouched.
+  source: text('source', { enum: ['github', 'xlsx', 'xlsx-folder'] }).notNull(),
   hasFbref: integer('has_fbref').notNull().default(0),
   importedAt: integer('imported_at').notNull(),
 })

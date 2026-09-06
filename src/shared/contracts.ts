@@ -163,6 +163,22 @@ const appErrorShape = z.object({
   details: z.unknown().optional(),
 })
 
+/**
+ * What installing a listone would change against what a season already has.
+ *
+ * Extracted because `folderPreview` needs the same comparison at its root and
+ * `listonePreview` needs it once per season: one definition, so the two
+ * channels cannot describe the comparison differently.
+ */
+const listoneDiffShape = z.object({
+  added: z.number().int(),
+  updated: z.number().int(),
+  delisted: z.number().int(),
+  restored: z.number().int(),
+  /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
+  leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
+})
+
 /** What an .xlsx would do if imported, per document 2 §4.1 and document 4 §6. */
 const listonePreview = z.object({
   file: z.string(),
@@ -189,16 +205,7 @@ const listonePreview = z.object({
        * comparison would say the whole championship is leaving, which is
        * true and useless.
        */
-      diff: z
-        .object({
-          added: z.number().int(),
-          updated: z.number().int(),
-          delisted: z.number().int(),
-          restored: z.number().int(),
-          /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
-          leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
-        })
-        .nullable(),
+      diff: listoneDiffShape.nullable(),
       /**
        * Why importing onto this season would be refused, as data.
        *
@@ -221,6 +228,143 @@ const listonePreview = z.object({
   duplicates: z.array(z.number().int()),
   /** Null when the file can be imported as it stands. */
   refusal: appErrorShape.nullable(),
+})
+
+/**
+ * What a folder of Fantacalcio.it files would do, before it does it.
+ *
+ * Same shape of promise as `listonePreview`: everything the screen needs to let
+ * someone say yes, and the refusal as DATA rather than as a rejection — a
+ * preview that threw would leave the screen with a message and no way to see
+ * what it read.
+ */
+const folderPreview = z.object({
+  dir: z.string(),
+  /** Ordered oldest first; `quotazioni` before `statistiche` within a season. */
+  files: z.array(
+    z.object({
+      file: z.string(),
+      kind: z.enum(['quotazioni', 'statistiche']),
+      seasonId: z.string(),
+      /** Null exactly when `problem` is not null: the two never disagree. */
+      rows: z.number().int().nullable(),
+      problem: appErrorShape.nullable(),
+    }),
+  ),
+  /** Names in the folder that are not listoni. Said, not dropped. */
+  ignored: z.array(z.string()),
+  /** The season that would be installed. Null means there is no listone here. */
+  current: z.string().nullable(),
+  /** Every season the folder names. */
+  seasons: z.array(z.string()),
+  /** Players in the season that would be installed. */
+  players: z.number().int(),
+  /**
+   * Rows of `player_season_stat` that would be written — **every** season the
+   * folder carries, the one being installed included.
+   *
+   * It is not "how much history": a folder whose only statistiche file is this
+   * year's writes rows and gives nobody a past season, and on
+   * `tools/dataset/input` 524 of the 1417 belong to the season being installed —
+   * on the user's own `fanta-help-dati` it is 531 of 1413, which is the other
+   * folder and not a contradiction. `withHistory` below
+   * is the one that counts past seasons, and the screen has to keep the two
+   * apart or the reader hands this figure to the three years listed beside it.
+   */
+  statRows: z.number().int(),
+  /**
+   * The seasons those rows cover, oldest first.
+   *
+   * Worked out from the rows themselves, and by the same rule the report's
+   * `seasons` uses, so the two screens cannot disagree about which seasons the
+   * import leaves behind. `seasons` above is every season the folder *names*;
+   * this is every season it would *write*. They differ when a statistiche file
+   * opens fine and contributes nothing — every Id outside the arriving listone —
+   * which is a case `XLSX_NO_ROWS` deliberately does not refuse, since it only
+   * applies to quotazioni.
+   */
+  statSeasons: z.array(z.string()),
+  /** Players who would get at least one row from a season BEFORE `current`. */
+  withHistory: z.number().int(),
+  withoutHistory: z.number().int(),
+  /**
+   * Of `withoutHistory`, how many carry a name that a past season already used
+   * under another id. Counted and reported, never matched on: the ban in
+   * CLAUDE.md is on resolving identity by name, and this resolves nothing.
+   *
+   * Zero today — measured on the user's own `fanta-help-dati`, 0 ids changed out
+   * of 582 comparable; `tools/dataset/input` holds the same eight names with
+   * different files in them and answers 0 out of 589, which is the figure
+   * `verify-ids.ts` carries. Both true, two populations — and zero either way,
+   * which is exactly why it has to be visible the day it is not.
+   */
+  renamedSuspects: z.number().int(),
+  /**
+   * History rows that carry FBref data today and would stop showing it.
+   *
+   * Not "rows this import rewrites", which is the narrower half. Two mechanisms
+   * land on the same reader: the rows this route restates come back with
+   * `matches_played`, `starts`, `minutes` and `clean_sheets` null, because a
+   * Fantacalcio.it sheet has no FBref column to put back; and `has_fbref` goes
+   * false on the season being installed, which `PlayersView` uses as the outer
+   * gate for every season in its selector — so the rows of a season the folder
+   * does not carry keep their numbers and stop being drawn beside them. This
+   * counts both, which is what makes it the number the sentence beside it can
+   * honestly claim. `listone-import.ts` avoids the whole question by not
+   * touching the statistics at all.
+   *
+   * Zero today, and measured rather than assumed: the optional FBref stage has
+   * never run, so no row in this database carries any. Which is the point — the
+   * screen says it the day it becomes true and stays quiet until then, instead
+   * of carrying a warning nobody has ever needed.
+   */
+  fbrefLost: z.number().int(),
+  /** Against the listone already installed for `current`, when there is one. */
+  diff: listoneDiffShape.nullable(),
+  /** A league of that season is bidding or reviewing: invariant 17. */
+  locked: appErrorShape.nullable(),
+  /** Null when the folder can be imported as it stands. */
+  refusal: appErrorShape.nullable(),
+})
+
+/**
+ * What importing a folder did.
+ *
+ * The counters are `listoneDiff`'s own, the same ones `folderPreview` showed:
+ * recounting them here would be two numbers that drift apart the day only one of
+ * them changes.
+ */
+const folderReport = z.object({
+  seasonId: z.string(),
+  label: z.string(),
+  seasonCreated: z.boolean(),
+  added: z.number().int(),
+  updated: z.number().int(),
+  /** Marked with `delisted_at`, never removed: invariant 10. */
+  delisted: z.number().int(),
+  restored: z.number().int(),
+  teams: z.number().int(),
+  /**
+   * Seasons of statistics written, oldest first — the season just installed
+   * included, not the past ones alone. The same rule `folderPreview.statSeasons`
+   * states above, and the same correction: on the user's folder these are all
+   * four seasons, and 531 of the 1413 rows beside them belong to 2026-27.
+   * `withHistory` is the field that counts a past.
+   */
+  seasons: z.array(z.string()),
+  /** Rows of statistics written, and how many players got some from a past season. */
+  statRows: z.number().int(),
+  withHistory: z.number().int(),
+  backup: z.string(),
+  /**
+   * Files that were skipped, with the reason.
+   *
+   * Only ever `statistiche` files: an unreadable one costs a season of history
+   * and the import goes on, because the preview named the file and said what it
+   * costs and the person said go ahead. An unreadable `quotazioni` for the
+   * season being installed refuses instead — there would be nothing to install.
+   */
+  skipped: z.array(z.object({ file: z.string(), problem: appErrorShape })),
 })
 
 /* ------------------------------------------------------------------ league */
@@ -618,6 +762,35 @@ export const contracts = {
   'dataset.pick': {
     input: z.void(),
     output: z.object({ dir: z.string() }).nullable(),
+  },
+
+  /**
+   * The folder of `.xlsx` downloaded from Fantacalcio.it, quotazioni and
+   * statistiche together. A different dialog title from `dataset.pick`, which
+   * points at the output of the offline pipeline — the two folders look nothing
+   * alike and naming the wrong one is the mistake this whole route exists to
+   * stop being possible.
+   */
+  'folder.pick': {
+    input: z.void(),
+    output: z.object({ dir: z.string() }).nullable(),
+  },
+
+  'folder.preview': {
+    input: z.object({ dir: z.string() }),
+    output: folderPreview,
+  },
+
+  /**
+   * The same folder the preview just read, imported.
+   *
+   * It takes only the directory, and re-reads it: the preview's numbers are for
+   * the screen, and passing them back would let the renderer decide what gets
+   * written. Rule 2 — the service works it out again, from the files.
+   */
+  'folder.import': {
+    input: z.object({ dir: z.string() }),
+    output: folderReport,
   },
 
   /**

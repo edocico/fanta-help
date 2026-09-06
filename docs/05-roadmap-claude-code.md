@@ -118,6 +118,8 @@ Selettore di file, anteprima delle colonne riconosciute, **conferma della stagio
 
 La schermata è l'onboarding dati del documento 2 §4.1, non una vista nuova: due possibilità affiancate senza preferenza suggerita, e l'altra è il download di T7b.
 
+*Cambiato dopo.* L'onboarding oggi offre **tre** strade e una preferenza: davanti c'è l'import di una cartella di listoni, che porta anche lo storico, poi questo, e il download di T7b in fondo, presente e spento. Il §4.1 aggiornato è quello che vale.
+
 **Fatto quando:** un import XLSX sopra una stagione che ha già lo storico aggiorna prezzi e ruoli e **non tocca** né le statistiche né gli acquisti.
 
 ---
@@ -368,6 +370,53 @@ A 1100×672, la finestra più piccola che l'app permette: nella vista Giocatori 
 
 ---
 
+## Fase 9 — Lega multi-stagione — *lavoro C*
+
+Il 5 settembre 2026 l'utente ha chiesto due cose insieme: rifare l'import dei dataset XLSX e aggiungere l'asta di riparazione di gennaio. Misurata contro il codice, quella richiesta conteneva **tre lavori** con rischi e scadenze diverse, e l'ordine deciso e' **A -> C -> B**. La ragione di ciascuna posizione conta piu' dell'ordine.
+
+**Il lavoro A e' fatto**: la sezione Dati e l'import di una cartella di listoni, rilasciati in **v0.2.0**. L'import non era rotto, era *irraggiungibile*.
+
+**Cosa cambia in C.** Oggi `league.season_id` e' una chiave esterna fissa: una lega vive una stagione sola. L'utente vuole che «Fanta fotta» duri piu' annate, **con squadre che cambiano di anno in anno** — qualcuno smette, entra qualcun altro, un anno sono dieci squadre invece di dodici. Comporta tre spostamenti che si tengono:
+
+- `league` perde `season_id` e diventa un **contenitore permanente**;
+- nasce una **stagione-di-lega** che tiene budget, slot, stato e formato d'asta — cioe' tutto cio' che oggi sta sulla lega e che invece cambia ogni anno;
+- `fanta_team` smette di appartenere alla lega e appartiene alla **stagione** della lega, che e' il punto: e' l'unico modo per cui una squadra possa esistere in un'annata e non nella successiva.
+
+**La scala, misurata il 6 settembre 2026** dopo la v0.2.0: `leagueId` compare **277 volte su 224 righe in 10 file** fra `main` e `shared`, piu' **11 file del renderer**. Non e' un refactoring che si fa a pezzi: la chiave che si sposta e' quella che lega quasi tutto.
+
+**Perche' prima di B.** B costruirebbe tabelle — finestra di riparazione, svincoli, rimborsi — appese alla lega come la conosce oggi. Farlo prima vorrebbe dire migrarle subito dopo, e migrarle e' piu' caro che scriverle una volta sola nella forma giusta.
+
+---
+
+## Fase 10 — Asta di riparazione — *lavoro B*
+
+E' da qui che la conversazione del 5 settembre era partita, ed e' l'unica parte di tutto il progetto con una **scadenza vera: gennaio 2027**.
+
+**Le quattro regole, come le ha specificate l'utente.**
+
+1. Prima di ogni riparazione ogni squadra puo' **svincolare** giocatori.
+2. Lo svincolo rimborsa **tutti o meta'** dei crediti pagati all'asta iniziale — e' una regola di lega, decisa **prima** della riparazione.
+3. La percentuale dev'essere **impostabile diversa** per chi e' svincolato ma ancora in Serie A rispetto a chi non c'e' piu' (venduto all'estero).
+4. I giocatori svincolati ancora in campionato possono essere **ricomprati da altre squadre**, con un prezzo minimo a scelta fra tre: almeno 1 credito come tutti, almeno meta' della cifra pagata inizialmente, oppure la cifra intera.
+
+---
+
+### Cinque ostacoli che le due fasi ereditano
+
+Non sono previsioni: sono cinque punti del codice di oggi che le regole qui sopra toccano di sicuro. **Riverificati il 6 settembre 2026**, dopo la v0.2.0, e ognuno con il posto dove guardarlo.
+
+| Ostacolo | Dove, e cosa vuol dire |
+|---|---|
+| Un giocatore non puo' essere comprato due volte | `drizzle/0000_initial_schema.sql:216` — `idx_purchase_player` e' UNIQUE su `(league_id, player_id)`. Svincolo e riacquisto sono per definizione un secondo acquisto dello stesso giocatore nella stessa lega |
+| `delisted_at` non distingue i due casi che la regola 3 separa | `src/main/db/schema.ts:117` e' un timestamp e basta, col commento «gone from a later listone». Non dice se il giocatore e' uscito dalla Serie A o e' solo svincolabile — **e si azzera da solo** se rientra in un listone successivo, quindi non regge nemmeno come memoria |
+| I crediti residui non sono una colonna | `budget` lo e' (`schema.ts:253`), ma il resto no: `domain.ts:579` li ricalcola come `budget − Σ price`. Un **rimborso parziale** non e' esprimibile in quella sottrazione, e la regola 2 ne chiede uno |
+| L'invariante 16 congela le regole proprio quando servono | `docs/01-scope-e-modello-dati.md:493`: `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono di sola lettura **da `auction` in poi, revisione compresa**. Le regole di B si decidono dopo. La via d'uscita e' metterle sull'entita' **finestra di riparazione** invece che su `league`, cosi' l'invariante resta vera parola per parola invece di essere indebolita |
+| C'e' un solo precedente di `delisted` che decide invece di disegnare | `src/renderer/src/features/plans/PlansView.tsx:551` filtra con `!p.delisted`. Ovunque altrove `delisted` e' solo disegnato: e' il punto da guardare prima di dargli un secondo significato |
+
+Il ragionamento completo su questi cinque sta nel §7 di `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`.
+
+---
+
 ## 2. Prompt di apertura
 
 Da usare alla prima sessione, dopo aver messo i documenti in `docs/` e il `CLAUDE.md` nella radice.
@@ -394,9 +443,11 @@ L'ultima riga vale la pena ripeterla a ogni task.
 
 ## 4. Lo stato del progetto
 
-Tutte le decisioni sono chiuse. Nessun punto aperto nei quattro documenti.
+Le decisioni delle otto fasi sono chiuse, e nessun punto resta aperto nei quattro documenti.
 
-L'unica ipotesi che restava da verificare sul campo — la stabilità degli `Id` del listone tra stagioni — è caduta dalla parte buona in T5: su quattro listoni, 0 Id cambiati su 589 nomi confrontabili e 0 riciclati. Lo storico si aggancia per `sourceId`. Si rilancia con `npm run dataset:verify-ids`, e il ragionamento sulla soglia sta in `tools/dataset/README.md`.
+Restano **due fasi previste e non ancora iniziate**, la 9 e la 10 qui sopra, decise il 5 settembre 2026 e nate dalla stessa richiesta: la lega multi-stagione e l'asta di riparazione. Non sono punti aperti delle specifiche — sono lavoro nuovo, con un ordine deciso e una scadenza vera a gennaio 2027 per la seconda.
+
+L'unica ipotesi che restava da verificare sul campo — la stabilità degli `Id` del listone tra stagioni — è caduta dalla parte buona in T5: su quattro listoni, 0 Id cambiati su 589 nomi confrontabili e 0 riciclati — 589 e' la misura su `tools/dataset/input`, che e' l'ingresso predefinito di quello script; sulla cartella dell'utente `fanta-help-dati` gli stessi quattro listoni ne danno **582**, perche' i due 2026-27 sono scaricamenti diversi. Lo storico si aggancia per `sourceId`. Si rilancia con `npm run dataset:verify-ids`, e il ragionamento sulla soglia sta in `tools/dataset/README.md`.
 
 | Documento | Contenuto |
 |---|---|

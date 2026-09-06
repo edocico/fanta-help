@@ -10,7 +10,7 @@
 |---|---|
 | Modalità di gioco | **Classic + Mantra** entrambe dalla v1 |
 | Fonti dati | **Fantacalcio.it** (obbligatoria) + **FBref** (arricchimento facoltativo) + **API-Football** (dati vivi, facoltativo) |
-| Distribuzione dataset | Download da repo GitHub privata + import XLSX come alternativa completa |
+| Distribuzione dataset | Download da repo GitHub privata + import dai file di Fantacalcio.it — una cartella di listoni o un singolo XLSX — come alternativa completa |
 | Formato asta | **A chiamata con rilanci** e **draft a turni**, selezionabile per lega |
 | Persistenza | SQLite locale (better-sqlite3 + Drizzle) nel processo main |
 | Aggiornamento app | **Incluso nella v1**, via GitHub Releases |
@@ -24,8 +24,8 @@
 ### Dentro
 
 **Setup dati**
-- Al primo avvio l'app scarica il dataset della stagione corrente e lo importa in SQLite.
-- Import manuale di un file XLSX del listone, per aggiornare le quotazioni a mercato aperto e come strada alternativa completa se il download non è disponibile.
+- **Tre strade d'import, che non danno la stessa cosa.** Una **cartella di listoni** scaricati da Fantacalcio.it — quotazioni e statistiche di più annate insieme — che installa il listone più recente e aggancia lo storico di tutte le stagioni che porta; un **singolo XLSX** di quotazioni, per aggiornare prezzi, ruoli e squadre a mercato aperto senza toccare lo storico; il **dataset compilato** dalla pipeline, scaricato dalla repo privata, che in più delle altre due porta le sigle delle squadre, i rigoristi designati e — il giorno che lo stadio facoltativo girerà — i campi FBref. Il documento 4 §6 le descrive una per una.
+- Al primo avvio si sceglie fra le prime due, e la schermata mette per prima la cartella: fra quelle due è la sola che riempie le colonne di rendimento. Il download arriva con T7b: finché non c'è, la schermata lo mostra spento invece di nasconderlo.
 - Il dataset è versionato per stagione. Più stagioni coesistono nel database.
 
 **Gestione lega**
@@ -187,8 +187,14 @@ Il rilancio in corso e l'offerta più alta del momento **non vanno in database**
 CREATE TABLE season (
   id              TEXT PRIMARY KEY,        -- '2026-27'
   label           TEXT NOT NULL,
-  dataset_version TEXT NOT NULL,           -- 'v4', allineato al manifest
-  source          TEXT NOT NULL,           -- origine dell'ULTIMO import: 'github' | 'xlsx'
+  dataset_version TEXT NOT NULL,           -- 'v4' allineato al manifest quando l'import viene da
+                                           -- GitHub; senza manifest ripete la sorgente: 'xlsx' o
+                                           -- 'xlsx-folder'
+  source          TEXT NOT NULL,           -- origine dell'ULTIMO import: 'github' è il dataset
+                                           -- compilato, 'xlsx' un file di quotazioni da solo,
+                                           -- 'xlsx-folder' una cartella di listoni. Nessun CHECK
+                                           -- qui: lo fa rispettare il servizio d'import, ed è per
+                                           -- questo che il terzo valore non ha chiesto una migrazione
   has_fbref       INTEGER NOT NULL DEFAULT 0,  -- lo stadio facoltativo è stato eseguito?
   imported_at     INTEGER NOT NULL
 );

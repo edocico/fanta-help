@@ -143,6 +143,18 @@ L'app si apre sull'onboarding dati: «Servono i giocatori», due strade affianca
 Quella di sinistra — scaricare il listone — **non è ancora collegata** (è T7b, e
 la schermata lo dice). Restano due modi di riempirlo:
 
+> *Non è più così, dal 6 settembre 2026.* L'onboarding ha **tre** strade e una
+> preferenza: per prima «Importa una cartella di listoni», che installa il
+> listone più recente **e aggancia lo storico** di tutte le annate che la
+> cartella porta; poi il file XLSX singolo; e il download in fondo, presente e
+> spento. Chi esegue questo foglio stasera trova quella sezione in cima e non la
+> vede nominata qui sotto: è la strada da usare, e riempie le colonne di
+> rendimento che il punto **a** dichiara vuote. Il documento 2 §4.1 è quello che
+> vale. E il punto **b** qui sotto manda alla console per una cosa che ora ha un
+> bottone: `dataset.import` lo chiama `DataSection.tsx:346`, da
+> Impostazioni → Dati → «Dataset compilato». Quella deriva è di un altro
+> lavoro, non di questo, ma si legge nella stessa pagina.
+
 **a. Il file XLSX, dall'interfaccia.** «Scegli un file» → `tools/dataset/input/Quotazioni_Fantacalcio_Stagione_2026_27.xlsx`
 → conferma la stagione. Entra il listone e basta: le colonne di rendimento
 restano vuote, e l'app lo dice. È la strada che ha riempito il database dell'app

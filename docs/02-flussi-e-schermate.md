@@ -114,7 +114,7 @@ Lega
  └─ Resoconto         (a lega cristallizzata: sola lettura, export)
 
 Impostazioni
- ├─ Dati              (versione listone, aggiorna, due import: XLSX e dataset)
+ ├─ Dati              (versione listone, aggiorna, tre import: cartella, XLSX, dataset)
  ├─ Aggiornamenti     (versione app, controlla, scarica, installa)
  ├─ Aspetto           (tema)
  └─ Backup            (esporta/importa tutto)
@@ -130,12 +130,19 @@ Navigazione: barra laterale stretta a sinistra con le sezioni della lega attiva,
 
 Compare solo al primo avvio, o quando il database non ha nessuna stagione.
 
-Una schermata, due possibilità, nessuna preferenza suggerita:
+Una schermata, tre strade, **e stavolta una preferenza**. Questa sezione diceva "nessuna preferenza suggerita", ed era giusto finché le strade davano la stessa cosa. Non la danno: chi parte da zero vuole quella che porta anche lo storico, e trovarla solo dentro Impostazioni vorrebbe dire un primo avvio che importa un file, ottiene una stagione senza rendimento, e solo dopo scopre la strada costruita per lui. Quindi l'ordine è una risposta, non un elenco.
 
-- **Scarica il listone 2026/27** — prende il dataset dalla repo, mostra una barra di avanzamento con il numero di giocatori importati, poi passa alla home.
-- **Importa un file** — selettore di file XLSX, anteprima delle colonne riconosciute prima di confermare, poi importa.
+- **Importa una cartella di listoni** — per prima. Quotazioni e statistiche insieme, quante stagioni la cartella porta: installa il listone più recente e aggancia lo storico di tutte le altre. Fra le due strade che oggi funzionano è la sola che riempie le colonne di rendimento.
+- **Importa un listone XLSX** — un file solo di quotazioni. Si comincia senza storico, e la schermata lo dice invece di lasciarlo scoprire: le colonne di rendimento restano vuote finché non si importa una cartella.
+- **Scarica il listone** — in fondo, presente e disattivato, con scritto perché: arriva insieme al collegamento con la repo del listone. Mostrarlo spento invece di nasconderlo segue il documento 4 §9, che tratta l'XLSX come strada alternativa completa e non come ripiego — una schermata che offrisse solo ciò che oggi funziona descriverebbe l'app in modo sbagliato, non in anticipo.
 
-Se il download fallisce l'errore dice cosa fare, non si scusa: "Non riesco a raggiungere la repo del listone. Controlla la connessione oppure importa il file XLSX scaricato da Fantacalcio.it."
+La terza qui è il **download**, non il dataset compilato: le tre del §3 e del §4.12 sono cartella, XLSX e dataset, queste sono cartella, XLSX e download. Il dataset compilato chiede il terminale per essere prodotto e non ha posto in una schermata di primo avvio; si importa da Impostazioni → Dati, §4.12.
+
+Le due strade attive hanno **l'anteprima prima di scrivere** descritta al §4.12: prima di toccare il database si vede cosa cambierebbe.
+
+Quando un import riesce, il titolo e le altre strade spariscono e resta solo il resoconto di quella che ha vinto. "Servono i giocatori" sopra un resoconto che dice che i giocatori ci sono è falso, e un secondo invito a importare accanto a un import riuscito è un invito a rifarlo.
+
+*Tolto il 6 settembre 2026.* Questa sezione portava la copy del **download fallito** — «Non riesco a raggiungere la repo del listone. Controlla la connessione oppure importa il file XLSX scaricato da Fantacalcio.it» — ed è stata **tolta, non spostata**: nominava l'XLSX come unica alternativa, che con la cartella non è più vero, e il messaggio giusto si scriverà quando si scriverà il download. Chi farà T7b deve riscriverla, non ritrovarla. La riga del §7 sul token non valido è un caso diverso, con un testo diverso.
 
 ### 4.2 Home
 
@@ -328,7 +335,11 @@ Il XLSX è per gli amici, il JSON è per l'app. Il primo è un foglio leggibile 
 
 Due cose si aggiornano e vanno tenute distinte nell'interfaccia, perché rispondono a bisogni diversi: **il listone** cambia tre volte a settembre, **l'applicazione** cambia quando ci lavori sopra.
 
-**Impostazioni → Dati.** Versione del listone installata, data, numero di giocatori. Se ce n'è una più recente compare la nota del manifest, che dice a cosa serve: "Aggiornamento dopo la chiusura del mercato" è un'informazione, "v4 disponibile" non lo è. Sotto, l'import, con due vie che non si comportano allo stesso modo. **Il bottone per un XLSX di Fantacalcio.it ha un'anteprima**, che confronta col listone installato prima di scrivere — quanti nuovi, quanti aggiornati, chi esce, con i nomi — perché è la sola forma in cui un listone rinumerato si vede finché è ancora reversibile. **Il bottone per una cartella di dataset completo scrive subito, senza anteprima**: la sua rete è un backup del database che precede ogni import, e un resoconto dopo con gli stessi numeri — nuovi, aggiornati, in uscita, rientrati. Chi esce e si trova in una rosa viene nominato per squadra in tutti e due i casi: è il resoconto dell'import, non una vista permanente. La nota del manifest su una versione più recente arriva con T7b, insieme al download; la chiave API con la quota è T19.
+**Impostazioni → Dati.** Versione del listone installata, data, numero di giocatori. Se ce n'è una più recente compare la nota del manifest, che dice a cosa serve: "Aggiornamento dopo la chiusura del mercato" è un'informazione, "v4 disponibile" non lo è. Sotto, l'import, con **tre vie che non si comportano allo stesso modo**, nell'ordine in cui la schermata le mette. **La cartella di listoni** è la prima: il gesto del primo avvio e di ogni settembre, e la sola che porta lo storico senza passare dal terminale. **Il listone XLSX singolo** è la seconda: è gennaio, quando a mercato aperto cambiano prezzi, ruoli e squadre e lo storico c'è già. **Il dataset compilato** è la terza, staccata e in fondo, detta per quello che è: chiede il terminale, e oggi in più della cartella dà le sigle delle squadre e i rigoristi designati — il giorno che la pipeline aggancerà FBref darà anche il nome per esteso, la titolarità, i minuti e i clean sheet.
+
+Due delle tre chiedono una cartella, e sono cartelle diverse: quella dei listoni è dove stanno gli `.xlsx` scaricati da Fantacalcio.it, quella del dataset è dove sta il `manifest.json` prodotto dalla pipeline. A distinguerle sono il titolo della sezione e quello del dialogo di sistema, che non è generico — "Scegli la cartella dei listoni" e "Scegli la cartella del dataset" — perché un dialogo che dicesse "dataset" davanti a una cartella di `.xlsx` mentirebbe. E i due rifiuti si rimandano a vicenda, ognuno nominando la cosa che di là si può davvero cercare — che non è sempre un bottone. Chi apre una cartella di `.xlsx` sul dataset si sente nominare il titolo «Importa una cartella di listoni», perché lì il bottone dice «Scegli una cartella», cioè quello che ha appena fatto, e lo manderebbe in tondo; chi apre la cartella del dataset sui listoni si sente nominare il bottone «Importa il dataset», perché lì il titolo — «Dataset compilato» — non è un'azione.
+
+**Due delle tre hanno l'anteprima**, e sono le due che leggono un `.xlsx`: confrontano col listone installato prima di scrivere — quanti nuovi, quanti aggiornati, chi esce, con i nomi — perché è la sola forma in cui un listone rinumerato si vede finché è ancora reversibile. Quella della cartella dice in più cosa ha trovato e cosa ha ignorato, quante righe di storico e per quali stagioni, quanti giocatori l'avranno e quanti no. **Il dataset compilato scrive subito, senza anteprima**: la sua rete è un backup del database che precede ogni import, e un resoconto dopo con gli stessi numeri — nuovi, aggiornati, in uscita, rientrati. Chi esce e si trova in una rosa viene nominato per squadra in tutti e tre i casi: è il resoconto dell'import, non una vista permanente. La nota del manifest su una versione più recente arriva con T7b, insieme al download; la chiave API con la quota è T19.
 
 **Impostazioni → Aggiornamenti.** Versione dell'app, e lo stato del controllo:
 

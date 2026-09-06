@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventPayload, EventTopic } from '@shared/contracts'
 import {
@@ -208,6 +209,8 @@ void app.whenReady().then(() => {
       db,
       backup: takeBackup,
       readGrid,
+      // Names only: the service decides what each one is, this just lists them.
+      listDir: (dir) => readdirSync(dir),
       // The renderer never names a path of its own: it asks for the dialog and
       // gets back whatever the person actually picked.
       chooseXlsx: async () => {
@@ -225,9 +228,9 @@ void app.whenReady().then(() => {
        * rising to the directory would work, but would require whoever imports to
        * know what a file the service finds by itself is called.
        */
-      chooseDir: async () => {
+      chooseDir: async (title) => {
         const chosen = await dialog.showOpenDialog({
-          title: 'Scegli la cartella del dataset',
+          title,
           properties: ['openDirectory'],
         })
         return chosen.canceled ? null : (chosen.filePaths[0] ?? null)

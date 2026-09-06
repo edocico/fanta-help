@@ -295,16 +295,22 @@ export const errorMessages = {
 
   /* import of a dataset — document 4 §6 */
   // Names what was being looked for and what to do instead, not just the
-  // fact of the failure: this is the folder a user reaches by pressing
-  // "Importa un dataset completo" holding the eight .xlsx files downloaded
-  // from Fantacalcio.it, which is exactly what dataset.import does not want.
-  // Before this route had a button (only DevTools could call it), whoever
-  // triggered it already knew what a manifest was — the button changed who
-  // reads this message, not what the service rejects. Names the other
-  // button, not where it sits: this string is shared and dataset.import is
-  // still callable from DevTools, where "qui sopra" would point at nothing.
+  // fact of the failure: this is the folder a user reaches holding the eight
+  // .xlsx files downloaded from Fantacalcio.it, which is exactly what
+  // dataset.import does not want. It used to send them to «Importa un listone
+  // XLSX» with "prende un file, non una cartella", which was the best answer
+  // there was and is now the wrong one: that folder has its own route, and the
+  // sentence that told someone their folder was unimportable is the sentence
+  // this whole work exists to retire. Names the heading, not where it sits:
+  // this string is shared and dataset.import is still callable from DevTools,
+  // where "qui sopra" would point at nothing. What it names is the section
+  // HEADING and not its button: the button there reads «Scegli una cartella»,
+  // which is exactly what the person has just done and would send them round in
+  // a circle. FOLDER_NO_LISTONE below names a button instead, because the
+  // heading of the section it points at — «Dataset compilato» — is not an
+  // action. Each names the thing you can actually look for over there.
   DATASET_MANIFEST_UNREADABLE: () =>
-    'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa un listone XLSX»: prende un file, non una cartella.',
+    'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa una cartella di listoni».',
   DATASET_SEASON_MISSING: (p: { seasonId: string }) =>
     `Il manifest non contiene la stagione ${p.seasonId}`,
   // Distinct from the one above on purpose: a manifest whose `latest` names a
@@ -339,6 +345,18 @@ export const errorMessages = {
     `${p.n} righe su ${p.total} non si leggono. Il file è di un formato diverso: controlla di aver scaricato le quotazioni.`,
   XLSX_DUPLICATE_IDS: (p: { ids: string }) =>
     `Il file ripete gli Id ${p.ids}: non è un listone intero, riscaricalo.`,
+
+  /* import of a folder — document 4 §6 */
+  // The twin of XLSX_UNREADABLE, for the thing this route is handed instead of a
+  // file. `listDir` is `readdirSync`, and a directory that is not there throws a
+  // bare ENOENT: without a code of its own that reaches the renderer as UNKNOWN,
+  // and «Qualcosa non ha funzionato» is the one sentence that cannot be acted
+  // on. Reachable twice over — the folder can go between «Scegli una cartella»
+  // and «Importa», and the import reads the directory again after the backup.
+  FOLDER_UNREADABLE: () =>
+    'Questa cartella non si apre: forse è stata spostata o rinominata da quando l’hai scelta. Riscegli la cartella.',
+  FOLDER_NO_LISTONE: () =>
+    'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa il dataset».',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages
