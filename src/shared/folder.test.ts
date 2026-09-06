@@ -79,4 +79,29 @@ describe('scanFolder', () => {
     expect(out.current).toBeNull()
     expect(out.ignored).toEqual(['manifest.json', 'v1.json.gz'])
   })
+
+  /**
+   * The right word and the right extension are not enough on their own: the
+   * season still has to parse. `2026_2027` is the final year spelled with four
+   * digits instead of two — two characters away from a real listone name, and
+   * exactly what a human would wave through at a glance — and a bare
+   * `Quotazioni_Fantacalcio.xlsx` has no digits at all. Without the second
+   * check on `seasonId`, `kindOf` alone would already call both of these a
+   * listone, and they would land in `files` with `seasonId: null` — a `string`
+   * field silently holding a value its own type forbids, because nothing here
+   * runs through a type checker at runtime.
+   */
+  it('quotazioni con il nome giusto ma senza una stagione leggibile va ignorato', () => {
+    const out = scanFolder([
+      'Quotazioni_Fantacalcio_Stagione_2026_2027.xlsx',
+      'Quotazioni_Fantacalcio.xlsx',
+    ])
+    expect(out.files).toEqual([])
+    expect(out.seasons).toEqual([])
+    expect(out.current).toBeNull()
+    expect(out.ignored).toEqual([
+      'Quotazioni_Fantacalcio.xlsx',
+      'Quotazioni_Fantacalcio_Stagione_2026_2027.xlsx',
+    ])
+  })
 })
