@@ -276,6 +276,25 @@ Cliccare una squadra espande la sua rosa completa sotto la riga, con i nomi e i 
 
 **Obiettivi liberi (in basso a sinistra).** I tuoi target ancora non assegnati, ordinati per fascia e rating. Quando qualcuno te ne compra uno sparisce dall'elenco con un lampeggio rosso. Serve a sapere in tempo reale quanto del tuo piano è ancora in piedi.
 
+**Il giro (`Ctrl/Cmd+G`).** Un pannello sovrapposto a destra, come la
+cronologia e mutuamente esclusivo con lei. Dice fra quante chiamate tocca alla
+tua squadra: nel reparto in corso con un numero, nei reparti successivi con
+«circa», perché lì è una stima. Solo nel formato a chiamata, e non in
+proiezione.
+
+Il giro non è scritto da nessuna parte: si **deduce**. Il chiamante scorre
+l'ordine fissato prima dell'asta e salta chi ha già riempito quel reparto; gli
+acquisti servono solo a sapere quante chiamate sono avvenute e chi va saltato.
+Chi chiama e chi compra possono essere due squadre diverse, ed è per questo che
+il puntatore non segue il compratore.
+
+Le chiamate che restano in un reparto sono la somma dei suoi slot liberi, quindi
+un numero esatto che non cambierà: il regolamento si blocca all'avvio dell'asta.
+La tua chiamata nei reparti successivi invece dipende da chi chiuderà quello
+prima, che non è noto — misurato, il punto previsto è giusto circa una volta su
+dodici con dodici squadre. Il pannello lo dichiara con «circa» e con una riga
+sempre visibile in fondo.
+
 ### 4.9 Modo proiezione
 
 Variante opzionale della schermata d'asta, per quando c'è un secondo schermo o un televisore. Nasconde la zona di assegnazione e i tuoi obiettivi, ingrandisce la griglia rose e mostra in grande il giocatore attualmente chiamato. Serve al tavolo, non a te.
@@ -399,6 +418,7 @@ Tre `Invio` e il nome del giocatore. Nel caso migliore, quando la squadra di tur
 | `1`–`9` | Scegli la squadra n-esima | campo squadra |
 | `Ctrl/Cmd+Z` | Annulla l'ultimo acquisto | asta |
 | `Ctrl/Cmd+H` | Cronologia operazioni | asta |
+| `Ctrl/Cmd+G` | Il giro di chiamata | asta |
 | `Ctrl/Cmd+F` | Apri i filtri | giocatori |
 | `Spazio` | Espandi la rosa della squadra selezionata | griglia rose |
 | `Ctrl/Cmd+P` | Modo proiezione | asta |
@@ -481,6 +501,10 @@ Una sola eccezione, ed è deliberata: lo **storico assente** di un giocatore. L�
 - **Lo storico si nasconde solo quando non c'è, mai perché è poco.** Un giocatore senza nessuna riga nelle stagioni disponibili mostra una constatazione al posto della tabella. Chi ha giocato poco mostra quello che ha, con `Pv` accanto a qualificarlo: `6,80 su 4 Pv` nessuno lo confonde con `6,80 su 34 Pv`. Una soglia di "precedenti sufficienti" sarebbe la stessa soglia nascosta che il filtro dei titolari ha già rifiutato, e quattro partite a 7,5 sono il ragazzo esploso a maggio — un'informazione, non rumore. È diverso dal caso qui sopra: lì manca la **fonte** e la colonna è vuota per tutti, qui il valore esiste e riposa su poco. Sul listone 2026-27 il caso davvero vuoto riguarda 108 giocatori su 524.
 - **Il modo proiezione passa da `F11` a `Ctrl/Cmd+P`**, perché `F11` è già lo schermo intero di sistema.
 - **L'infortunio compare nel pannello di assegnazione**, non solo nella tabella, e non blocca mai l'acquisto.
+- **Il giro di chiamata si deduce, non si impone.** L'app calcola e mostra: non
+  rifiuta un acquisto fuori reparto, non muove il turno, e la freccia `▸` resta
+  esattamente com'è. Quando il turno segnato a mano e quello dedotto discordano,
+  il pannello lo dice in una riga invece di lasciare due verità sullo schermo.
 
 ---
 
