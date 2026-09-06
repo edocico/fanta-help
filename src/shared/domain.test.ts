@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anomalyMessage } from './errors'
+import { anomalyMessage, calls } from './errors'
 import {
   backupsToPrune,
   bonusIndex,
@@ -2139,5 +2139,17 @@ describe('il giro di chiamata, i numeri', () => {
     })
     expect(senzaChiamare.current?.mineCalled).toBe(false)
     expect(of(senzaChiamare, 'P').mineIn).toBeNull()
+  })
+})
+
+describe('il frammento delle chiamate', () => {
+  it('al singolare non dice «1 chiamate»', () => {
+    expect(calls(1)).toBe('1 chiamata')
+  })
+  it('a zero resta al plurale', () => {
+    expect(calls(0)).toBe('0 chiamate')
+  })
+  it('al plurale conta', () => {
+    expect(calls(27)).toBe('27 chiamate')
   })
 })

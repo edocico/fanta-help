@@ -39,6 +39,19 @@ export function credits(n: number): string {
 }
 
 /**
+ * «1 chiamata» / «N chiamate».
+ *
+ * Qui accanto a `credits` per la stessa ragione: conta, e questa è la famiglia
+ * di frasi che il CLAUDE.md dice già uscita sbagliata tre volte. Lo zero c'è
+ * perché il pannello del giro lo incontra davvero — un reparto appena chiuso ha
+ * zero chiamate da fare — mentre «fra 0 chiamate» non si scrive mai: quello lo
+ * decide chi compone la frase, e diventa «chiama ora».
+ */
+export function calls(n: number): string {
+  return n === 1 ? '1 chiamata' : `${n} chiamate`
+}
+
+/**
  * «una squadra ha slot liberi» / «N squadre hanno slot liberi».
  *
  * Un frammento e non due frasi intere, perché i due lettori la incastonano
