@@ -329,7 +329,7 @@ export const errorMessages = {
 
   /* import of a folder — document 4 §6 */
   FOLDER_NO_LISTONE: () =>
-    'In questa cartella non c’è nessun file di quotazioni. Serve almeno un Quotazioni_*.xlsx: le statistiche da sole non fanno un listone.',
+    'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa un dataset completo».',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

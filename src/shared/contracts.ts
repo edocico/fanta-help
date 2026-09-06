@@ -246,7 +246,7 @@ const folderPreview = z.object({
       file: z.string(),
       kind: z.enum(['quotazioni', 'statistiche']),
       seasonId: z.string(),
-      /** Null when the file could not be read or does not have the columns. */
+      /** Null exactly when `problem` is not null: the two never disagree. */
       rows: z.number().int().nullable(),
       problem: appErrorShape.nullable(),
     }),
@@ -255,7 +255,7 @@ const folderPreview = z.object({
   ignored: z.array(z.string()),
   /** The season that would be installed. Null means there is no listone here. */
   current: z.string().nullable(),
-  /** Every season whose statistics would be written. */
+  /** Every season the folder names. */
   seasons: z.array(z.string()),
   /** Players in the season that would be installed. */
   players: z.number().int(),

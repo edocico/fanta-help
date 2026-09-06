@@ -86,17 +86,27 @@ export async function readFolder(
     // The name proposed a kind and the columns decide it. Getting the two files
     // the wrong way round is the likeliest mistake there is — they sit in the
     // same download folder — and `XLSX_MISSING_COLUMNS` already says so.
+    //
+    // Same order `listone-import.ts` checks in, so a file with two problems at
+    // once cannot name a different cause depending on which of the two callers
+    // read it. `XLSX_NO_ROWS` applies only to a quotazioni file: zero rows there
+    // means a season with nobody to buy, which is exactly the empty-database
+    // case that file already refuses. Zero rows in a statistiche file is not the
+    // same kind of wrong — it only means this file contributes no history, and
+    // `statRows`/`withHistory` already say that honestly without a refusal.
     const problem =
       outcome.missing.length > 0
         ? appError('XLSX_MISSING_COLUMNS', { columns: outcome.missing.join(', ') })
-        : outcome.duplicates.length > 0
-          ? appError('XLSX_DUPLICATE_IDS', { ids: outcome.duplicates.join(', ') })
+        : entry.kind === 'quotazioni' && outcome.rows.length === 0
+          ? appError('XLSX_NO_ROWS')
           : outcome.rejected.length > MAX_REJECTED_ROWS
             ? appError('XLSX_TOO_MANY_BAD_ROWS', {
                 n: outcome.rejected.length,
                 total: found.sheet.rows.length,
               })
-            : null
+            : outcome.duplicates.length > 0
+              ? appError('XLSX_DUPLICATE_IDS', { ids: outcome.duplicates.join(', ') })
+              : null
 
     read.push({
       entry,
@@ -115,9 +125,11 @@ export async function readFolder(
 /**
  * Says what the folder would do, and writes nothing.
  *
- * Never raises for a bad folder, with one exception: a folder with no listone in
- * it at all is not a folder whose contents can be shown — there is nothing to
- * show. Everything else travels as data, per document 4 §6.
+ * Never raises. Every refusal — a file that will not open, columns that do not
+ * match, a folder with no listone at all — travels as data in `refusal`, per
+ * document 4 §6. The no-listone case is the odd one of the three: it is not
+ * about any single entry in `files`, it is the only refusal this function
+ * produces itself rather than reading off a file's `problem`.
  */
 export async function previewFolder(
   input: { dir: string },
@@ -129,24 +141,24 @@ export async function previewFolder(
   const listone = read.find((r) => r.entry.kind === 'quotazioni' && r.entry.seasonId === current)
   const arriving = listone?.quotazioni ?? []
 
-  // Statistics count only for players the listone names: the file carries the
-  // `Ceduti` sheet too, and history for someone who is not buyable is history
-  // nobody can read. Measured: 1151 rows dropped for this reason on the real
-  // folder, against 1417 kept.
+  // Statistics count only for rows whose Id is in the current listone: a row
+  // whose Id is not there is either one of the three past seasons in full, or a
+  // player this year's listone no longer carries — either way, history for an
+  // Id nobody can buy today is history nobody reads. Measured on the real
+  // folder: 1413 rows kept out of 2599 read, 1186 dropped for this reason.
   const inListone = new Set(arriving.map((q) => q.sourceId))
   const statRows = read
     .filter((r) => r.entry.kind === 'statistiche')
     .flatMap((r) => r.statistiche.map((s) => ({ ...s, seasonId: r.entry.seasonId })))
     .filter((s) => inListone.has(s.sourceId))
 
-  const conStorico = new Set(
+  const withHistoryIds = new Set(
     statRows.filter((s) => s.seasonId !== current).map((s) => s.sourceId),
   )
 
-  // Names normalised the same way the search does, so an accent or a
-  // capital does not read as a different person: measured on the real
-  // folder, 24 of 882 joins differ only in spelling.
-  const nomiPassati = new Set(
+  // Names normalised the same way the search does, so an accent or a capital
+  // difference does not read as a different person.
+  const pastNames = new Set(
     read
       .filter((r) => r.entry.kind === 'statistiche' && r.entry.seasonId !== current)
       .flatMap((r) => r.statistiche)
@@ -154,7 +166,7 @@ export async function previewFolder(
       .map((s) => normalizeName(s.name)),
   )
   const renamedSuspects = arriving.filter(
-    (q) => !conStorico.has(q.sourceId) && nomiPassati.has(normalizeName(q.name)),
+    (q) => !withHistoryIds.has(q.sourceId) && pastNames.has(normalizeName(q.name)),
   ).length
 
   const known =
@@ -187,8 +199,8 @@ export async function previewFolder(
     seasons: scan.seasons,
     players: arriving.length,
     statRows: statRows.length,
-    withHistory: conStorico.size,
-    withoutHistory: arriving.length - conStorico.size,
+    withHistory: withHistoryIds.size,
+    withoutHistory: arriving.length - withHistoryIds.size,
     renamedSuspects,
     // Same shape `listonePreview` builds per season, and the same truncation:
     // `leaving` is readonly on `ListoneDiff`, and slicing it — even to its own
