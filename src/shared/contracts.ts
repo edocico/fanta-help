@@ -621,6 +621,18 @@ export const contracts = {
   },
 
   /**
+   * The folder of `.xlsx` downloaded from Fantacalcio.it, quotazioni and
+   * statistiche together. A different dialog title from `dataset.pick`, which
+   * points at the output of the offline pipeline — the two folders look nothing
+   * alike and naming the wrong one is the mistake this whole route exists to
+   * stop being possible.
+   */
+  'folder.pick': {
+    input: z.void(),
+    output: z.object({ dir: z.string() }).nullable(),
+  },
+
+  /**
    * `dir` is the folder holding `manifest.json`, which the download of T7b will
    * replace with the fixed URL of document 4 §9. Until then it is the only way to
    * point the app at a dataset, and it is why this channel takes a path at all.

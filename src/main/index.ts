@@ -225,9 +225,9 @@ void app.whenReady().then(() => {
        * rising to the directory would work, but would require whoever imports to
        * know what a file the service finds by itself is called.
        */
-      chooseDir: async () => {
+      chooseDir: async (title) => {
         const chosen = await dialog.showOpenDialog({
-          title: 'Scegli la cartella del dataset',
+          title,
           properties: ['openDirectory'],
         })
         return chosen.canceled ? null : (chosen.filePaths[0] ?? null)
