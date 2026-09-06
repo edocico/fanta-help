@@ -1679,6 +1679,17 @@ E la terza, staccata da una riga e detta per quello che e':
 `hasFbref: false`, zero nomi per esteso e zero id esterni. Dirla e' il modo in
 cui il documento 4 §6 vuole che un limite si nomini invece di lasciarlo scoprire.
 
+> **Corretto dopo — 6 settembre 2026, task 8.** «Oggi contiene le stesse
+> informazioni della cartella dei listoni» è **falsa**, e lo è anche nel
+> messaggio di commit qui sotto, che è stato usato così. La misura che la
+> reggeva riguardava **FBref**, e da lì è stata generalizzata a tutto il
+> dataset: il dataset compilato porta anche le **sigle delle squadre**
+> (`build.ts:128-129`, `name.slice(0, 3).toUpperCase()`) e i **rigoristi
+> designati** (`build.ts:577-582` e `606`, da `penaltiesTaken >= 3`), che non
+> vengono da FBref e che la rotta cartella non produce — scrive `code: null` e
+> lascia `penalty_taker` a zero. Il testo dell'app è stato riscritto dal commit
+> `6010193`; il riquadro in fondo al §2 della spec dice tutto per esteso.
+
 - [ ] **Step 3: Verde**
 
 ```bash
@@ -1786,10 +1797,25 @@ fatta in silenzio no.
 npm test
 ```
 
-Atteso: **345 test in 17 file**, invariato. Questo task non tocca codice: se il
+Atteso: **348 test in 17 file**, invariato. Questo task non tocca codice: se il
 totale cambia, hai toccato qualcosa che non dovevi.
 
+> **345 era la previsione, 348 è il fatto.** Il piano ha scritto 345 in cinque
+> punti prima di cominciare; i giri di correzione dei task 2 e 3 hanno aggiunto
+> tre test, e i file sono rimasti 17. Le cinque previsioni restano scritte come
+> erano — un piano è un registro — ma la riga qui sopra è un'istruzione e va
+> corretta, o il task 8 comincerebbe cercando una regressione che non c'è.
+
 - [ ] **Step 6: Commit — e questo porta il trailer della versione**
+
+> **Non è più vero che nessuno dei precedenti dichiari un salto.** Il commit
+> `7f197e4` del task 7 porta `Release: minor`, adiacente a `Co-Authored-By:`
+> come la regola vuole, e `npm run release:bump -- --spiega` lo vede: risponde
+> `minor 7f197e4` e chiude con `salto: minor`. L'intervallo pesa già quello che
+> deve, quindi il trailer qui sotto è superfluo — vince il più alto, non la
+> somma — e un commit di soli documenti che si dichiara `minor` direbbe una cosa
+> che non ha fatto lui. Va aggiunto solo se `--spiega` dovesse rispondere
+> altrimenti.
 
 Nessuno dei sette commit precedenti dichiara un salto, quindi peserebbero tutti
 `patch`. Ma questo lavoro aggiunge una strada d'import, tre canali IPC e uno

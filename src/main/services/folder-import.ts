@@ -132,8 +132,11 @@ type StatRow = Statistica & { seasonId: string; identityKey: string }
  *
  * A row whose Id is not in that listone is either one of the past seasons in
  * full, or a player this year's listone no longer carries — either way, history
- * for an Id nobody can buy today is history nobody reads. Measured on the real
- * folder: 1413 rows kept out of 2599 read, 1186 dropped for this reason.
+ * for an Id nobody can buy today is history nobody reads. Measured on the user's
+ * folder, `fanta-help-dati`: 1413 rows kept out of 2599 read, 1186 dropped for
+ * this reason. The folder is named because there are two: `tools/dataset/input`
+ * holds the same eight file names with two different files in it, and answers
+ * 1417 kept out of 2568, 1151 dropped. See CLAUDE.md.
  *
  * Shared by the preview and the import for the same reason `readFolder` is: a
  * count shown beforehand and a set of rows written afterwards that were worked

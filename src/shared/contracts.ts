@@ -264,8 +264,10 @@ const folderPreview = z.object({
    * folder carries, the one being installed included.
    *
    * It is not "how much history": a folder whose only statistiche file is this
-   * year's writes rows and gives nobody a past season, and on the real folder
-   * 524 of the 1417 belong to the season being installed. `withHistory` below
+   * year's writes rows and gives nobody a past season, and on
+   * `tools/dataset/input` 524 of the 1417 belong to the season being installed —
+   * on the user's own `fanta-help-dati` it is 531 of 1413, which is the other
+   * folder and not a contradiction. `withHistory` below
    * is the one that counts past seasons, and the screen has to keep the two
    * apart or the reader hands this figure to the three years listed beside it.
    */

@@ -373,7 +373,13 @@ Questa regola poggia su un'ipotesi che per molto tempo non è stata verificata d
 
 **Chi sparisce si marca, non si cancella.** Invariante 10 del documento 1. Un giocatore ceduto all'estero a fine agosto sparisce dal listone di settembre, ma se qualcuno l'ha comprato deve restare in rosa, visibile e marcato.
 
-**Le statistiche si sostituiscono per intero.** Non hanno riferimenti da nessuna parte, quindi cancellare e reinserire è più semplice e più sicuro.
+**Le statistiche si sostituiscono per intero — per stagione, non per giocatore.** Non hanno riferimenti da nessuna parte, quindi cancellare e reinserire è più semplice e più sicuro. Ma *cosa* si cancella è cambiato di scopo quando le strade d'import sono diventate tre: si cancellano le righe delle identità che il file nomina, **limitatamente alle stagioni che quel file porta**, e non tutte le righe di quelle identità.
+
+La ragione è che un file che porta una stagione sola non deve cancellare quelle di cui non parla. Col dataset compilato le due letture coincidono — porta tutta la storia di ogni giocatore che nomina, quindi svuotare il giocatore o svuotare le sue stagioni è lo stesso gesto — e per questo la differenza è rimasta invisibile finché è esistita una strada sola. Con una cartella che porta il solo 2027-28, cancellare per sola identità toglierebbe le quattro annate precedenti nella stessa transazione, e il resoconto direbbe che è andato tutto bene perché ha scritto ogni riga che aveva.
+
+Il filtro è un **prodotto**, non l'insieme delle coppie riscritte: ogni stagione che il file copre, per ogni identità che nomina. La differenza è raggiungibile — un'identità nominata ma di cui il file non dice niente per una delle stagioni che copre perde la riga che aveva lì — ed è voluta, perché è così che un reimport toglie una riga che non deve più esserci. Misurato sulle due cartelle di listoni: importare `fanta-help-dati` scrive 227 righe per il 2023-24, e importarci sopra `tools/dataset/input` ne cancella 219 e ne riscrive 219, senza perdite; le altre 8 appartengono a identità che il secondo listone non nomina affatto, e restano intoccate.
+
+Una stagione che il file non copre non viene mai toccata, ed è questo che lascia a un giocatore comprato il suo storico dopo che è uscito dal listone.
 
 **L'indice FTS5 si ricostruisce a ogni import.**
 
@@ -388,6 +394,33 @@ Serve ad aggiornare le quotazioni a mercato aperto senza rigenerare il dataset, 
 **A quale stagione appartiene?** Il file non lo dice in modo affidabile, e se non c'è mai stato un download non esiste nessuna riga in `season`. Quindi **l'import chiede sempre di confermare la stagione**, proponendo quella più recente presente o quella dedotta dal nome del file, e crea la riga `season` se manca.
 
 **Cosa aggiorna e cosa no.** Il file quotazioni non contiene statistiche. Un import XLSX aggiorna ruoli e prezzi; lo storico resta quello che c'era. Se non c'era niente, l'app funziona ma le colonne di rendimento sono vuote, e va detto invece di lasciarlo scoprire.
+
+### Dalla cartella dei listoni
+
+La terza strada, e quella del primo avvio: una cartella di `.xlsx` scaricati da Fantacalcio.it — quotazioni e statistiche di più annate insieme — letta in un gesto solo. Esiste perché la fonte obbligatoria del §1 sono due file, e finora l'app ne sapeva prendere uno alla volta.
+
+**Cosa legge.** I file si riconoscono dal nome, `Quotazioni_…_<annata>.xlsx` e `Statistiche_…_<annata>.xlsx`, e da lì si ricava la stagione. Quello che nella cartella non è un listone finisce in un elenco a parte, detto e non scartato in silenzio. Il nome però propone soltanto: a decidere che foglio sia è la riga d'intestazione, con le stesse regole della sezione qui sotto. Due file scambiati di posto — che stanno nella stessa cartella di download, ed è l'errore più facile che ci sia — vengono rifiutati per le colonne che mancano, non importati alla rovescia.
+
+**Cosa installa.** La stagione più recente che ha un file quotazioni, e accanto lo storico di ogni stagione che la cartella porta, quella installata compresa.
+
+**L'aggancio è per `Id`, mai per nome.** La chiave è la `identity_key` del §5, `fc-<Id>`, la stessa in ogni stagione: è precisamente il caso per cui la riconciliazione fra annate esiste, e qui non serve nessuna corrispondenza di nomi. Le righe di statistica il cui `Id` non è nel listone che arriva si scartano: sono lo storico di chi oggi nessuno può comprare. I nomi che una stagione passata usava per un `Id` diverso si **contano** e si riportano nell'anteprima — zero finora — senza che nessuno ci agganci niente.
+
+**Misurato**, sugli otto file della cartella `fanta-help-dati`, quattro annate dal 2023-24 al 2026-27: 531 giocatori nel listone 2026-27, 2599 righe di statistica lette, **1413 tenute** e 1186 scartate, 407 giocatori con almeno una stagione passata e 124 senza.
+
+I numeri dicono di quale cartella parlano perché ce n'è più d'una. `tools/dataset/input`, la copia che alimenta la pipeline, ha gli **stessi otto nomi** e due file diversi — le due 2026-27 — e sulla stessa funzione dà 524 giocatori, 1417 righe tenute, 1151 scartate, 416 con storico e 108 senza. Le due terne non si contraddicono: sono due popolazioni.
+
+**Cosa non porta.** Due gruppi, e il secondo è quello che si dimentica.
+
+Dalla pipeline, e quindi presenti nel dataset compilato **oggi**:
+
+- le **sigle delle squadre**: `serie_a_team.code` resta nullo, mentre `build.ts` le ricava troncando il nome a tre lettere, senza che nessuno stadio facoltativo c'entri. Sono undici i punti che scrivono `teamCode ?? teamName` — nove in sei viste del renderer, due in `auction.ts`, che serve le altre due — quindi da un database nato di sole cartelle si legge il nome per esteso ovunque l'app stampi la squadra di un giocatore. E la sezione «Squadre» del riquadro `?`, che elenca sigla e nome, sparisce: la costruisce da chi ha una sigla, e non ne ha nessuno;
+- i **rigoristi designati**: `player.penalty_taker` resta a zero, mentre `build.ts` li deduce da `penalties_taken >= 3` dell'ultima stagione passata. Il dato grezzo arriva — la colonna `Rc` viene scritta in `player_season_stat` come sempre — è la derivazione a non esserci. Il filtro «rigoristi» della vista Giocatori, il glifo `◉` accanto al nome e la riga «Tira i rigori.» del dettaglio non trovano nessuno.
+
+Da FBref, e quindi assenti anche dal dataset compilato finché quello stadio non gira: il **nome per esteso**, l'**anno di nascita**, le **presenze totali**, le **partite da titolare**, i **minuti**, i **clean sheet**, e gli **id esterni** di `player_external_id`, che sono ciò a cui il §7 aggancia gli infortuni.
+
+**E toglie una cosa.** Riscrivendo lo storico delle stagioni che porta scrive `has_fbref` falso, quindi le quattro colonne FBref tornano nulle sulle righe che riscrive: un foglio di Fantacalcio.it non ha una colonna da rimetterci. Oggi il conto è zero, misurato e non supposto — lo stadio facoltativo non è mai stato eseguito, e nessuna riga di questo database ne porta — e l'anteprima lo dirà il giorno che non sarà più zero. L'import di un file singolo la domanda non se la pone: non tocca le statistiche.
+
+**Prima di scrivere.** Un'anteprima con la stessa forma di quella del file singolo — quali file ha trovato e quali ha ignorato, quante righe e quante stagioni, quanti giocatori avranno storico e quanti no, e il confronto con il listone già installato — poi un backup del database, e poi la scrittura. Valgono le stesse regole di qui sopra: l'upsert, la marcatura di chi esce, l'indice FTS5 ricostruito, e il blocco dell'invariante 17.
 
 ### Robustezza del parser
 
@@ -459,7 +492,7 @@ Va detto senza girarci intorno: **un token dentro un'applicazione distribuita è
 
 **Se il token non funziona**, l'app lo dice **una volta sola**, passa all'import XLSX e non riprova a ogni avvio. Un errore che si ripresenta a ogni apertura per una funzione facoltativa è rumore. Il ricontrollo resta disponibile a mano nelle impostazioni.
 
-E soprattutto: l'import XLSX è una strada alternativa completa. L'app è pienamente usabile senza mai toccare la repo del dataset.
+E soprattutto: l'import dai file di Fantacalcio.it è una strada alternativa completa. L'app è pienamente usabile senza mai toccare la repo del dataset — e da quando esiste l'import di una cartella lo è **anche con lo storico**, che il file singolo non porta. Restano fuori le sigle delle squadre, i rigoristi designati e i campi FBref: il §6 li elenca.
 
 ---
 

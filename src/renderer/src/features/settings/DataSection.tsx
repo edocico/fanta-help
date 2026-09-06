@@ -107,8 +107,10 @@ export default function DataSection(): JSX.Element {
           September; the single file is January, when the quotazioni move at
           mercato aperto and the history is already there. The compiled dataset
           is last and detached: it is the one that will bring the FBref columns
-          the day that stage runs, and today it carries exactly what the folder
-          carries. */}
+          the day that stage runs, and today it already brings two things the
+          folder does not — the club codes and the penalty takers, neither of
+          which comes from FBref. Spelled out over the paragraph fifty lines
+          below, which said the opposite until it was measured. */}
       <section className="rounded-md border border-line bg-surface-panel p-4">
         <h2 className="text-title font-medium">Importa una cartella di listoni</h2>
         <p className="mt-1 text-base text-fg-muted">
@@ -319,9 +321,10 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
   const [report, setReport] = useState<Output<'dataset.import'> | null>(null)
   const [progress, setProgress] = useState<EventPayload<'dataset.progress'> | null>(null)
 
-  // The only one of the two import routes with no preview: reading the
-  // manifest, checking the sha256, decompressing, writing 524 players and
-  // 1417 rows of history and rebuilding the search index can take seconds
+  // The only one of the three import routes with no preview: reading the
+  // manifest, checking the sha256, decompressing, writing the 524 players and
+  // 1417 rows of history that the compiled dataset carries today, and
+  // rebuilding the search index, can take seconds
   // with nothing else on screen — "Importo…" and nothing more. The five real
   // step names already travel on `dataset.progress` (`dataset-import.ts`);
   // this is the first place in the app that listens for them.

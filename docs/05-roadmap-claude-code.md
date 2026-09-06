@@ -118,6 +118,8 @@ Selettore di file, anteprima delle colonne riconosciute, **conferma della stagio
 
 La schermata è l'onboarding dati del documento 2 §4.1, non una vista nuova: due possibilità affiancate senza preferenza suggerita, e l'altra è il download di T7b.
 
+*Cambiato dopo.* L'onboarding oggi offre **tre** strade e una preferenza: davanti c'è l'import di una cartella di listoni, che porta anche lo storico, poi questo, e il download di T7b in fondo, presente e spento. Il §4.1 aggiornato è quello che vale.
+
 **Fatto quando:** un import XLSX sopra una stagione che ha già lo storico aggiorna prezzi e ruoli e **non tocca** né le statistiche né gli acquisti.
 
 ---
