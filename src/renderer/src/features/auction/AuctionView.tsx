@@ -200,14 +200,18 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
   /**
    * Document 2 §4.9, the button and `Ctrl/Cmd+P`.
    *
-   * Entering closes the history: a 384px panel lying over the very grid §4.9
-   * says to enlarge is the one thing this mode cannot show. It does not come
-   * back on the way out either — a panel that reappears over the board three
-   * minutes later, while a name is being called, is worse than one to reopen
-   * with two keys.
+   * Entering closes both overlay panels, history and the round: they are the
+   * same 384px space lying over the very grid §4.9 says to enlarge, which is
+   * the one thing this mode cannot show. Neither comes back on the way out
+   * either — a panel that reappears over the board three minutes later, while
+   * a name is being called, is worse than one to reopen with two keys. The
+   * `!projected` guard on each panel's mount only hides it; without this,
+   * `roundOpen` would stay true underneath and the round would reappear on
+   * its own the moment projection ends, unasked.
    */
   const toggleProjection = useCallback((): void => {
     setHistoryOpen(false)
+    setRoundOpen(false)
     toggleProjectionState()
   }, [toggleProjectionState])
 
