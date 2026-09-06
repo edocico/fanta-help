@@ -1615,6 +1615,13 @@ export function callRound(input: {
     if (at.has(p.teamId)) byRole[p.role].push(p)
   }
 
+  const filled = order.map(
+    () => ({ P: 0, D: 0, C: 0, A: 0 }) as Record<ClassicRole, number>,
+  )
+  for (const role of CLASSIC_ROLES) {
+    for (const p of byRole[role]) filled[at.get(p.teamId)!][role] += 1
+  }
+
   let startAt = 0
   let lastCaller: number | null = null
   let current: CallRound['current'] = null
@@ -1661,5 +1668,89 @@ export function callRound(input: {
     break
   }
 
-  return { current, roles: [], mineId }
+  /**
+   * One reparto played out under the single assumption §5 declares: **each team
+   * will call as many more times as it has slots left**. It is the neutral one —
+   * it favours nobody, and its total is exact, because the calls left in a
+   * reparto are its free slots however they are distributed.
+   *
+   * Applied to the reparto under way it reproduces the direct count, so every
+   * number in the panel comes out of one model instead of three that can
+   * disagree. Applied to the ones after it, §5 measures it wrong about eleven
+   * times in twelve — which is why the panel says «circa» there and not here.
+   *
+   * Terminates because every step decrements a strictly positive entry.
+   */
+  function play(
+    remaining: readonly number[],
+    from: number,
+  ): { mineAt: number | null; last: number | null } {
+    const rem = [...remaining]
+    const alive = (i: number): boolean => rem[i] > 0
+    let pointer = firstFrom(from, alive)
+    let k = 0
+    let mineAt: number | null = null
+    let last: number | null = null
+    while (pointer !== null) {
+      if (pointer === me && mineAt === null) mineAt = k
+      rem[pointer] -= 1
+      last = pointer
+      pointer = nextAfter(pointer, alive)
+      k += 1
+    }
+    return { mineAt, last }
+  }
+
+  const roles: CallRoundRole[] = []
+  let cumulative = 0
+  let opensAt = 0
+  let reached = false
+
+  for (const role of CLASSIC_ROLES) {
+    const cap = input.slots[role]
+    const remaining = order.map((_, i) => Math.max(0, cap - filled[i][role]))
+    const callsLeft = remaining.reduce((a, b) => a + b, 0)
+
+    if (current !== null && role === current.role) {
+      reached = true
+      const sim = play(remaining, at.get(current.caller)!)
+      roles.push({
+        role,
+        state: 'current',
+        callsLeft,
+        startsIn: 0,
+        mineIn: sim.mineAt,
+        mineFromStart: sim.mineAt,
+      })
+      cumulative += callsLeft
+      if (sim.last !== null) opensAt = (sim.last + 1) % n
+      continue
+    }
+
+    if (!reached) {
+      roles.push({
+        role,
+        state: 'closed',
+        callsLeft,
+        startsIn: 0,
+        mineIn: null,
+        mineFromStart: null,
+      })
+      continue
+    }
+
+    const sim = play(remaining, opensAt)
+    roles.push({
+      role,
+      state: 'future',
+      callsLeft,
+      startsIn: cumulative,
+      mineIn: sim.mineAt === null ? null : cumulative + sim.mineAt,
+      mineFromStart: sim.mineAt,
+    })
+    cumulative += callsLeft
+    if (sim.last !== null) opensAt = (sim.last + 1) % n
+  }
+
+  return { current, roles, mineId }
 }

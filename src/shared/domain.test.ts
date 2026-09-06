@@ -1925,4 +1925,219 @@ describe('il giro di chiamata, la deduzione', () => {
   })
 })
 
+describe('il giro di chiamata, i numeri', () => {
+  const teams = (mine = 6) =>
+    Array.from({ length: 12 }, (_, i) => ({ id: i + 100, orderIndex: i, isMine: i === mine }))
+  const buy = (teamIdx: number, role: ClassicRole, sequence: number) => ({
+    teamId: teamIdx + 100,
+    role,
+    sequence,
+  })
+  const of = (r: ReturnType<typeof callRound>, role: ClassicRole) =>
+    r.roles.find((x) => x.role === role)!
 
+  it('le chiamate che restano in un reparto sono i suoi slot liberi', () => {
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases: [] })
+    // 12 squadre × 3 portieri, × 8 difensori, × 8 centrocampisti, × 6 attaccanti.
+    expect(of(r, 'P').callsLeft).toBe(36)
+    expect(of(r, 'D').callsLeft).toBe(96)
+    expect(of(r, 'C').callsLeft).toBe(96)
+    expect(of(r, 'A').callsLeft).toBe(72)
+  })
+
+  it('un reparto comincia quando finiscono le chiamate di quelli prima', () => {
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases: [] })
+    expect(of(r, 'P').startsIn).toBe(0)
+    expect(of(r, 'D').startsIn).toBe(36)
+    expect(of(r, 'C').startsIn).toBe(36 + 96)
+    expect(of(r, 'A').startsIn).toBe(36 + 96 + 96)
+  })
+
+  it('nel reparto in corso conta da zero, e zero vuol dire tocca a te', () => {
+    // Sei chiamate fatte: hanno chiamato 0..5, tocca alla 6, che sono io.
+    const r = callRound({
+      teams: teams(6),
+      slots: DEFAULT_SLOTS,
+      purchases: [0, 1, 2, 3, 4, 5].map((i) => buy(i, 'P', i + 1)),
+    })
+    expect(r.current?.caller).toBe(106)
+    expect(of(r, 'P').mineIn).toBe(0)
+  })
+
+  it('conta solo le squadre ancora nel giro, non tutte quelle davanti', () => {
+    /**
+     * Sei chiamate, tutte vinte da due sole squadre: la 3 si riempie alla
+     * terza, la 4 alla sesta. I chiamanti sono quindi 0, 1, 2, poi **4** —
+     * perché la 3 è uscita subito dopo aver vinto la sua terza — poi 5 e 6.
+     * Il turno va alla 7, non alla 6: contare «sei chiamate quindi hanno
+     * chiamato 0..5» è proprio l'errore che questo test esiste per prendere.
+     */
+    const r = callRound({
+      teams: teams(8),
+      slots: DEFAULT_SLOTS,
+      purchases: [
+        buy(3, 'P', 1), buy(3, 'P', 2), buy(3, 'P', 3),
+        buy(4, 'P', 4), buy(4, 'P', 5), buy(4, 'P', 6),
+      ],
+    })
+    expect(r.current?.caller).toBe(107)
+    expect(r.current?.out).toEqual([103, 104])
+    // Io sono la 8, e davanti a me resta solo la 7: la 3 e la 4 sono fuori.
+    expect(of(r, 'P').mineIn).toBe(1)
+  })
+
+  it('se hai chiuso il reparto in corso non hai un numero, ma i successivi sì', () => {
+    const r = callRound({
+      teams: teams(2),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(2, 'P', 1), buy(2, 'P', 2), buy(2, 'P', 3)],
+    })
+    expect(of(r, 'P').mineIn).toBeNull()
+    expect(of(r, 'D').mineIn).not.toBeNull()
+  })
+
+  it('senza una squadra mia non c’è nessun numero mio', () => {
+    const noMine = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 100,
+      orderIndex: i,
+      isMine: false,
+    }))
+    const r = callRound({ teams: noMine, slots: DEFAULT_SLOTS, purchases: [] })
+    expect(r.mineId).toBeNull()
+    for (const role of CLASSIC_ROLES) expect(of(r, role).mineIn).toBeNull()
+  })
+
+  it('un reparto senza slot si salta e non consuma nessuna chiamata', () => {
+    // Legale: league_slot ha solo CHECK(slots >= 0), nessun tetto e nessun
+    // pavimento oltre lo zero. Senza la guardia il puntatore girerebbe a vuoto.
+    const r = callRound({
+      teams: teams(),
+      slots: { P: 0, D: 8, C: 8, A: 6 },
+      purchases: [],
+    })
+    expect(r.current?.role).toBe('D')
+    expect(of(r, 'P').callsLeft).toBe(0)
+    expect(of(r, 'D').startsIn).toBe(0)
+  })
+
+  it('una squadra sola chiama sempre lei e il giro finisce', () => {
+    const one = [{ id: 100, orderIndex: 0, isMine: true }]
+    const r = callRound({ teams: one, slots: DEFAULT_SLOTS, purchases: [] })
+    expect(r.current?.caller).toBe(100)
+    expect(r.current?.queue).toEqual([100])
+    expect(of(r, 'P').callsLeft).toBe(3)
+    expect(of(r, 'P').mineIn).toBe(0)
+  })
+
+  /**
+   * Le due proprietà del §5, provate come proprietà e non a campione.
+   */
+  it('la somma delle chiamate di un reparto è la somma dei suoi slot liberi', () => {
+    const purchases = [
+      buy(0, 'P', 1), buy(1, 'P', 2), buy(2, 'A', 3), buy(3, 'P', 4),
+    ]
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases })
+    // 36 portieri meno i 3 comprati; gli attaccanti 72 meno 1, anche se
+    // quell'acquisto è avvenuto fuori dall'ordine dei reparti.
+    expect(of(r, 'P').callsLeft).toBe(33)
+    expect(of(r, 'A').callsLeft).toBe(71)
+  })
+
+  it('una squadra che si riempie prima di te accorcia la tua attesa', () => {
+    /**
+     * La proprietà del §5 — «non arriva mai in ritardo» — nella sua forma
+     * concreta, con due valori esatti invece di una disuguaglianza con del
+     * gioco dentro, che passerebbe anche contro un'implementazione rotta.
+     *
+     * Quattro chiamate in tutte e due i casi. Nel primo nessuno si riempie: i
+     * chiamanti sono 0, 1, 2, 3 e tocca alla 4, quindi davanti a me — la 6 —
+     * restano la 4 e la 5.
+     */
+    const intatto = callRound({
+      teams: teams(6),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(0, 'P', 1), buy(1, 'P', 2), buy(2, 'P', 3), buy(3, 'P', 4)],
+    })
+    expect(intatto.current?.caller).toBe(104)
+    expect(of(intatto, 'P').mineIn).toBe(2)
+
+    // Le stesse quattro chiamate, ma le prime tre vinte dalla squadra 4, che
+    // alla terza si riempie ed esce. I chiamanti sono 0, 1, 2, 3 e il turno
+    // salta la 4: tocca alla 5, e davanti a me non resta più nessuno.
+    const conUnaFuori = callRound({
+      teams: teams(6),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(4, 'P', 1), buy(4, 'P', 2), buy(4, 'P', 3), buy(0, 'P', 4)],
+    })
+    expect(conUnaFuori.current?.caller).toBe(105)
+    expect(of(conUnaFuori, 'P').mineIn).toBe(1)
+  })
+
+  it('il reparto dopo comincia dalla squadra successiva all’ultima che ha chiamato', () => {
+    /**
+     * I portieri chiusi con un giro pulito: tre giri completi in cui ogni
+     * squadra chiama e compra il proprio. L'ultima a chiamare è la dodicesima
+     * dell'ordine, quindi i difensori li apre la **prima**.
+     *
+     * È il test che distingue `(lastCaller + 1) % n` da `lastCaller % n`, che
+     * senza di lui darebbe la dodicesima e sopravvivrebbe a tutto il resto.
+     */
+    const purchases = [0, 1, 2].flatMap((giro) =>
+      Array.from({ length: 12 }, (_, i) => buy(i, 'P', giro * 12 + i + 1)),
+    )
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases })
+    expect(r.current?.role).toBe('D')
+    expect(r.current?.caller).toBe(100)
+    expect(of(r, 'P').state).toBe('closed')
+    expect(of(r, 'P').callsLeft).toBe(0)
+    expect(of(r, 'D').startsIn).toBe(0)
+  })
+
+  it('a rose complete non c’è più nessun giro', () => {
+    // Dodici squadre per venticinque slot: trecento acquisti, e l'asta è
+    // finita. Il pannello deve poterlo dire invece di mostrare una coda vuota.
+    let seq = 0
+    const purchases = CLASSIC_ROLES.flatMap((role) =>
+      Array.from({ length: DEFAULT_SLOTS[role] }, () =>
+        Array.from({ length: 12 }, (_, i) => buy(i, role, ++seq)),
+      ).flat(),
+    )
+    expect(purchases).toHaveLength(300)
+
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases })
+    expect(r.current).toBeNull()
+    for (const role of CLASSIC_ROLES) {
+      expect(of(r, role).state).toBe('closed')
+      expect(of(r, role).callsLeft).toBe(0)
+      expect(of(r, role).mineIn).toBeNull()
+    }
+  })
+
+  it('distingue «hai chiuso» da «hai chiuso senza mai chiamare»', () => {
+    /**
+     * Due frasi diverse per due situazioni diverse, e la differenza non si
+     * vede nei numeri: in tutt'e due i casi il reparto è chiuso per me e
+     * `mineIn` è `null`. Il §5 misura il secondo caso allo 0,3% dei reparti di
+     * portieri — raro, e reale.
+     */
+
+    // Sono la prima dell'ordine e vinco i miei tre portieri: la prima chiamata
+    // l'ho fatta io, quindi la parola l'ho avuta.
+    const chiamando = callRound({
+      teams: teams(0),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(0, 'P', 1), buy(0, 'P', 2), buy(0, 'P', 3)],
+    })
+    expect(chiamando.current?.mineCalled).toBe(true)
+
+    // Sono la decima, e i miei tre portieri li vinco sulle chiamate delle
+    // prime tre squadre: il mio turno non è mai arrivato.
+    const senzaChiamare = callRound({
+      teams: teams(9),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(9, 'P', 1), buy(9, 'P', 2), buy(9, 'P', 3)],
+    })
+    expect(senzaChiamare.current?.mineCalled).toBe(false)
+    expect(of(senzaChiamare, 'P').mineIn).toBeNull()
+  })
+})
