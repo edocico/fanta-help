@@ -1628,10 +1628,13 @@ export function callRound(input: {
 
   for (const role of CLASSIC_ROLES) {
     const cap = input.slots[role]
-    // A reparto with no slots has no calls at all. Without this guard the
-    // pointer would look forever for somebody to give the call to.
-    if (cap === 0) continue
-
+    // A reparto with no slots has no calls at all, but nothing special has to
+    // say so: `done[i]` never goes negative, so `inRound` is false for every
+    // team the moment `cap <= 0`, and `firstFrom` below returns `null` in
+    // bounded time — the fallthrough two lines down already produces the
+    // `continue` a dedicated guard would. Verified with /muta: removing an
+    // earlier, explicit `if (cap === 0) continue` here left every test green,
+    // including the run over all 194, with no infinite loop.
     const done = order.map(() => 0)
     const inRound = (i: number): boolean => done[i] < cap
 
@@ -1708,7 +1711,14 @@ export function callRound(input: {
 
   for (const role of CLASSIC_ROLES) {
     const cap = input.slots[role]
-    const remaining = order.map((_, i) => Math.max(0, cap - filled[i][role]))
+    // No floor at zero on this subtraction: `checkPurchase` makes
+    // `ROLE_SLOTS_FULL` blocking during the auction (`severityOf('auction')` in
+    // `services/auction.ts`), and this deduction only runs while a league is
+    // `auction` — `CallOrder.tsx` is the only caller, mounted only in
+    // `AuctionView`. So `filled` can never exceed the slot count here, and a
+    // floor was dead code: /muta left it standing through the whole suite,
+    // including a run over all 194 tests, with nothing to show for it.
+    const remaining = order.map((_, i) => cap - filled[i][role])
     const callsLeft = remaining.reduce((a, b) => a + b, 0)
 
     if (current !== null && role === current.role) {

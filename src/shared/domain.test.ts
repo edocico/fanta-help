@@ -1923,6 +1923,41 @@ describe('il giro di chiamata, la deduzione', () => {
     expect(r.current?.queue.slice(0, 3)).toEqual([103, 104, 105])
     expect(r.current?.queue.at(-1)).toBe(102)
   })
+
+  /**
+   * `/muta` l'ha lasciata sopravvivere togliendo il `.sort()`: `teams()`
+   * costruisce già l'array in ordine di `orderIndex`, quindi nessun test
+   * esistente distingueva «ordinato dalla funzione» da «arrivato già ordinato».
+   * Qui l'array è capovolto ma gli `orderIndex` restano quelli veri: fidarsi
+   * della posizione invece che del campo direbbe 111.
+   */
+  it('l’ordine di chiamata segue orderIndex, non la posizione nell’array in ingresso', () => {
+    const r = callRound({
+      teams: [...teams()].reverse(),
+      slots: DEFAULT_SLOTS,
+      purchases: [],
+    })
+    expect(r.current?.caller).toBe(100)
+  })
+
+  /**
+   * `/muta` l'ha lasciata sopravvivere togliendo `if (at.has(p.teamId))`:
+   * `CallOrder.tsx` costruisce sempre i `teamId` degli acquisti a partire dalle
+   * stesse squadre che passa come `teams`, quindi con l'unico chiamante vero
+   * questo caso non si presenta mai — ma la funzione è pubblica e i suoi due
+   * parametri non sono legati dal tipo, quindi un acquisto orfano è un input
+   * legittimo da testare. Senza il filtro l'acquisto fantasma farebbe comunque
+   * avanzare `nextAfter`, e il turno passerebbe alla 101 senza che nessuno
+   * abbia davvero chiamato.
+   */
+  it('un acquisto di una squadra fuori dall’elenco non fa avanzare il turno', () => {
+    const r = callRound({
+      teams: teams(),
+      slots: DEFAULT_SLOTS,
+      purchases: [{ teamId: 999, role: 'P', sequence: 1 }],
+    })
+    expect(r.current?.caller).toBe(100)
+  })
 })
 
 describe('il giro di chiamata, i numeri', () => {
@@ -2027,6 +2062,27 @@ describe('il giro di chiamata, i numeri', () => {
     expect(r.current?.queue).toEqual([100])
     expect(of(r, 'P').callsLeft).toBe(3)
     expect(of(r, 'P').mineIn).toBe(0)
+  })
+
+  /**
+   * `/muta` l'ha lasciata sopravvivere sostituendo il `k <= n` di `nextAfter`
+   * con `k < n`: con dodici squadre la differenza si vede solo quando ne resta
+   * una sola in un reparto già iniziato, e nessun test esistente arrivava
+   * fino a un secondo passo di `nextAfter` con `n = 1` — il test qui sopra ha
+   * `purchases: []`, quindi non consuma mai una chiamata. Con un solo
+   * acquisto su tre, la squadra deve restare la chiamante: `nextAfter` deve
+   * ritrovare sé stessa come «prossima» per la sola sopravvissuta del giro,
+   * non fermarsi lì.
+   */
+  it('con una sola squadra il reparto resta aperto finché non ha comprato tutti i suoi slot', () => {
+    const one = [{ id: 100, orderIndex: 0, isMine: true }]
+    const r = callRound({
+      teams: one,
+      slots: DEFAULT_SLOTS,
+      purchases: [{ teamId: 100, role: 'P', sequence: 1 }],
+    })
+    expect(r.current?.role).toBe('P')
+    expect(r.current?.caller).toBe(100)
   })
 
   /**
