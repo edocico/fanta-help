@@ -58,3 +58,8 @@ tools/dataset/output/*
 
 # I listoni scaricati a mano, come tools/dataset/input/
 /fanta-help-dati/
+
+# Scratch delle sessioni subagent-driven: ledger, brief, rapporti, pacchetti
+# di revisione. Ancorato in testa e in coda, o combacerebbe con qualunque
+# cartella omonima annidata a qualsiasi profondita.
+/.superpowers/
