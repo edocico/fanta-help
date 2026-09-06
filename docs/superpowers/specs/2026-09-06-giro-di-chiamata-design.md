@@ -34,11 +34,13 @@ E la correzione che ha evitato l'errore di progetto peggiore possibile:
 > altro, lo deduci da un ordine di partenza e di chiamata che viene dato prima
 > della fase di asta»
 
-Non è una sfumatura. Chi chiama e chi compra sono due squadre diverse ogni volta
-che una chiamata viene rilanciata, cioè quasi sempre. Un'implementazione che
-avesse fatto avanzare il puntatore sul compratore avrebbe dato numeri
-plausibili, deterministici e sbagliati, e nessun test scritto senza questa frase
-se ne sarebbe accorto.
+Non è una sfumatura. Chi chiama e chi compra **possono** essere due squadre
+diverse, e lo sono ogni volta che una chiamata viene rilanciata. Quanto spesso
+succeda non lo dice nessun numero, e non per pigrizia: l'app registra chi
+compra, non chi chiama, quindi la frequenza non sta da nessuna parte.
+Un'implementazione che avesse fatto avanzare il puntatore sul compratore avrebbe
+dato numeri plausibili, deterministici e sbagliati, e nessun test scritto senza
+questa frase se ne sarebbe accorto.
 
 ---
 
@@ -356,6 +358,8 @@ right-0 z-20` in `AuctionView.tsx`, larghezza `w-96` come in `History.tsx:36` �
 │  ▌La mia squadra            fra 3      │
 │    Quinta Squadra                      │
 │    Sesta Squadra                       │
+│    Ottava Squadra                      │
+│    Nona Squadra                        │
 │                                        │
 │  fuori dal giro                        │
 │    Real Fanta               8 su 8     │
@@ -374,8 +378,8 @@ right-0 z-20` in `AuctionView.tsx`, larghezza `w-96` come in `History.tsx:36` �
 └────────────────────────────────────────┘
 ```
 
-Il bozzetto è un'illustrazione costruita, non una misura: dieci squadre e slot
-`3/8/8/6`. L'aritmetica però è coerente, ed è quella che il codice deve produrre —
+Il bozzetto è un'illustrazione costruita, non una misura: dieci squadre — otto
+ancora nel giro dei difensori e due già fuori — e slot `3/8/8/6`. L'aritmetica però è coerente, ed è quella che il codice deve produrre —
 ottanta chiamate di difensori in tutto, ventisette ancora da fare, quindi i
 centrocampisti cominciano fra 27; ottanta chiamate di centrocampisti, quindi gli
 attaccanti fra 107.

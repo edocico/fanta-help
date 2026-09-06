@@ -352,9 +352,10 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
         setHistoryOpen((open) => !open)
       }
       /**
-       * `Ctrl/Cmd+G`, "giro" — the call order. Free: it does not appear among
-       * the thirteen shortcuts of document 2 §6, and no renderer listener was
-       * already reading the G.
+       * `Ctrl/Cmd+G`, "giro" — the call order. It was free when it was taken:
+       * none of the thirteen shortcuts document 2 §6 listed then used the G,
+       * and no renderer listener was already reading it. Counted again today
+       * that table has fourteen rows, this one among them.
        *
        * Like the history, it carries you out of projection rather than
        * opening on top of the board: "how many calls until yours" is yours,

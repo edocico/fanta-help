@@ -1508,9 +1508,14 @@ export type CallRoundTeam = {
 }
 
 /**
- * One purchase. `teamId` is the **buyer**, which in a call auction is very often
- * not the team that called: whoever calls opens the bidding, and anybody still
- * in the round can outbid them. The pointer never moves onto this id.
+ * One purchase. `teamId` is the **buyer**, which in a call auction **can** be a
+ * team other than the one that called: whoever calls opens the bidding, and
+ * anybody still in the round can outbid them. The pointer never moves onto this
+ * id.
+ *
+ * The possibility and not a frequency, because there is no number to give: the
+ * app records who buys, not who calls, so nothing in the database can say how
+ * often the two differ.
  */
 export type CallRoundPurchase = {
   teamId: number
@@ -1532,7 +1537,14 @@ export type CallRoundRole = {
    * them indistinguishable.
    */
   mineIn: number | null
-  /** The same count, measured from this reparto's first call. */
+  /**
+   * The same count measured from this reparto's **own** first call, which is
+   * what the ordinal of a future reparto needs.
+   *
+   * For the reparto under way it is `mineIn` itself, and deliberately so: its
+   * first call is in the past, and counting from there would answer a question
+   * nobody is asking.
+   */
   mineFromStart: number | null
 }
 
@@ -1634,8 +1646,8 @@ export function callRound(input: {
     // bounded time — the `if (pointer === null) continue` right after it
     // already produces the same `continue` a dedicated guard would. Verified
     // with /muta: removing an earlier, explicit `if (cap === 0) continue`
-    // here left every test green, including the run over all 194, with no
-    // infinite loop.
+    // here left every test green, including the whole of `domain.test.ts`,
+    // with no infinite loop.
     const done = order.map(() => 0)
     const inRound = (i: number): boolean => done[i] < cap
 
@@ -1718,7 +1730,7 @@ export function callRound(input: {
     // `auction` — `CallOrder.tsx` is the only caller, mounted only in
     // `AuctionView`. So `filled` can never exceed the slot count here, and a
     // floor was dead code: /muta left it standing through the whole suite,
-    // including a run over all 194 tests, with nothing to show for it.
+    // `domain.test.ts` included, with nothing to show for it.
     const remaining = order.map((_, i) => cap - filled[i][role])
     const callsLeft = remaining.reduce((a, b) => a + b, 0)
 

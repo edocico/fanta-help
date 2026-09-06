@@ -2092,7 +2092,12 @@ describe('il giro di chiamata, i numeri', () => {
   })
 
   /**
-   * Le due proprietà del §5, provate come proprietà e non a campione.
+   * Le due proprietà del §5 — il totale esatto di un reparto, e «il tuo turno
+   * non arriva mai in ritardo» — una per `it`, ciascuna su un fissato scritto a
+   * mano con i valori attesi per esteso.
+   *
+   * Sono esempi, non una prova su tutti gli stati: la forma universale l'ha
+   * misurata la simulazione del §5, che gira fuori da qui.
    */
   it('la somma delle chiamate di un reparto è la somma dei suoi slot liberi', () => {
     const purchases = [
