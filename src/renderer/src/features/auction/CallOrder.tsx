@@ -132,6 +132,26 @@ function RoleRow({
   }
 
   if (row.state === 'future') {
+    /*
+     * Un reparto senza nessuna chiamata non comincia mai, e le due righe qui
+     * sotto direbbero il falso tutte e due: «comincia fra 35 chiamate» per un
+     * reparto che non comincerà, e «i tuoi slot sono già pieni» per degli slot
+     * che non hai. È il primo caso limite del §8 — `slots[R] == 0` è legale,
+     * `league_slot` ha solo `CHECK(slots >= 0)` — ma non è l'unico che porta a
+     * zero: anche un reparto futuro in cui tutti hanno già comprato tutto
+     * fuori dall'ordine, che il §8 elenca due righe più sotto. Per questo la
+     * frase parla di slot liberi e non del regolamento della lega: è vera in
+     * tutti e due i casi.
+     */
+    if (row.callsLeft === 0) {
+      return (
+        <section className="border-b border-line px-3 py-2 text-base">
+          <p>{label}</p>
+          <p className="text-sm text-fg-muted">nessuno slot libero: il reparto non comincerà</p>
+        </section>
+      )
+    }
+
     return (
       <section className="border-b border-line px-3 py-2 text-base">
         <p>{label}</p>
@@ -146,9 +166,19 @@ function RoleRow({
          */}
         {mineId !== null && (
           <p className="text-sm text-fg-muted">
+            {/*
+             * `=== 0` e non un test di verità: `0` e `null` sono due risposte
+             * diverse — «il reparto lo apri tu» contro «in questo reparto non
+             * chiami» — ed è la ragione per cui `domain.ts` conta da zero
+             * invece di restituire già l'ordinale. La conversione dello zero
+             * la chiede il §4.3 appaiata a quella del reparto in corso, dove
+             * `fra 0 chiamate` diventa «chiama ora».
+             */}
             {row.mineFromStart === null
               ? 'i tuoi slot sono già pieni'
-              : `tocca a te circa alla ${row.mineFromStart + 1}ª`}
+              : row.mineFromStart === 0
+                ? 'apri tu il reparto'
+                : `tocca a te circa alla ${row.mineFromStart + 1}ª`}
           </p>
         )}
       </section>
@@ -167,15 +197,33 @@ function RoleRow({
           <li
             key={id}
             className={`flex items-baseline justify-between py-0.5 text-base ${
-              id === mineId ? 'font-medium' : ''
+              id === mineId ? 'font-semibold' : ''
             }`}
           >
             <span className="min-w-0 truncate">
-              {i === 0 ? '▸ ' : '  '}
+              {/*
+               * Il marcatore in un riquadro di larghezza fissa, e non due
+               * spazi in testa alla riga: in un contesto inline il browser li
+               * comprime, quindi rientrerebbe solo la riga di chi chiama e le
+               * altre resterebbero a filo, che è il contrario del bozzetto del
+               * §6. Così l'allineamento non dipende dagli spazi bianchi.
+               */}
+              <span aria-hidden="true" className="inline-block w-4">
+                {i === 0 ? '▸' : ''}
+              </span>
               {name(id)}
             </span>
             <span className="shrink-0 pl-2 text-sm text-fg-muted">
-              {i === 0 ? 'chiama ora' : id === mineId ? `fra ${calls(i)}` : ''}
+              {/*
+               * `row.mineIn` e non l'indice nella coda: sono lo stesso numero
+               * — misurati identici su 3986 stati — ma uno è quello che i test
+               * raggiungono. L'indice resta a dire chi chiama e in che ordine.
+               */}
+              {i === 0
+                ? 'chiama ora'
+                : id === mineId && row.mineIn !== null
+                  ? `fra ${calls(row.mineIn)}`
+                  : ''}
             </span>
           </li>
         ))}
@@ -184,12 +232,18 @@ function RoleRow({
       {/* Il ramo che si scopre solo contando: 0,3% dei reparti di portieri
           nella simulazione del §5. Riempi i tuoi slot vincendo le chiamate
           altrui e il tuo turno non arriva mai — che non è «hai già chiuso»,
-          perché la parola non l'hai mai avuta. */}
+          perché la parola non l'hai mai avuta.
+
+          «Hai già i tuoi» e non «hai chiuso i»: l'articolo determinativo non
+          elide davanti a vocale, e `ROLE_LABELS.A` è «attaccanti» — «hai
+          chiuso i attaccanti». Concordando con «tuoi» l'articolo non tocca mai
+          il nome del reparto, e la frase regge tutti e quattro i ruoli senza
+          una quinta tabella di parole in `domain.ts`. */}
       {mineId !== null && !current.queue.includes(mineId) && (
         <p className="mt-2 text-sm text-fg-muted">
           {current.mineCalled
-            ? `Hai chiuso i ${ROLE_LABELS[row.role]}.`
-            : `Hai chiuso i ${ROLE_LABELS[row.role]} senza mai chiamare.`}
+            ? `Hai già i tuoi ${label}.`
+            : `Hai già i tuoi ${label}, senza mai chiamare.`}
         </p>
       )}
 

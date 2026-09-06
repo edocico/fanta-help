@@ -239,6 +239,7 @@ const SHORTCUTS: ReadonlyArray<readonly [string, string]> = [
   ['1–9', 'scegli la squadra n-esima, nel campo squadra'],
   ['Ctrl/Cmd+Z', 'annulla l’ultimo acquisto'],
   ['Ctrl/Cmd+H', 'cronologia delle operazioni'],
+  ['Ctrl/Cmd+G', 'il giro di chiamata'],
   ['Spazio', 'espandi la rosa della squadra selezionata'],
   ['Ctrl/Cmd+P', 'modo proiezione, per un secondo schermo'],
   ['?', 'questo riferimento'],
