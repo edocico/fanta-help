@@ -326,6 +326,10 @@ export const errorMessages = {
     `${p.n} righe su ${p.total} non si leggono. Il file è di un formato diverso: controlla di aver scaricato le quotazioni.`,
   XLSX_DUPLICATE_IDS: (p: { ids: string }) =>
     `Il file ripete gli Id ${p.ids}: non è un listone intero, riscaricalo.`,
+
+  /* import of a folder — document 4 §6 */
+  FOLDER_NO_LISTONE: () =>
+    'In questa cartella non c’è nessun file di quotazioni. Serve almeno un Quotazioni_*.xlsx: le statistiche da sole non fanno un listone.',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

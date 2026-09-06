@@ -163,6 +163,22 @@ const appErrorShape = z.object({
   details: z.unknown().optional(),
 })
 
+/**
+ * What installing a listone would change against what a season already has.
+ *
+ * Extracted because `folderPreview` needs the same comparison at its root and
+ * `listonePreview` needs it once per season: one definition, so the two
+ * channels cannot describe the comparison differently.
+ */
+const listoneDiffShape = z.object({
+  added: z.number().int(),
+  updated: z.number().int(),
+  delisted: z.number().int(),
+  restored: z.number().int(),
+  /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
+  leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
+})
+
 /** What an .xlsx would do if imported, per document 2 §4.1 and document 4 §6. */
 const listonePreview = z.object({
   file: z.string(),
@@ -189,16 +205,7 @@ const listonePreview = z.object({
        * comparison would say the whole championship is leaving, which is
        * true and useless.
        */
-      diff: z
-        .object({
-          added: z.number().int(),
-          updated: z.number().int(),
-          delisted: z.number().int(),
-          restored: z.number().int(),
-          /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
-          leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
-        })
-        .nullable(),
+      diff: listoneDiffShape.nullable(),
       /**
        * Why importing onto this season would be refused, as data.
        *
@@ -220,6 +227,56 @@ const listonePreview = z.object({
   rejectedTotal: z.number().int(),
   duplicates: z.array(z.number().int()),
   /** Null when the file can be imported as it stands. */
+  refusal: appErrorShape.nullable(),
+})
+
+/**
+ * What a folder of Fantacalcio.it files would do, before it does it.
+ *
+ * Same shape of promise as `listonePreview`: everything the screen needs to let
+ * someone say yes, and the refusal as DATA rather than as a rejection — a
+ * preview that threw would leave the screen with a message and no way to see
+ * what it read.
+ */
+const folderPreview = z.object({
+  dir: z.string(),
+  /** Ordered oldest first; `quotazioni` before `statistiche` within a season. */
+  files: z.array(
+    z.object({
+      file: z.string(),
+      kind: z.enum(['quotazioni', 'statistiche']),
+      seasonId: z.string(),
+      /** Null when the file could not be read or does not have the columns. */
+      rows: z.number().int().nullable(),
+      problem: appErrorShape.nullable(),
+    }),
+  ),
+  /** Names in the folder that are not listoni. Said, not dropped. */
+  ignored: z.array(z.string()),
+  /** The season that would be installed. Null means there is no listone here. */
+  current: z.string().nullable(),
+  /** Every season whose statistics would be written. */
+  seasons: z.array(z.string()),
+  /** Players in the season that would be installed. */
+  players: z.number().int(),
+  /** Rows of history that would be attached, and how many players get some. */
+  statRows: z.number().int(),
+  withHistory: z.number().int(),
+  withoutHistory: z.number().int(),
+  /**
+   * Of `withoutHistory`, how many carry a name that a past season already used
+   * under another id. Counted and reported, never matched on: the ban in
+   * CLAUDE.md is on resolving identity by name, and this resolves nothing.
+   *
+   * Zero today — measured, 0 ids changed out of 582 comparable — and that is
+   * exactly why it has to be visible the day it is not.
+   */
+  renamedSuspects: z.number().int(),
+  /** Against the listone already installed for `current`, when there is one. */
+  diff: listoneDiffShape.nullable(),
+  /** A league of that season is bidding or reviewing: invariant 17. */
+  locked: appErrorShape.nullable(),
+  /** Null when the folder can be imported as it stands. */
   refusal: appErrorShape.nullable(),
 })
 
@@ -630,6 +687,11 @@ export const contracts = {
   'folder.pick': {
     input: z.void(),
     output: z.object({ dir: z.string() }).nullable(),
+  },
+
+  'folder.preview': {
+    input: z.object({ dir: z.string() }),
+    output: folderPreview,
   },
 
   /**

@@ -37,6 +37,7 @@ import {
   updateLeague,
   updateTeam,
 } from '../services/league'
+import { previewFolder } from '../services/folder-import'
 import { importListone, previewListone } from '../services/listone-import'
 import {
   addPlanItem,
@@ -96,6 +97,12 @@ export type HandlerContext = {
    * way, one step further out.
    */
   readGrid: (file: string) => Promise<CellValue[][]>
+  /**
+   * Names of a directory's entries, for `folder.preview`. Injected for the same
+   * reason as `readGrid`: the service names files, it does not import `node:fs`
+   * itself — this file must not either, for the reason `readGrid` already gives.
+   */
+  listDir: (dir: string) => string[]
   /** Il dialogo di salvataggio, col nome proposto. Null se annullato. */
   chooseSaveTo: (name: string) => Promise<string | null>
   /** Il dialogo di apertura per un export JSON. Null se annullato. */
@@ -203,6 +210,9 @@ export const handlers: HandlerMap = {
     const dir = await ctx.chooseDir('Scegli la cartella dei listoni')
     return dir === null ? null : { dir }
   },
+
+  'folder.preview': (input, ctx) =>
+    previewFolder(input, { db: ctx.db, readGrid: ctx.readGrid, listDir: ctx.listDir, backup: ctx.backup }),
 
   'dataset.import': (input, ctx) =>
     importDataset(input, {
