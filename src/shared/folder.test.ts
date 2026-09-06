@@ -74,6 +74,34 @@ describe('scanFolder', () => {
   })
 
   /**
+   * The half the test above cannot see: `OTTO` has no duplicates, so season and
+   * kind decide every pair in it and the comparator is never asked a third
+   * question. Two downloads of one sheet tie on both keys, `sort` is stable, and
+   * without a third key what survives is the order `readdirSync` gave — which
+   * is exactly the dependency the sort exists to remove, and it decides which
+   * file «si installa il primo» points at.
+   */
+  it('due copie della stessa stagione non dipendono dall\'ordine in cui arrivano', () => {
+    const doppioni = [
+      'Quotazioni_Fantacalcio_Stagione_2026_27 (1).xlsx',
+      'Quotazioni_Fantacalcio_Stagione_2026_27.xlsx',
+      'Statistiche_Fantacalcio_Stagione_2026_27 (1).xlsx',
+      'Statistiche_Fantacalcio_Stagione_2026_27.xlsx',
+    ]
+    const dritto = scanFolder(doppioni)
+    const storto = scanFolder([...doppioni].reverse())
+    expect(storto).toEqual(dritto)
+    // And the golden value, for the same reason the test below spells one out:
+    // two calls agreeing prove determinism, not which file comes first.
+    expect(dritto.files.map((f) => f.file)).toEqual([
+      'Quotazioni_Fantacalcio_Stagione_2026_27 (1).xlsx',
+      'Quotazioni_Fantacalcio_Stagione_2026_27.xlsx',
+      'Statistiche_Fantacalcio_Stagione_2026_27 (1).xlsx',
+      'Statistiche_Fantacalcio_Stagione_2026_27.xlsx',
+    ])
+  })
+
+  /**
    * `files` is the order the preview shows the user, and task 5 and 6 read it
    * as-is: a swap here never throws, it just puts the wrong row on screen.
    * Comparing two calls of `scanFolder` against each other (as the test above

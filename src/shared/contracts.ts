@@ -292,20 +292,26 @@ const folderPreview = z.object({
    * under another id. Counted and reported, never matched on: the ban in
    * CLAUDE.md is on resolving identity by name, and this resolves nothing.
    *
-   * Zero today — measured, 0 ids changed out of 582 comparable — and that is
-   * exactly why it has to be visible the day it is not.
+   * Zero today — measured on the user's own `fanta-help-dati`, 0 ids changed out
+   * of 582 comparable; `tools/dataset/input` holds the same eight names with
+   * different files in them and answers 0 out of 589, which is the figure
+   * `verify-ids.ts` carries. Both true, two populations — and zero either way,
+   * which is exactly why it has to be visible the day it is not.
    */
   renamedSuspects: z.number().int(),
   /**
-   * History rows that carry FBref data today and would come back without it.
+   * History rows that carry FBref data today and would stop showing it.
    *
-   * This route replaces the history of every season it carries and writes
-   * `has_fbref` false, so `matches_played`, `starts`, `minutes` and
-   * `clean_sheets` go null on every row it rewrites (`folder-import.ts`, over
-   * `hasFbref`). That is deliberate — a Fantacalcio.it sheet has no FBref column
-   * to put back — but nothing announced it, and the loss is silent: those
-   * columns simply stop being drawn. `listone-import.ts` avoids the whole
-   * question by not touching the statistics at all.
+   * Not "rows this import rewrites", which is the narrower half. Two mechanisms
+   * land on the same reader: the rows this route restates come back with
+   * `matches_played`, `starts`, `minutes` and `clean_sheets` null, because a
+   * Fantacalcio.it sheet has no FBref column to put back; and `has_fbref` goes
+   * false on the season being installed, which `PlayersView` uses as the outer
+   * gate for every season in its selector — so the rows of a season the folder
+   * does not carry keep their numbers and stop being drawn beside them. This
+   * counts both, which is what makes it the number the sentence beside it can
+   * honestly claim. `listone-import.ts` avoids the whole question by not
+   * touching the statistics at all.
    *
    * Zero today, and measured rather than assumed: the optional FBref stage has
    * never run, so no row in this database carries any. Which is the point — the
@@ -338,9 +344,15 @@ const folderReport = z.object({
   delisted: z.number().int(),
   restored: z.number().int(),
   teams: z.number().int(),
-  /** Seasons of history written, oldest first. */
+  /**
+   * Seasons of statistics written, oldest first — the season just installed
+   * included, not the past ones alone. The same rule `folderPreview.statSeasons`
+   * states above, and the same correction: on the user's folder these are all
+   * four seasons, and 531 of the 1413 rows beside them belong to 2026-27.
+   * `withHistory` is the field that counts a past.
+   */
   seasons: z.array(z.string()),
-  /** Rows of history written, and how many players got some from a past season. */
+  /** Rows of statistics written, and how many players got some from a past season. */
   statRows: z.number().int(),
   withHistory: z.number().int(),
   backup: z.string(),

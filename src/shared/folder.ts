@@ -54,7 +54,17 @@ export function scanFolder(names: string[]): FolderScan {
   // Sorted, and never by `localeCompare`: the picker promises no order, and an
   // answer that depended on it would install a different season on the two
   // machines this project is developed on.
-  files.sort((a, b) => byString(a.seasonId, b.seasonId) || byString(a.kind, b.kind))
+  //
+  // Three keys and not two, because the first two tie: `Quotazioni_…_2026_27
+  // (1).xlsx` beside `Quotazioni_…_2026_27.xlsx` is the same season and the same
+  // kind, `sort` is stable, and what decided between them was the order
+  // `readdirSync` happened to hand over. That pair is not hypothetical — it is
+  // the case `folder-import.ts` names when it keeps the first row for each
+  // player, and the one the screen writes «si installa il primo» about.
+  files.sort(
+    (a, b) =>
+      byString(a.seasonId, b.seasonId) || byString(a.kind, b.kind) || byString(a.file, b.file),
+  )
   ignored.sort(byString)
 
   const seasons = [...new Set(files.map((f) => f.seasonId))].sort(byString)

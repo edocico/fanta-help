@@ -288,7 +288,7 @@ export const errorMessages = {
   // XLSX» with "prende un file, non una cartella", which was the best answer
   // there was and is now the wrong one: that folder has its own route, and the
   // sentence that told someone their folder was unimportable is the sentence
-  // this whole work exists to retire. Names the button, not where it sits:
+  // this whole work exists to retire. Names the heading, not where it sits:
   // this string is shared and dataset.import is still callable from DevTools,
   // where "qui sopra" would point at nothing. What it names is the section
   // HEADING and not its button: the button there reads «Scegli una cartella»,
@@ -334,6 +334,14 @@ export const errorMessages = {
     `Il file ripete gli Id ${p.ids}: non è un listone intero, riscaricalo.`,
 
   /* import of a folder — document 4 §6 */
+  // The twin of XLSX_UNREADABLE, for the thing this route is handed instead of a
+  // file. `listDir` is `readdirSync`, and a directory that is not there throws a
+  // bare ENOENT: without a code of its own that reaches the renderer as UNKNOWN,
+  // and «Qualcosa non ha funzionato» is the one sentence that cannot be acted
+  // on. Reachable twice over — the folder can go between «Scegli una cartella»
+  // and «Importa», and the import reads the directory again after the backup.
+  FOLDER_UNREADABLE: () =>
+    'Questa cartella non si apre: forse è stata spostata o rinominata da quando l’hai scelta. Riscegli la cartella.',
   FOLDER_NO_LISTONE: () =>
     'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa il dataset».',
 } as const

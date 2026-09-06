@@ -159,11 +159,15 @@ export default function FolderFlow({
         )}
 
         {/* Labels and figures, not a sentence: "1 righe" and "1 stagioni" are
-            the same branch, and there are three figures here. The other four —
-            the diff's own — are in the prose above, the way `ImportFlow` says
-            them: this block is about the history, which is what makes this
-            route different from the other two. */}
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
+            the same branch, and there are three figures here — three cells and
+            a three-column grid, which is the pair that came apart once already
+            when the count changed and the class did not. The diff's own four
+            are not all above either: `delisted` and `restored` get a sentence
+            each, while `added` and `updated` never appear apart — their sum is
+            the player count on the first line, which is what the season holds
+            now. This block is about the history, which is what makes this route
+            different from the other two. */}
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-base sm:grid-cols-3">
           <div>
             {/* Every season written, this year's included, because that is what
                 the row count beside it covers. Keeping the two cells describing
@@ -429,14 +433,25 @@ export default function FolderFlow({
               <Comparison diff={preview.diff} />
 
               {/* The one thing this route takes away, said before it takes it.
-                  `has_fbref` goes false and the four FBref columns of every row
-                  it rewrites come back null: deliberate, because a
-                  Fantacalcio.it sheet has none to put back, and invisible
-                  otherwise — those columns just stop being drawn in the Players
-                  view. Zero today, because that stage has never run. */}
+                  Two mechanisms and one number: the rows it rewrites come back
+                  with the four FBref columns null, because a Fantacalcio.it
+                  sheet has none to put back; and `has_fbref` goes false on the
+                  season it installs, which is the outer gate for every season
+                  in the stats selector — so the rows of a season this folder
+                  never touched keep their numbers and stop being drawn beside
+                  them. `fbrefLost` counts both, which is what lets one sentence
+                  cover them. Zero today, because that stage has never run. */}
               {preview.fbrefLost > 0 && (
                 <p className="mt-3 text-base text-fg">
-                  {/* What is LOST, not what the row carries: the count matches
+                  {/* «non mostra più» and not «perde»: for the rows this import
+                      rewrites the numbers really are gone, for the rows of a
+                      season it does not carry they are still in the table and
+                      only stop being drawn. Neither this screen nor the reader
+                      can tell those apart, and the remedy on the next line is
+                      the same for both — what is true of all of them is that
+                      the numbers stop appearing.
+
+                      What is LOST, not what the row carries: the count matches
                       any of the four columns, and `clean_sheets` is a
                       goalkeeper's — a row that has only that one would be told
                       it is losing minutes it never had, while the column that
@@ -445,8 +460,8 @@ export default function FolderFlow({
                       the fourth, `matches_played`, is the denominator of the
                       first two and has no column of its own. */}
                   {preview.fbrefLost === 1
-                    ? 'Una riga di storico perde titolarità, minuti a partita e clean sheet:'
-                    : `${preview.fbrefLost} righe di storico perdono titolarità, minuti a partita e clean sheet:`}{' '}
+                    ? 'Una riga di storico non mostra più titolarità, minuti a partita e clean sheet:'
+                    : `${preview.fbrefLost} righe di storico non mostrano più titolarità, minuti a partita e clean sheet:`}{' '}
                   un file scaricato da Fantacalcio.it non porta quelle colonne. Le rimette solo un
                   dataset compilato.
                 </p>

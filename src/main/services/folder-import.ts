@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
+import { and, eq, isNotNull, or } from 'drizzle-orm'
 import type { Output } from '@shared/contracts'
 import { listoneDiff, normalizeName } from '@shared/domain'
 import { appError, DomainError, raise, type AppError } from '@shared/errors'
@@ -55,7 +55,21 @@ export async function readFolder(
   scan: ReturnType<typeof scanFolder>
   read: ReadFile[]
 }> {
-  const scan = scanFolder(ctx.listDir(dir))
+  // `listDir` is `readdirSync`, and a directory that has gone throws a bare
+  // ENOENT — which `toResult` turns into UNKNOWN, replacing a sentence that says
+  // what to do with «Qualcosa non ha funzionato». The two sibling routes both
+  // name what they could not read (`DATASET_MANIFEST_UNREADABLE`,
+  // `XLSX_UNREADABLE`); this one had nothing of its own. Caught here rather than
+  // in each caller because the import reads the directory twice, once on each
+  // side of the backup, and the window is open for both.
+  let names: string[]
+  try {
+    names = ctx.listDir(dir)
+  } catch {
+    raise('FOLDER_UNREADABLE')
+  }
+
+  const scan = scanFolder(names)
   const read: ReadFile[] = []
 
   for (const entry of scan.files) {
@@ -181,11 +195,18 @@ function collectStats(read: ReadFile[], inListone: ReadonlySet<number>): StatRow
 /**
  * Says what the folder would do, and writes nothing.
  *
- * Never raises. Every refusal — a file that will not open, columns that do not
- * match, a folder with no listone at all — travels as data in `refusal`, per
- * document 4 §6. The no-listone case is the odd one of the three: it is not
- * about any single entry in `files`, it is the only refusal this function
- * produces itself rather than reading off a file's `problem`.
+ * Every refusal ABOUT the folder — a file that will not open, columns that do
+ * not match, a folder with no listone at all — travels as data in `refusal`, per
+ * document 4 §6, because each of them still has a folder to describe around it.
+ * The no-listone case is the odd one of the three: it is not about any single
+ * entry in `files`, it is the only refusal this function produces itself rather
+ * than reading off a file's `problem`.
+ *
+ * The one thing it raises is `FOLDER_UNREADABLE`, from `readFolder`: a directory
+ * that cannot be listed leaves nothing to put a panel around. `FolderFlow`
+ * clears the old panel before this call and renders the message under the
+ * picker, which is the branch it keeps for exactly this — an error with no panel
+ * to sit beside.
  */
 export async function previewFolder(
   input: { dir: string },
@@ -218,52 +239,6 @@ export async function previewFolder(
     (q) => !withHistoryIds.has(q.sourceId) && pastNames.has(normalizeName(q.name)),
   ).length
 
-  // What this import would take away without being asked, counted so the screen
-  // can say it.
-  //
-  // `writeSeason` deletes and rewrites every (identity, season) pair this folder
-  // covers, and a Fantacalcio.it sheet has no FBref column to put back: the four
-  // columns of those rows come back null, and `has_fbref` goes to 0 beside them.
-  // That is deliberate and written out over `hasFbref` below — but nothing said
-  // it, and a person updating quotazioni at mercato aperto would have lost the
-  // minutes and found out by noticing a column had stopped being drawn.
-  //
-  // The set counted here is the same product the delete uses: the seasons this
-  // write covers, times the identities it names. Read back by season — a handful
-  // of bound parameters — and intersected in memory, rather than sending five
-  // hundred identity keys down in chunks to ask the same question.
-  //
-  // Zero today on both folders, because the optional FBref stage has never run.
-  // That is why it is a count and not a standing sentence: the warning appears
-  // the day it is true.
-  // Sorted because it is also what the answer carries: `inArray` does not care
-  // about the order, the screen and the report do.
-  const statSeasons = [...new Set(statRows.map((s) => s.seasonId))].sort()
-  const statKeys = new Set(statRows.map((s) => s.identityKey))
-  const fbrefLost =
-    statSeasons.length === 0
-      ? 0
-      : ctx.db
-          .select({ identityKey: playerSeasonStat.identityKey })
-          .from(playerSeasonStat)
-          .where(
-            and(
-              inArray(playerSeasonStat.seasonId, statSeasons),
-              // Any of the four, not `minutes` alone: `clean_sheets` is a
-              // goalkeeper's column and the day a stage fills one and not the
-              // others, a count that watched one column would say nothing was
-              // lost while a screen went blank.
-              or(
-                isNotNull(playerSeasonStat.matchesPlayed),
-                isNotNull(playerSeasonStat.starts),
-                isNotNull(playerSeasonStat.minutes),
-                isNotNull(playerSeasonStat.cleanSheets),
-              ),
-            ),
-          )
-          .all()
-          .filter((r) => statKeys.has(r.identityKey)).length
-
   const known =
     current === null
       ? []
@@ -276,6 +251,73 @@ export async function previewFolder(
           .from(player)
           .where(eq(player.seasonId, current))
           .all()
+
+  // What this import would take away without being asked, counted so the screen
+  // can say it.
+  //
+  // Two mechanisms, one effect on the reader. `writeSeason` deletes and rewrites
+  // every (identity, season) pair this folder covers, and a Fantacalcio.it sheet
+  // has no FBref column to put back, so the four columns of those rows come back
+  // null. And it writes `has_fbref` false on the season it installs, which
+  // `player.list` hands to `PlayersView` as the OUTER gate of the whole
+  // stats-season selector: the rows of a season this folder does not carry keep
+  // their numbers in the table and stop being drawn beside them.
+  //
+  // One number and not two, because the two halves differ only inside the table.
+  // Measured rather than reasoned: `fanta-help-dati` installed, minutes seeded
+  // on 2025-26 and 2026-27, then a folder holding the 2026-27 pair alone —
+  // 531 rows rewritten empty, 362 left whole that nothing draws any more, 893
+  // gone from the screen. The old count filtered to the seasons being rewritten
+  // and announced the 531. Nothing the reader could do differs between the two
+  // halves — a compiled dataset import is what puts both back, and that is what
+  // the sentence beside this number already says — and from every screen in this
+  // app a nulled row and a hidden one look the same, since `season.has_fbref` is
+  // the only door those four columns come through.
+  //
+  // Keyed off the flag and not off `statSeasons`, which is where the difference
+  // shows: a folder holding a listone and no statistiche file rewrites nothing
+  // at all, and still blanks the columns. Measured on the same database with
+  // only `Quotazioni_…_2026_27.xlsx` in the folder: `statSeasons` empty, not one
+  // row rewritten, 1413 left whole and unreadable — where the count that
+  // short-circuited on an empty `statSeasons` answered 0.
+  //
+  // The identities are the ones the Players view of this season will hold after
+  // the write: the arriving listone, plus whoever is in it already, because
+  // invariant 10 marks a leaver and never removes him. Not the identities this
+  // folder's statistiche happen to name — a listone player whose history the
+  // folder says nothing about is precisely the row that survives and goes dark.
+  //
+  // Zero on this database today, because the optional FBref stage of the
+  // pipeline has never run and no row carries any. That is why it is a count and
+  // not a standing sentence: the warning appears the day it is true.
+  //
+  // `statSeasons` is sorted because it is also what the answer carries: the
+  // order means nothing to a query and something to the screen and the report.
+  const statSeasons = [...new Set(statRows.map((s) => s.seasonId))].sort()
+  const onScreen = new Set([
+    ...known.map((k) => `fc-${k.sourceId}`),
+    ...arriving.map((q) => `fc-${q.sourceId}`),
+  ])
+  const fbrefLost =
+    current === null
+      ? 0
+      : ctx.db
+          .select({ identityKey: playerSeasonStat.identityKey })
+          .from(playerSeasonStat)
+          // Any of the four, not `minutes` alone: `clean_sheets` is a
+          // goalkeeper's column and the day a stage fills one and not the
+          // others, a count that watched one column would say nothing was lost
+          // while a screen went blank.
+          .where(
+            or(
+              isNotNull(playerSeasonStat.matchesPlayed),
+              isNotNull(playerSeasonStat.starts),
+              isNotNull(playerSeasonStat.minutes),
+              isNotNull(playerSeasonStat.cleanSheets),
+            ),
+          )
+          .all()
+          .filter((r) => onScreen.has(r.identityKey)).length
 
   const full = known.length === 0 || arriving.length === 0 ? null : listoneDiff(known, arriving)
   const busy = current === null ? null : frozenBy(ctx.db, current)
