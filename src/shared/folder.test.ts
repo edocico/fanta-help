@@ -73,6 +73,29 @@ describe('scanFolder', () => {
     expect(storto).toEqual(dritto)
   })
 
+  /**
+   * `files` is the order the preview shows the user, and task 5 and 6 read it
+   * as-is: a swap here never throws, it just puts the wrong row on screen.
+   * Comparing two calls of `scanFolder` against each other (as the test above
+   * does) only proves the function is deterministic — any fixed order would
+   * pass that check. This is the golden value that says which order: fed the
+   * folder reversed, so an implementation that left the input untouched could
+   * not pass by accident.
+   */
+  it('files e\' ordinato per stagione crescente, quotazioni prima', () => {
+    const out = scanFolder([...OTTO].reverse())
+    expect(out.files).toEqual([
+      { file: 'Quotazioni_Fantacalcio_Stagione_2023_24.xlsx', kind: 'quotazioni', seasonId: '2023-24' },
+      { file: 'Statistiche_Fantacalcio_Stagione_2023_24.xlsx', kind: 'statistiche', seasonId: '2023-24' },
+      { file: 'Quotazioni_Fantacalcio_Stagione_2024_25.xlsx', kind: 'quotazioni', seasonId: '2024-25' },
+      { file: 'Statistiche_Fantacalcio_Stagione_2024_25.xlsx', kind: 'statistiche', seasonId: '2024-25' },
+      { file: 'Quotazioni_Fantacalcio_Stagione_2025_26.xlsx', kind: 'quotazioni', seasonId: '2025-26' },
+      { file: 'Statistiche_Fantacalcio_Stagione_2025_26.xlsx', kind: 'statistiche', seasonId: '2025-26' },
+      { file: 'Quotazioni_Fantacalcio_Stagione_2026_27.xlsx', kind: 'quotazioni', seasonId: '2026-27' },
+      { file: 'Statistiche_Fantacalcio_Stagione_2026_27.xlsx', kind: 'statistiche', seasonId: '2026-27' },
+    ])
+  })
+
   it('una cartella senza nessun listone non ha stagioni', () => {
     const out = scanFolder(['manifest.json', 'v1.json.gz'])
     expect(out.seasons).toEqual([])
