@@ -136,9 +136,13 @@ Una schermata, tre strade, **e stavolta una preferenza**. Questa sezione diceva 
 - **Importa un listone XLSX** — un file solo di quotazioni. Si comincia senza storico, e la schermata lo dice invece di lasciarlo scoprire: le colonne di rendimento restano vuote finché non si importa una cartella.
 - **Scarica il listone** — in fondo, presente e disattivato, con scritto perché: arriva insieme al collegamento con la repo del listone. Mostrarlo spento invece di nasconderlo segue il documento 4 §9, che tratta l'XLSX come strada alternativa completa e non come ripiego — una schermata che offrisse solo ciò che oggi funziona descriverebbe l'app in modo sbagliato, non in anticipo.
 
+La terza qui è il **download**, non il dataset compilato: le tre del §3 e del §4.12 sono cartella, XLSX e dataset, queste sono cartella, XLSX e download. Il dataset compilato chiede il terminale per essere prodotto e non ha posto in una schermata di primo avvio; si importa da Impostazioni → Dati, §4.12.
+
 Le due strade attive hanno **l'anteprima prima di scrivere** descritta al §4.12: prima di toccare il database si vede cosa cambierebbe.
 
 Quando un import riesce, il titolo e le altre strade spariscono e resta solo il resoconto di quella che ha vinto. "Servono i giocatori" sopra un resoconto che dice che i giocatori ci sono è falso, e un secondo invito a importare accanto a un import riuscito è un invito a rifarlo.
+
+*Tolto il 6 settembre 2026.* Questa sezione portava la copy del **download fallito** — «Non riesco a raggiungere la repo del listone. Controlla la connessione oppure importa il file XLSX scaricato da Fantacalcio.it» — ed è stata **tolta, non spostata**: nominava l'XLSX come unica alternativa, che con la cartella non è più vero, e il messaggio giusto si scriverà quando si scriverà il download. Chi farà T7b deve riscriverla, non ritrovarla. La riga del §7 sul token non valido è un caso diverso, con un testo diverso.
 
 ### 4.2 Home
 

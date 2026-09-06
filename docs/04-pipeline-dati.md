@@ -418,6 +418,8 @@ Dalla pipeline, e quindi presenti nel dataset compilato **oggi**:
 
 Da FBref, e quindi assenti anche dal dataset compilato finché quello stadio non gira: il **nome per esteso**, l'**anno di nascita**, le **presenze totali**, le **partite da titolare**, i **minuti**, i **clean sheet**, e gli **id esterni** di `player_external_id`, che sono ciò a cui il §7 aggancia gli infortuni.
 
+Fuori da tutt'e due i gruppi c'è la **data di nascita** per esteso, che non viene da nessuna fonte: si scrive a mano in `overrides.json` (§4 qui sopra), e nessuna delle tre strade la può derivare. Oggi `birthDates` è vuoto e `player.birth_date` è nullo su tutti e 524 i giocatori del dataset compilato — misurato aprendo `v1.json.gz` — quindi non è una differenza fra le strade, è una colonna che aspetta qualcuno.
+
 **E toglie una cosa.** Riscrivendo lo storico delle stagioni che porta scrive `has_fbref` falso, quindi le quattro colonne FBref tornano nulle sulle righe che riscrive: un foglio di Fantacalcio.it non ha una colonna da rimetterci. Oggi il conto è zero, misurato e non supposto — lo stadio facoltativo non è mai stato eseguito, e nessuna riga di questo database ne porta — e l'anteprima lo dirà il giorno che non sarà più zero. L'import di un file singolo la domanda non se la pone: non tocca le statistiche.
 
 **Prima di scrivere.** Un'anteprima con la stessa forma di quella del file singolo — quali file ha trovato e quali ha ignorato, quante righe e quante stagioni, quanti giocatori avranno storico e quanti no, e il confronto con il listone già installato — poi un backup del database, e poi la scrittura. Valgono le stesse regole di qui sopra: l'upsert, la marcatura di chi esce, l'indice FTS5 ricostruito, e il blocco dell'invariante 17.

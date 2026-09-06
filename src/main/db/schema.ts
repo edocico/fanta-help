@@ -41,7 +41,10 @@ const ROLES = ['P', 'D', 'C', 'A'] as const
 export const season = sqliteTable('season', {
   id: text('id').primaryKey(), // '2026-27'
   label: text('label').notNull(),
-  datasetVersion: text('dataset_version').notNull(), // aligned with the manifest
+  // Aligned with the manifest when the import came from GitHub; with no manifest
+  // it repeats the source, 'xlsx' or 'xlsx-folder'. Document 1 §4 is the one
+  // that says so, and this file transcribes it.
+  datasetVersion: text('dataset_version').notNull(),
   // Origin of the LAST import. 'github' is the compiled dataset, 'xlsx' one
   // quotazioni file on its own, 'xlsx-folder' a folder of them with the
   // statistiche beside it — told apart because the Data screen has to be able to
