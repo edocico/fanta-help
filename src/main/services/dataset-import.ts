@@ -24,13 +24,24 @@ import {
 } from '../db/schema'
 
 /**
- * The import of document 4 §6, minus the network.
+ * The import of document 4 §6 minus the network — and, since T27, the writing
+ * half that the other importers share.
  *
- * Steps 1 to 5 of that section are all here except the download itself: the
- * manifest is read from a folder rather than fetched from the private dataset
- * repo, and the file beside it is the one the sha256 is checked against. What is
- * deferred, and what has to arrive with it, is written down under T7b in the
- * roadmap — not left to be rediscovered.
+ * Three things live here, and only the first is named by the file:
+ *
+ * - `importDataset`, steps 1 to 5 of that section except the download itself:
+ *   the manifest is read from a folder rather than fetched from the private
+ *   dataset repo, and the file beside it is the one the sha256 is checked
+ *   against. What is deferred, and what has to arrive with it, is written down
+ *   under T7b in the roadmap — not left to be rediscovered.
+ * - **`writeSeason`**, the season row, clubs, players, Mantra roles, external
+ *   ids, history and search index — everything an install writes. Shared with
+ *   `folder-import.ts`, so the two cannot drift apart. It is here rather than in
+ *   a file of its own because this is where it was extracted from and where its
+ *   history is: the `delete` of `player_season_stat` inside it has already been
+ *   corrected once, and splitting it off would have hidden that.
+ * - `frozenBy` / `refuseIfFrozen`, invariant 17, used by all three import
+ *   routes and by the folder preview.
  *
  * The whole write is one transaction. Half an imported listone is worse than no
  * import: quotations from the new one and roles from the old would look like a
@@ -162,10 +173,11 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 /**
  * One player, as either source can describe him.
  *
- * The first eleven fields are what a listone spreadsheet carries and every
- * source has. The rest belong to the compiled dataset alone, and are optional
- * for that reason and not out of laxity — see `detail` on `SeasonWrite` for what
- * happens to them when they are absent.
+ * The mandatory fields are the eleven columns a listone spreadsheet carries —
+ * `QUOTAZIONI_COLUMNS`, counted, not remembered — plus `identityKey`, which no
+ * file carries and the caller derives. The optional ones belong to the compiled
+ * dataset alone, and are optional for that reason and not out of laxity: see
+ * `detail` on `SeasonWrite` for what happens to them when they are absent.
  */
 export type SeasonPlayerWrite = {
   sourceId: number
@@ -436,9 +448,7 @@ export function writeSeason(
   // carry is never touched, whether or not the player it names is in it at all.
   // Nothing deletes it, and no later import can reach it unless that import
   // carries the same season. That is deliberate — it is what leaves a bought
-  // player his history after he drops out of the listone — but it does mean the
-  // table only ever grows: no import narrows a season already written, it only
-  // replaces what its own seasons restate.
+  // player his history after he drops out of the listone.
   //
   // Scoped to the seasons this write covers, and not to the player alone.
   //
@@ -453,9 +463,19 @@ export function writeSeason(
   // The pipeline cannot produce a partial file, so no test of the old path would
   // ever have caught this.
   //
-  // Both conditions, not just the season: a player this write does not name
-  // keeps the rows he has, even for a season it covers. Only what is about to be
-  // restated gets cleared.
+  // Both conditions, and what they make is a **product**: every season this
+  // write covers, for every identity it names. That is wider than the set of
+  // (identity, season) pairs about to be rewritten, and the difference is
+  // reachable — an identity this write names, but says nothing about for one of
+  // the seasons it covers, loses the row it had there. So this is not "only what
+  // is about to be restated", and the table does not only ever grow.
+  //
+  // Measured on the two real folders rather than left as a worry: importing
+  // `fanta-help-dati` writes 227 rows for 2023-24, and importing
+  // `tools/dataset/input` on top of it clears 219 of them and rewrites all 219 —
+  // nothing lost. The other 8 belong to identities the second listone does not
+  // name at all, and are never touched, which is the half that does hold in
+  // every case.
   const statSeasons = [...new Set(write.stats.map((s) => s.seasonId))]
   const statKeys = [...new Set(write.stats.map((s) => s.identityKey))]
   for (const batch of chunked(statKeys)) {

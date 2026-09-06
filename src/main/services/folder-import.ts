@@ -281,19 +281,34 @@ export async function importFolder(
   input: { dir: string },
   ctx: FolderContext,
 ): Promise<FolderReport> {
-  // Twice on purpose, and for the reason document 1 §5 gives: between the read
-  // and the write there is an `await` on the backup, `ipcMain.handle` does not
-  // serialise invokes, and a guard separated from the write it protects by a
-  // wait protects the past. This is the cheap one — refusing *after* having
-  // copied the database aside would be rude for no reason.
+  // Read twice on purpose, and for the reason document 1 §5 gives: between the
+  // read and the write there is an `await` on the backup, `ipcMain.handle` does
+  // not serialise invokes, and a guard separated from the write it protects by a
+  // wait protects the past.
+  //
+  // Everything this read can already answer is refused HERE, before the backup:
+  // refusing after having copied the database aside would be rude for no reason,
+  // which is the same sentence `dataset-import.ts` writes over `frozenBy` and
+  // the same thing `listone-import.ts` does. That covers all three refusals this
+  // function can raise, so an import that cannot start no longer leaves a backup
+  // file behind — and it is also what earns this first read its keep: it opens
+  // and parses every workbook in the folder, and until the listone check moved
+  // up here it threw all of that away to keep one field of `scan`.
   const first = await readFolder(input.dir, ctx)
   if (first.scan.current === null) raise('FOLDER_NO_LISTONE')
   refuseIfFrozen(ctx.db, first.scan.current)
 
+  const firstListone = first.read.find(
+    (r) => r.entry.kind === 'quotazioni' && r.entry.seasonId === first.scan.current,
+  )
+  if (firstListone?.problem) throw new DomainError(firstListone.problem)
+
   const backup = await ctx.backup()
 
-  // Read again rather than reused: the files are on disk, the backup took time,
-  // and what the first read found is a statement about the past by now.
+  // Read again rather than reused, and every check above is made again below:
+  // the files are on disk, the backup took time, and what the first read found
+  // is a statement about the past by now. The pass above is in addition to this
+  // one, never in place of it — it only decides whether to bother.
   const { scan, read } = await readFolder(input.dir, ctx)
   const current = scan.current
   if (current === null) raise('FOLDER_NO_LISTONE')
@@ -304,6 +319,10 @@ export async function importFolder(
   if (listone === undefined) raise('FOLDER_NO_LISTONE')
 
   // A broken quotazioni file stops everything: it is the season being installed.
+  // Asked again after the backup, because the file could have been replaced
+  // while it was being taken; the pass before the backup is what keeps the usual
+  // case from copying the database first.
+  //
   // Thrown as a DomainError carrying the AppError the preview already showed — a
   // plain Error would arrive at the renderer as UNKNOWN and replace a message
   // that names the missing column with "Qualcosa non ha funzionato".
