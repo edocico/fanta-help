@@ -202,6 +202,40 @@ chiamato. Per ciascuno escono `startsIn` (fra quante chiamate comincia) e
 Il costo è la somma degli slot liberi di tutta la lega — al massimo qualche
 centinaio di passi — quindi si ricalcola da zero a ogni rendering.
 
+Il pannello mostra esattamente questi due numeri per ogni reparto futuro, e non
+un terzo cumulativo: «comincia fra `startsIn`» e «tocca a te alla
+`mineFromStart`-esima». Il cumulativo si ricava sommandoli, e stamparlo
+accanto agli altri due darebbe tre numeri di cui uno ridondante su una riga che
+ne regge due.
+
+### 4.3 Lo zero, l'uno e l'ordinale
+
+Il pannello scrive «fra 3» nel reparto in corso e «alla 4ª» in quelli futuri.
+Sono **lo stesso numero** in due vesti, e senza dirlo qui l'implementazione lo
+sbaglia di uno.
+
+La funzione restituisce sempre **un conteggio di chiamate che precedono la tua**,
+partendo da zero:
+
+- `mineIn` per il reparto in corso — quante chiamate avvengono prima della tua.
+  `0` vuol dire che il chiamante sei tu.
+- `mineFromStart` per un reparto futuro — quante chiamate di *quel* reparto
+  avvengono prima della tua, contate dalla sua prima. `0` vuol dire che quel
+  reparto lo apri tu.
+
+Il pannello li rende in due modi, e la conversione sta **nel componente, non
+nella funzione**:
+
+- reparto in corso → `fra N chiamate`, con `N == 0` che diventa `chiama ora` e
+  `N == 1` che diventa `fra 1 chiamata`;
+- reparto futuro → `tocca a te alla (N+1)ª chiamata`, con `N == 0` che diventa
+  `apri tu il reparto`.
+
+Una funzione pura che restituisse già l'ordinale renderebbe impossibile
+distinguere «tocca a te per prima» da «non tocca a te», perché il primo caso
+varrebbe `1` e il secondo `null` — due valori che un `if` distratto tratta
+uguale. Contando da zero, `0` è un valore vero e `null` è l'assenza.
+
 ---
 
 ## 5. Cosa è esatto, cosa è un massimo, cosa è una proiezione
