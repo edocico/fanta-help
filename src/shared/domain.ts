@@ -1497,3 +1497,169 @@ export function listoneDiff(
 
   return { added, updated, delisted: leaving.length, restored, leaving }
 }
+
+/* ------------------------------------------------------ the call round */
+
+/** One team, as the round reads it: an identity and a place in the order. */
+export type CallRoundTeam = {
+  id: number
+  orderIndex: number
+  isMine: boolean
+}
+
+/**
+ * One purchase. `teamId` is the **buyer**, which in a call auction is very often
+ * not the team that called: whoever calls opens the bidding, and anybody still
+ * in the round can outbid them. The pointer never moves onto this id.
+ */
+export type CallRoundPurchase = {
+  teamId: number
+  role: ClassicRole
+  sequence: number
+}
+
+export type CallRoundRole = {
+  role: ClassicRole
+  state: 'closed' | 'current' | 'future'
+  /** Calls left in this reparto. Exact: the slots are frozen once the auction opens. */
+  callsLeft: number
+  /** Calls from now before this reparto opens. Zero for the one under way. */
+  startsIn: number
+  /**
+   * Calls before mine, counted **from zero**: `0` means the call is mine now.
+   * `null` means I do not call in this reparto — I have closed it, or no team
+   * is mine. Zero and null are different answers, and an ordinal would make
+   * them indistinguishable.
+   */
+  mineIn: number | null
+  /** The same count, measured from this reparto's first call. */
+  mineFromStart: number | null
+}
+
+export type CallRound = {
+  /**
+   * Null when every reparto is closed — the auction is over — or when the
+   * league has no teams at all.
+   */
+  current: {
+    role: ClassicRole
+    /** Team id, deduced. Nothing to do with `league.current_turn_team_id`. */
+    caller: number
+    /** Team ids still in the round, from the caller onwards, wrapping. */
+    queue: number[]
+    /** Team ids that have closed this reparto, in league order. */
+    out: number[]
+    /** Whether my team has called at least once in this reparto. */
+    mineCalled: boolean
+  } | null
+  roles: CallRoundRole[]
+  /** Null when no team is flagged `is_mine`, which the schema allows. */
+  mineId: number | null
+}
+
+/**
+ * The round of calls, deduced from the purchases.
+ *
+ * The rule, dictated by the user and written out in §2 of the design: the
+ * reparti run P → D → C → A; a reparto ends only when *every* team has filled
+ * its slots for it; a team that has filled them leaves the round and is skipped;
+ * and the next reparto opens with the team after the last one to have called.
+ *
+ * Two things travel separately on purpose, and keeping them apart is the whole
+ * correctness of this function. The **pointer** walks `order_index`, the order
+ * settled before the auction, one place per call. The **purchase** credits the
+ * buyer, who may be anyone still in the round. Advancing the pointer onto the
+ * buyer would produce numbers that are deterministic, plausible and wrong.
+ *
+ * Filled slots are counted here from `purchases` rather than taken from
+ * `auctionTeam.filled`, which carries the same numbers: two sources for one
+ * truth is two things that can disagree, and only one of them can be right.
+ */
+export function callRound(input: {
+  teams: readonly CallRoundTeam[]
+  slots: Readonly<Record<ClassicRole, number>>
+  purchases: readonly CallRoundPurchase[]
+}): CallRound {
+  const order = [...input.teams].sort((a, b) => a.orderIndex - b.orderIndex)
+  const n = order.length
+  if (n === 0) return { current: null, roles: [], mineId: null }
+
+  const at = new Map(order.map((t, i) => [t.id, i]))
+  const me = order.findIndex((t) => t.isMine)
+  const mineId = me === -1 ? null : order[me].id
+
+  /** The first index from `from` onwards, wrapping, for which `ok` holds. */
+  function firstFrom(from: number, ok: (i: number) => boolean): number | null {
+    for (let k = 0; k < n; k++) {
+      const i = (from + k) % n
+      if (ok(i)) return i
+    }
+    return null
+  }
+
+  /**
+   * The first index strictly after `after`, wrapping. `k` runs to `n` and not to
+   * `n - 1` so that a lone survivor is returned again: with one team left in the
+   * round, the next caller is that same team.
+   */
+  function nextAfter(after: number, ok: (i: number) => boolean): number | null {
+    for (let k = 1; k <= n; k++) {
+      const i = (after + k) % n
+      if (ok(i)) return i
+    }
+    return null
+  }
+
+  const byRole: Record<ClassicRole, CallRoundPurchase[]> = { P: [], D: [], C: [], A: [] }
+  for (const p of [...input.purchases].sort((a, b) => a.sequence - b.sequence)) {
+    if (at.has(p.teamId)) byRole[p.role].push(p)
+  }
+
+  let startAt = 0
+  let lastCaller: number | null = null
+  let current: CallRound['current'] = null
+
+  for (const role of CLASSIC_ROLES) {
+    const cap = input.slots[role]
+    // A reparto with no slots has no calls at all. Without this guard the
+    // pointer would look forever for somebody to give the call to.
+    if (cap === 0) continue
+
+    const done = order.map(() => 0)
+    const inRound = (i: number): boolean => done[i] < cap
+
+    let pointer = firstFrom(startAt, inRound)
+    if (pointer === null) continue
+
+    let mineCalled = false
+    for (const p of byRole[role]) {
+      if (pointer === me) mineCalled = true
+      lastCaller = pointer
+      done[at.get(p.teamId)!] += 1
+      pointer = nextAfter(pointer, inRound)
+      if (pointer === null) break
+    }
+
+    if (pointer === null) {
+      // Reparto closed. The next one opens with the team after the last caller.
+      if (lastCaller !== null) startAt = (lastCaller + 1) % n
+      continue
+    }
+
+    const queue: number[] = []
+    for (let k = 0; k < n; k++) {
+      const i = (pointer + k) % n
+      if (inRound(i)) queue.push(order[i].id)
+    }
+    current = {
+      role,
+      caller: order[pointer].id,
+      queue,
+      out: order.filter((_, i) => !inRound(i)).map((t) => t.id),
+      mineCalled,
+    }
+    break
+  }
+
+  return { current, roles: [], mineId }
+}

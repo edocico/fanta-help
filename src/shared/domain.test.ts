@@ -3,6 +3,7 @@ import { anomalyMessage } from './errors'
 import {
   backupsToPrune,
   bonusIndex,
+  callRound,
   canStartAuction,
   canTransition,
   chartBounds,
@@ -1855,6 +1856,72 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
       [],
     )
     expect(d.leaving.map((p) => p.name)).toEqual(['Adli', 'Maignan', 'Zaccagni'])
+  })
+})
+
+describe('il giro di chiamata, la deduzione', () => {
+  /**
+   * Dodici squadre come la lega «Prova del giro» del database di sviluppo, e
+   * come le simulazioni del §5 della spec. L'indice è anche l'ordine di
+   * chiamata: `t(0)` chiama per prima.
+   */
+  const teams = (mine = 6) =>
+    Array.from({ length: 12 }, (_, i) => ({ id: i + 100, orderIndex: i, isMine: i === mine }))
+
+  /** Un acquisto: chi ha comprato, di che ruolo, in che posizione della sequenza. */
+  const buy = (teamIdx: number, role: ClassicRole, sequence: number) => ({
+    teamId: teamIdx + 100,
+    role,
+    sequence,
+  })
+
+  it('senza acquisti il giro è ai portieri e chiama la prima dell’ordine', () => {
+    const r = callRound({ teams: teams(), slots: DEFAULT_SLOTS, purchases: [] })
+    expect(r.current?.role).toBe('P')
+    expect(r.current?.caller).toBe(100)
+    expect(r.current?.out).toEqual([])
+    expect(r.current?.queue).toHaveLength(12)
+    expect(r.mineId).toBe(106)
+  })
+
+  /**
+   * Il caso che separa questo modello da quello sbagliato, e l'unico che lo fa.
+   * Tre chiamate, tutte e tre vinte dalla squadra 5. Il puntatore avanza
+   * sull'ORDINE — 0, 1, 2 hanno chiamato — quindi ora tocca alla 3. Un'
+   * implementazione che facesse avanzare il turno sul compratore direbbe 6.
+   */
+  it('il puntatore segue l’ordine, non chi ha comprato', () => {
+    const r = callRound({
+      teams: teams(),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(5, 'P', 1), buy(5, 'P', 2), buy(5, 'P', 3)],
+    })
+    expect(r.current?.caller).toBe(103)
+  })
+
+  it('chi ha chiuso il reparto esce dal giro e viene saltato', () => {
+    // La squadra 1 ha già i suoi 3 portieri; le chiamate fatte sono 4.
+    const r = callRound({
+      teams: teams(),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(1, 'P', 1), buy(1, 'P', 2), buy(1, 'P', 3), buy(0, 'P', 4)],
+    })
+    // Hanno chiamato 0, 1, 2, 3 → tocca alla 4. La 1 è fuori.
+    expect(r.current?.caller).toBe(104)
+    expect(r.current?.out).toEqual([101])
+    expect(r.current?.queue).not.toContain(101)
+    expect(r.current?.queue).toHaveLength(11)
+  })
+
+  it('la coda comincia da chi chiama e prosegue nell’ordine, avvolgendosi', () => {
+    const r = callRound({
+      teams: teams(),
+      slots: DEFAULT_SLOTS,
+      purchases: [buy(0, 'P', 1), buy(1, 'P', 2), buy(2, 'P', 3)],
+    })
+    expect(r.current?.caller).toBe(103)
+    expect(r.current?.queue.slice(0, 3)).toEqual([103, 104, 105])
+    expect(r.current?.queue.at(-1)).toBe(102)
   })
 })
 
