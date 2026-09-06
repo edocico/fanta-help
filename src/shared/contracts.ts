@@ -259,8 +259,30 @@ const folderPreview = z.object({
   seasons: z.array(z.string()),
   /** Players in the season that would be installed. */
   players: z.number().int(),
-  /** Rows of history that would be attached, and how many players get some. */
+  /**
+   * Rows of `player_season_stat` that would be written — **every** season the
+   * folder carries, the one being installed included.
+   *
+   * It is not "how much history": a folder whose only statistiche file is this
+   * year's writes rows and gives nobody a past season, and on the real folder
+   * 524 of the 1417 belong to the season being installed. `withHistory` below
+   * is the one that counts past seasons, and the screen has to keep the two
+   * apart or the reader hands this figure to the three years listed beside it.
+   */
   statRows: z.number().int(),
+  /**
+   * The seasons those rows cover, oldest first.
+   *
+   * Worked out from the rows themselves, and by the same rule the report's
+   * `seasons` uses, so the two screens cannot disagree about which seasons the
+   * import leaves behind. `seasons` above is every season the folder *names*;
+   * this is every season it would *write*. They differ when a statistiche file
+   * opens fine and contributes nothing — every Id outside the arriving listone —
+   * which is a case `XLSX_NO_ROWS` deliberately does not refuse, since it only
+   * applies to quotazioni.
+   */
+  statSeasons: z.array(z.string()),
+  /** Players who would get at least one row from a season BEFORE `current`. */
   withHistory: z.number().int(),
   withoutHistory: z.number().int(),
   /**

@@ -114,17 +114,14 @@ export default function FolderFlow({
     }
   }
 
+  // Whether the panel that carries the confirm button is on screen at all. It
+  // decides where an error goes (beside the button that caused it) as well as
+  // what the button does, so the two cannot drift apart.
+  const canConfirm = preview !== null && preview.refusal === null
   // `locked` turns the button off out of courtesy; the service checks again.
-  const canImport = preview !== null && preview.refusal === null && preview.locked === null
+  const canImport = canConfirm && preview.locked === null
 
   if (report) {
-    // The seasons of history, without the one being installed: a folder that
-    // carries only the current season writes its statistics too, and listing
-    // 2026-27 under "storico da" next to "con storico 0" would look like a
-    // contradiction. It is not one — those rows are this year's, and this year
-    // is not history yet.
-    const past = report.seasons.filter((s) => s !== report.seasonId)
-
     return (
       <div>
         <h2 className="text-title font-medium">Cartella importata</h2>
@@ -150,13 +147,31 @@ export default function FolderFlow({
               : `${report.delisted} giocatori non sono più nel listone e restano marcati.`}
           </p>
         )}
+        {/* The other half of the same news, and it was missing: the preview
+            shows "rientrati" beside "in uscita" and the report said only one of
+            the two. On the real folder that silence was 24 players. */}
+        {report.restored > 0 && (
+          <p className="mt-1 text-base text-fg-muted">
+            {report.restored === 1
+              ? 'Un giocatore era fuori dal listone ed è tornato.'
+              : `${report.restored} giocatori erano fuori dal listone e sono tornati.`}
+          </p>
+        )}
 
         {/* Labels and figures, not a sentence: "1 righe" and "1 stagioni" are
-            the same branch, and this route counts four things at once. */}
+            the same branch, and there are three figures here. The other four —
+            the diff's own — are in the prose above, the way `ImportFlow` says
+            them: this block is about the history, which is what makes this
+            route different from the other two. */}
         <dl className="mt-4 grid grid-cols-2 gap-3 text-base sm:grid-cols-4">
           <div>
-            <dt className="label text-micro text-fg-muted">storico da</dt>
-            <dd>{past.join(', ') || '—'}</dd>
+            {/* Every season written, this year's included, because that is what
+                the row count beside it covers. Keeping the two cells describing
+                the same set is the whole point: the alternative — history-only
+                seasons next to a total that is 37% this year's rows — invites
+                the reader to hand those rows to the three years listed. */}
+            <dt className="label text-micro text-fg-muted">stagioni di statistica</dt>
+            <dd>{report.seasons.join(', ') || '—'}</dd>
           </div>
           <div>
             <dt className="label text-micro text-fg-muted">righe di statistica</dt>
@@ -212,7 +227,15 @@ export default function FolderFlow({
         {preview ? 'Scegli un’altra cartella' : 'Scegli una cartella'}
       </button>
 
-      {error && <p className="mt-4 text-base text-blocking">{error}</p>}
+      {/* Up here only while there is no confirm button to sit beside. The panel
+          below runs to eight files, the ignored names, six figures, the
+          comparison and up to forty names leaving: an error raised by "Importa"
+          — a league that opened its auction between the preview and the click,
+          which `refuseIfFrozen` catches inside the transaction — would land a
+          screenful above the button that produced it. The two branches are
+          exclusive on `canConfirm`, so the message is rendered exactly once and
+          never nowhere. */}
+      {error && !canConfirm && <p className="mt-4 text-base text-blocking">{error}</p>}
 
       {preview && (
         <div className="mt-6 rounded-md border border-line bg-surface-panel p-4">
@@ -235,7 +258,12 @@ export default function FolderFlow({
 
               {bySeason(preview.files).map(([seasonId, files]) => {
                 const quotazioni = files.filter((f) => f.kind === 'quotazioni').length
-                const statistiche = files.filter((f) => f.kind === 'statistiche').length
+                // Only the ones that contribute: `problem` empties a file's rows,
+                // so with two `Statistiche_…` of which the FIRST is broken, "vale
+                // il primo" would point at the file that names nobody.
+                const statistiche = files.filter(
+                  (f) => f.kind === 'statistiche' && f.problem === null,
+                ).length
                 return (
                   <Fragment key={seasonId}>
                     <span className="label text-micro col-span-2 mt-3 text-fg-muted">
@@ -262,10 +290,15 @@ export default function FolderFlow({
                     {statistiche > 1 && (
                       <span className="col-span-2 text-fg">
                         Più file di statistiche per questa stagione: di ogni giocatore vale il
-                        primo che lo nomina.
+                        primo che lo nomina, gli altri aggiungono solo chi manca.
                       </span>
                     )}
-                    {quotazioni > 1 && seasonId === preview.current && (
+                    {/* And only when the first one opens: `previewFolder` takes
+                        the first quotazioni of the season whether or not it
+                        reads, so with a broken one the refusal above is the
+                        answer and "si installa il primo" would promise an
+                        install that is not going to happen. */}
+                    {quotazioni > 1 && seasonId === preview.current && preview.refusal === null && (
                       <span className="col-span-2 text-fg">
                         Più file di quotazioni per questa stagione: si installa il primo.
                       </span>
@@ -302,7 +335,7 @@ export default function FolderFlow({
               </p>
               <p className="mt-1 text-base text-fg-muted">
                 Un listone si riconosce dal nome: «Quotazioni» o «Statistiche», la stagione, e
-                l’estensione .xlsx.
+                l’estensione .xlsx — come Quotazioni_Fantacalcio_Stagione_2026_27.xlsx.
               </p>
             </div>
           )}
@@ -325,8 +358,15 @@ export default function FolderFlow({
                   </dd>
                 </div>
                 <div>
-                  <dt className="label text-micro text-fg-muted">storico da</dt>
-                  <dd>{pastSeasons(preview).join(', ') || '—'}</dd>
+                  {/* Every season the rows cover, this year's included, and from
+                      `statSeasons` rather than from the file names: the two
+                      cells have to describe the SAME set, or "storico da
+                      2023-24, 2024-25, 2025-26 · 1.417 righe" hands the reader
+                      524 rows of this season — 37% — as if they belonged to the
+                      three years beside them. Which season is history and which
+                      is not is said by the two cells below, on players. */}
+                  <dt className="label text-micro text-fg-muted">stagioni di statistica</dt>
+                  <dd>{preview.statSeasons.join(', ') || '—'}</dd>
                 </div>
                 <div>
                   <dt className="label text-micro text-fg-muted">righe di statistica</dt>
@@ -347,6 +387,25 @@ export default function FolderFlow({
                   </dd>
                 </div>
               </dl>
+
+              {/* The likeliest wrong folder of this route: the quotazioni
+                  downloaded and the statistiche left behind. Three cells above
+                  read "—", "0", "0" and nothing said why, while the twin has
+                  the sentence for the same emptiness (`ImportFlow.tsx:292`).
+                  An empty state is an invitation to act, and here there is
+                  something to do — the files are one download away.
+
+                  On "no statistiche file at all" and not on `statRows === 0`:
+                  an unreadable one has already printed its own error above, and
+                  "non c'è nessuna statistica" would be the wrong sentence for a
+                  file that is sitting right there. */}
+              {preview.files.every((f) => f.kind !== 'statistiche') && (
+                <p className="mt-3 text-base text-fg">
+                  In questa cartella non c’è nessun file di statistiche: si installa il listone e
+                  le colonne di rendimento restano vuote. Scarica anche i file «Statistiche»,
+                  mettili accanto alle quotazioni e riscegli la cartella.
+                </p>
+              )}
 
               {/* The sentence document 4 §5 asks for, and the one place in this
                   app where a name is looked at across seasons. It counts and it
@@ -377,17 +436,32 @@ export default function FolderFlow({
                   view. Zero today, because that stage has never run. */}
               {preview.fbrefLost > 0 && (
                 <p className="mt-3 text-base text-fg">
+                  {/* What is LOST, not what the row carries: the count matches
+                      any of the four columns, and `clean_sheets` is a
+                      goalkeeper's — a row that has only that one would be told
+                      it is losing minutes it never had, while the column that
+                      actually disappears went unnamed. These are the three the
+                      interface draws (`tit.`, `min`, `CS` in `glossary.ts`);
+                      the fourth, `matches_played`, is the denominator of the
+                      first two and has no column of its own. */}
                   {preview.fbrefLost === 1
-                    ? 'Una riga di storico ha minuti giocati e titolarità, e li perde:'
-                    : `${preview.fbrefLost} righe di storico hanno minuti giocati e titolarità, e li perdono:`}{' '}
-                  un file scaricato da Fantacalcio.it non porta quelle colonne. Per riaverle serve
-                  un dataset compilato.
+                    ? 'Una riga di storico perde titolarità, minuti a partita e clean sheet:'
+                    : `${preview.fbrefLost} righe di storico perdono titolarità, minuti a partita e clean sheet:`}{' '}
+                  un file scaricato da Fantacalcio.it non porta quelle colonne. Le rimette solo un
+                  dataset compilato.
                 </p>
               )}
 
               {preview.locked && (
                 <p className="mt-3 text-base text-blocking">{preview.locked.message}</p>
               )}
+
+              {/* Down here, next to the button that produced it. Between the
+                  preview and the click a league can open its auction, and
+                  `refuseIfFrozen` refuses from inside the transaction — the
+                  panel above is a screenful tall, so the same message rendered
+                  at the top would be off screen at the moment it is read. */}
+              {error && <p className="mt-3 text-base text-blocking">{error}</p>}
 
               <button
                 className={PRIMARY}
@@ -402,27 +476,6 @@ export default function FolderFlow({
       )}
     </div>
   )
-}
-
-/**
- * The seasons whose statistics would be attached, without the one being
- * installed — the same list the report prints afterwards, worked out from the
- * same rule so the two screens cannot disagree.
- *
- * A file with a `problem` contributes nothing: `collectStats` reads its rows
- * from an array the reader left empty. So the condition here is the reader's
- * condition, not "every season the folder names".
- */
-function pastSeasons(preview: Preview): string[] {
-  return [
-    ...new Set(
-      preview.files
-        .filter(
-          (f) => f.kind === 'statistiche' && f.problem === null && f.seasonId !== preview.current,
-        )
-        .map((f) => f.seasonId),
-    ),
-  ]
 }
 
 const PRIMARY =

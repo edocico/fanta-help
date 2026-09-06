@@ -233,7 +233,9 @@ export async function previewFolder(
   // Zero today on both folders, because the optional FBref stage has never run.
   // That is why it is a count and not a standing sentence: the warning appears
   // the day it is true.
-  const statSeasons = [...new Set(statRows.map((s) => s.seasonId))]
+  // Sorted because it is also what the answer carries: `inArray` does not care
+  // about the order, the screen and the report do.
+  const statSeasons = [...new Set(statRows.map((s) => s.seasonId))].sort()
   const statKeys = new Set(statRows.map((s) => s.identityKey))
   const fbrefLost =
     statSeasons.length === 0
@@ -289,6 +291,12 @@ export async function previewFolder(
     seasons: scan.seasons,
     players: arriving.length,
     statRows: statRows.length,
+    // The seasons the rows themselves cover, by the same rule the report builds
+    // its `seasons` with — not the seasons of the FILES, which is what the screen
+    // used to derive on its own. A statistiche file that opens and contributes
+    // nothing named a season in the preview that the report would then not name,
+    // with `skipped` empty and nothing to explain the difference.
+    statSeasons,
     withHistory: withHistoryIds.size,
     withoutHistory: arriving.length - withHistoryIds.size,
     renamedSuspects,
