@@ -82,7 +82,7 @@ describe('scanFolder', () => {
    * folder reversed, so an implementation that left the input untouched could
    * not pass by accident.
    */
-  it('files e\' ordinato per stagione crescente, quotazioni prima', () => {
+  it('files è ordinato per stagione crescente, quotazioni prima', () => {
     const out = scanFolder([...OTTO].reverse())
     expect(out.files).toEqual([
       { file: 'Quotazioni_Fantacalcio_Stagione_2023_24.xlsx', kind: 'quotazioni', seasonId: '2023-24' },
