@@ -290,7 +290,12 @@ export const errorMessages = {
   // sentence that told someone their folder was unimportable is the sentence
   // this whole work exists to retire. Names the button, not where it sits:
   // this string is shared and dataset.import is still callable from DevTools,
-  // where "qui sopra" would point at nothing.
+  // where "qui sopra" would point at nothing. What it names is the section
+  // HEADING and not its button: the button there reads «Scegli una cartella»,
+  // which is exactly what the person has just done and would send them round in
+  // a circle. FOLDER_NO_LISTONE below names a button instead, because the
+  // heading of the section it points at — «Dataset compilato» — is not an
+  // action. Each names the thing you can actually look for over there.
   DATASET_MANIFEST_UNREADABLE: () =>
     'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa una cartella di listoni».',
   DATASET_SEASON_MISSING: (p: { seasonId: string }) =>

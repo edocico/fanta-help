@@ -113,7 +113,8 @@ export default function DataSection(): JSX.Element {
         <h2 className="text-title font-medium">Importa una cartella di listoni</h2>
         <p className="mt-1 text-base text-fg-muted">
           I file scaricati da Fantacalcio.it, quotazioni e statistiche insieme, quante stagioni
-          vuoi. Installa il listone più recente e aggancia lo storico di tutte le altre.
+          vuoi. Installa il listone più recente e aggancia lo storico di tutte le altre. È la
+          strada del primo avvio e di ogni inizio di stagione.
         </p>
         {/* The same `round` as the flow below, and not one counter each: a
             successful import makes the other flow's preview stale — its
@@ -129,9 +130,14 @@ export default function DataSection(): JSX.Element {
 
       <section className="rounded-md border border-line bg-surface-panel p-4">
         <h2 className="text-title font-medium">Importa un listone XLSX</h2>
+        {/* Prices, roles AND clubs: at mercato aperto the club is the thing
+            that changes most, and a paragraph that says only "prezzi" sends
+            whoever wants to update the teams to the folder — the one route of
+            the three that rewrites the history and turns `has_fbref` off. An
+            omission that pushes towards the road that takes something away. */}
         <p className="mt-1 text-base text-fg-muted">
-          Un file di quotazioni solo, per aggiornare i prezzi a mercato aperto senza toccare lo
-          storico.
+          Un solo file di quotazioni, per aggiornare prezzi, ruoli e squadre a mercato aperto
+          senza toccare lo storico.
         </p>
         <ImportFlow
           key={round}
@@ -156,10 +162,23 @@ export default function DataSection(): JSX.Element {
           own — the FBref columns, the day that stage runs. */}
       <section className="mt-8 border-t border-line pt-6">
         <h2 className="text-title font-medium text-fg-muted">Dataset compilato</h2>
+        {/* Not "the same information as the folder", which was false and would
+            have been read as "today you do not need this" exactly where it is
+            needed. `build.ts:128` derives the club codes — `name.slice(0, 3)`,
+            with no FBref stage anywhere near it — and `build.ts:606` derives the
+            penalty takers from last season's `penaltiesTaken`. The folder route
+            writes `code: null` and no penalty flag, so a database born only of
+            folders shows the long club name in six views and finds nobody under
+            the "rigoristi" filter.
+
+            And no "stadio" on screen: nothing above names one, and in a fantasy
+            football app the word reads as a football ground. The four columns
+            are counted as four — `tit.`, `min` and `CS` are what the interface
+            draws, plus the full name. */}
         <p className="mt-1 text-base text-fg-muted">
-          La cartella prodotta da «npm run dataset:build». Porterà i dati FBref — nome per esteso,
-          minuti giocati, titolarità — il giorno che quello stadio verrà eseguito. Oggi contiene le
-          stesse informazioni della cartella dei listoni.
+          La cartella prodotta da «npm run dataset:build». Porta anche le sigle delle squadre e i
+          rigoristi, che i listoni da soli non danno. Il giorno che la pipeline aggancerà FBref,
+          porterà anche il nome per esteso, la titolarità, i minuti a partita e i clean sheet.
         </p>
         <ImportDataset
           onDone={(seasonId) => {
