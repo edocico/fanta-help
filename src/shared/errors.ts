@@ -282,16 +282,17 @@ export const errorMessages = {
 
   /* import of a dataset — document 4 §6 */
   // Names what was being looked for and what to do instead, not just the
-  // fact of the failure: this is the folder a user reaches by pressing
-  // "Importa un dataset completo" holding the eight .xlsx files downloaded
-  // from Fantacalcio.it, which is exactly what dataset.import does not want.
-  // Before this route had a button (only DevTools could call it), whoever
-  // triggered it already knew what a manifest was — the button changed who
-  // reads this message, not what the service rejects. Names the other
-  // button, not where it sits: this string is shared and dataset.import is
-  // still callable from DevTools, where "qui sopra" would point at nothing.
+  // fact of the failure: this is the folder a user reaches holding the eight
+  // .xlsx files downloaded from Fantacalcio.it, which is exactly what
+  // dataset.import does not want. It used to send them to «Importa un listone
+  // XLSX» with "prende un file, non una cartella", which was the best answer
+  // there was and is now the wrong one: that folder has its own route, and the
+  // sentence that told someone their folder was unimportable is the sentence
+  // this whole work exists to retire. Names the button, not where it sits:
+  // this string is shared and dataset.import is still callable from DevTools,
+  // where "qui sopra" would point at nothing.
   DATASET_MANIFEST_UNREADABLE: () =>
-    'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa un listone XLSX»: prende un file, non una cartella.',
+    'In questa cartella non c’è nessun manifest.json. Se hai in mano gli .xlsx scaricati da Fantacalcio.it, usa «Importa una cartella di listoni».',
   DATASET_SEASON_MISSING: (p: { seasonId: string }) =>
     `Il manifest non contiene la stagione ${p.seasonId}`,
   // Distinct from the one above on purpose: a manifest whose `latest` names a
@@ -329,7 +330,7 @@ export const errorMessages = {
 
   /* import of a folder — document 4 §6 */
   FOLDER_NO_LISTONE: () =>
-    'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa un dataset completo».',
+    'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa il dataset».',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

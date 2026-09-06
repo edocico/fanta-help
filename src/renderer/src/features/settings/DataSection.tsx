@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Figure from '@/components/Figure'
+import FolderFlow from '@/features/data/FolderFlow'
 import ImportFlow from '@/features/data/ImportFlow'
 import { STATUS_LABELS } from '@/features/leagues/labels'
 import { basename } from '@/lib/format'
@@ -102,11 +103,35 @@ export default function DataSection(): JSX.Element {
         )}
       </section>
 
-      <section>
+      {/* Three routes, and not equals. The folder is the first launch and every
+          September; the single file is January, when the quotazioni move at
+          mercato aperto and the history is already there. The compiled dataset
+          is last and detached: it is the one that will bring the FBref columns
+          the day that stage runs, and today it carries exactly what the folder
+          carries. */}
+      <section className="rounded-md border border-line bg-surface-panel p-4">
+        <h2 className="text-title font-medium">Importa una cartella di listoni</h2>
+        <p className="mt-1 text-base text-fg-muted">
+          I file scaricati da Fantacalcio.it, quotazioni e statistiche insieme, quante stagioni
+          vuoi. Installa il listone più recente e aggancia lo storico di tutte le altre.
+        </p>
+        {/* The same `round` as the flow below, and not one counter each: a
+            successful import makes the other flow's preview stale — its
+            comparison was computed against the database as it stood before —
+            so the one that finishes remounts both. */}
+        <FolderFlow
+          key={round}
+          doneLabel="Fatto"
+          onImported={(report) => handleImported(report.seasonId)}
+          onDone={handleDone}
+        />
+      </section>
+
+      <section className="rounded-md border border-line bg-surface-panel p-4">
         <h2 className="text-title font-medium">Importa un listone XLSX</h2>
         <p className="mt-1 text-base text-fg-muted">
-          Il file scaricato da Fantacalcio.it. Aggiorna quotazioni, ruoli e squadre, e lascia lo
-          storico dov’è.
+          Un file di quotazioni solo, per aggiornare i prezzi a mercato aperto senza toccare lo
+          storico.
         </p>
         <ImportFlow
           key={round}
@@ -124,12 +149,17 @@ export default function DataSection(): JSX.Element {
         />
       </section>
 
-      <section>
-        <h2 className="text-title font-medium">Importa un dataset completo</h2>
+      {/* Detached, and said for what it is rather than for what it is not. The
+          old paragraph sent whoever had a folder of .xlsx to "Importa un
+          listone XLSX", which took one file: from today that folder has its own
+          route, and this one is left with the only thing it can claim on its
+          own — the FBref columns, the day that stage runs. */}
+      <section className="mt-8 border-t border-line pt-6">
+        <h2 className="text-title font-medium text-fg-muted">Dataset compilato</h2>
         <p className="mt-1 text-base text-fg-muted">
-          La cartella prodotta da «npm run dataset:build», con un file manifest.json e lo storico
-          delle stagioni già compresso. Non è la cartella con gli .xlsx scaricati da
-          Fantacalcio.it: quelli si importano con «Importa un listone XLSX».
+          La cartella prodotta da «npm run dataset:build». Porterà i dati FBref — nome per esteso,
+          minuti giocati, titolarità — il giorno che quello stadio verrà eseguito. Oggi contiene le
+          stesse informazioni della cartella dei listoni.
         </p>
         <ImportDataset
           onDone={(seasonId) => {
@@ -314,9 +344,13 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
             the click opens the folder dialog and, unlike the XLSX route's
             "Scegli un file", goes straight on to write with no preview and no
             confirmation in between — the two buttons that started with the
-            same word meant two different things. */}
+            same word meant two different things.
+            "il dataset" and no longer "la cartella": both routes now open a
+            directory dialog, and two buttons reading "Importa la cartella" on
+            one screen would name the two folders the whole of this work exists
+            to keep apart. */}
         <button className={PRIMARY} onClick={() => void run(false)} disabled={busy}>
-          {busy ? 'Importo…' : 'Importa la cartella'}
+          {busy ? 'Importo…' : 'Importa il dataset'}
         </button>
         {/* The second button exists because a section called "regenerate"
             must be able to rewrite even an identical version: without it,
@@ -333,9 +367,8 @@ function ImportDataset({ onDone }: { onDone: (seasonId: string) => void }): JSX.
           turns it off during the auction: here there is room, and "where
           there is room, don't abbreviate". */}
       <p className="mt-1 text-base text-fg-muted">
-        «Importa la cartella» scrive subito se trova una versione più recente, senza
-        anteprima da confermare prima. «Reimporta comunque» riscrive anche se la versione è
-        la stessa.
+        «Importa il dataset» scrive subito se trova una versione più recente, senza anteprima da
+        confermare prima. «Reimporta comunque» riscrive anche se la versione è la stessa.
       </p>
 
       {/* The one line that says the import is alive rather than stuck: this
