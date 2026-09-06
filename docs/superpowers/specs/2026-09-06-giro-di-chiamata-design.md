@@ -247,6 +247,19 @@ uguale. Contando da zero, `0` è un valore vero e `null` è l'assenza.
 | Fra quante chiamate tocca a te nel reparto in corso | **Un massimo.** Chi si riempie prima di te esce dal giro e viene saltato, e questo può solo far arrivare il tuo turno **prima**, mai dopo |
 | La tua chiamata in un reparto successivo | **Una proiezione.** L'unica cosa incerta è *da chi* comincerà quel reparto |
 
+### Il fatto strutturale che regge la seconda riga
+
+Una squadra che ha chiuso un reparto **non può vincere** una chiamata di quel
+reparto: `checkPurchase` la ferma con `ROLE_SLOTS_FULL`
+(`src/shared/domain.ts:666`). Quindi il vincitore di una chiamata è sempre una
+delle squadre ancora nel giro, e quando ne resta una sola quella chiama e vince
+tutto ciò che le manca.
+
+Ne discende che il numero del reparto in corso **non può arrivare in ritardo**.
+Chi si riempie esce dal giro e viene saltato; l'insieme delle squadre che ti
+precedono può solo restringersi. È un limite superiore per costruzione, non per
+fortuna.
+
 ### L'ipotesi, dichiarata
 
 Per il quarto numero serve un'ipotesi, e ne basta una:
@@ -259,8 +272,67 @@ in corso dà lo stesso numero del conteggio diretto, quindi tutti i numeri del
 pannello escono da **un modello solo** invece che da tre che possono
 contraddirsi.
 
-Va detta a schermo, non nascosta in una funzione: il pannello dichiara che i
-numeri valgono a condizioni attuali.
+### Quanto costa l'ipotesi, misurato
+
+Non è stata argomentata: è stata simulata. Lega di 12 squadre, slot `3/8/8/6`, la
+mia squadra alla settima posizione, **20.000 aste per politica**, con tre modelli
+diversi su chi vince una chiamata — vincitore uniforme fra chi è nel giro,
+vincitore pesato sugli slot che gli mancano, e «metà delle volte compra chi ha
+chiamato». Gli script sono usa e getta e non entrano nel repo; i numeri sì,
+perché sono la specifica.
+
+**Il numero del reparto in corso regge.** Reparto difensori, circa 1,9 milioni di
+osservazioni:
+
+| | difensori (8 slot) | portieri (3 slot) |
+|---|---|---|
+| esatto | **95,7%** | 86,8% |
+| arriva **prima** del previsto | 4,3% | 13,2% |
+| arriva **dopo** del previsto | **0,0%** | **0,0%** |
+| errore mediano / massimo | 0 / 4 | 0 / 4 |
+
+Lo zero della terza riga è il fatto strutturale di sopra, misurato.
+
+**Il numero dei reparti successivi no.** L'ipotesi prevede che l'ultimo a
+chiamare in un reparto sia sempre la dodicesima squadra e che la mia prima
+chiamata sia sempre la 7ª. Misurato, sotto tutte e tre le politiche:
+
+- l'ultimo a chiamare è distribuito su **tutte e 12 le squadre, ciascuna
+  all'8–9%**, cioè quasi uniforme;
+- la mia prima chiamata nei reparti successivi spazia **dalla 1ª alla 12ª**, con
+  mediana 6–7.
+
+Il punto esatto è dunque giusto **circa una volta su dodici**.
+
+L'incertezza è limitata da un vincolo — il reparto dopo comincia dalla squadra
+successiva a **una di quelle ancora nel giro adesso** — ma quella finestra è
+stretta per poco tempo:
+
+| squadre ancora nel giro | frazione del reparto difensori |
+|---|---|
+| ≤ 1, cioè previsione esatta | 1,9% |
+| ≤ 3 | 6,6% |
+| ≤ 6 | 15,4% |
+
+### La decisione
+
+Il numero puntuale **resta**, dichiarato esplicitamente come stima. È la scelta
+dell'utente, presa dopo aver visto i numeri qui sopra:
+
+> «è evidente che più si cerca di prevedere cosa succederà in futuro più il
+> rischio di errore è alto, ma questo è accettabile in quanto la situazione può
+> mutare costantemente»
+
+Il che vincola il copy invece di lasciarlo libero. Un numero preciso viene creduto
+più di uno vago, quindi la dichiarazione non può essere una nota a piè di pagina
+che si legge una volta:
+
+- i reparti futuri portano il numero **marcato come stima** (`~`), il reparto in
+  corso no, perché lì non lo è;
+- il pannello porta **una riga sempre visibile** che nomina l'ipotesi, non un
+  tooltip: `Abbr` va muto durante l'asta per via di `useDense()`, quindi una
+  spiegazione affidata al passaggio del mouse non esisterebbe proprio nella
+  schermata dove serve.
 
 ---
 
@@ -271,30 +343,35 @@ right-0 z-20` in `AuctionView.tsx`, larghezza `w-96` come in `History.tsx:36` �
 **mutuamente esclusivo con lei**, perché sono lo stesso spazio.
 
 ```
-┌──────────────────────────────────────┐
-│ Il giro                          ✕   │
-├──────────────────────────────────────┤
-│ portieri                    chiuso   │
-├──────────────────────────────────────┤
-│ difensori            27 chiamate     │
-│                                      │
-│  ▸ Bomber Team          chiama ora   │
-│    Zona Cesarini                     │
-│    Quarta Squadra                    │
-│  ▌La mia squadra          fra 3      │
-│    Quinta Squadra                    │
-│    Sesta Squadra                     │
-│                                      │
-│  fuori dal giro                      │
-│    Real Fanta             8 su 8     │
-│    Settima Squadra        8 su 8     │
-├──────────────────────────────────────┤
-│ centrocampisti                       │
-│ comincia fra 27 · tocca a te alla 4ª │
-├──────────────────────────────────────┤
-│ attaccanti                           │
-│ comincia fra 107 · tocca a te alla 2ª│
-└──────────────────────────────────────┘
+┌────────────────────────────────────────┐
+│ Il giro                            ✕   │
+├────────────────────────────────────────┤
+│ portieri                      chiuso   │
+├────────────────────────────────────────┤
+│ difensori              27 chiamate     │
+│                                        │
+│  ▸ Bomber Team            chiama ora   │
+│    Zona Cesarini                       │
+│    Quarta Squadra                      │
+│  ▌La mia squadra            fra 3      │
+│    Quinta Squadra                      │
+│    Sesta Squadra                       │
+│                                        │
+│  fuori dal giro                        │
+│    Real Fanta               8 su 8     │
+│    Settima Squadra          8 su 8     │
+├────────────────────────────────────────┤
+│ centrocampisti                         │
+│ comincia fra 27 chiamate               │
+│ tocca a te circa alla 4ª               │
+├────────────────────────────────────────┤
+│ attaccanti                             │
+│ comincia fra 107 chiamate              │
+│ tocca a te circa alla 2ª               │
+├────────────────────────────────────────┤
+│ Le stime dei reparti futuri cambiano   │
+│ quando cambia chi chiude quello prima. │
+└────────────────────────────────────────┘
 ```
 
 Il bozzetto è un'illustrazione costruita, non una misura: dieci squadre e slot
@@ -305,9 +382,15 @@ attaccanti fra 107.
 
 - **Reparto chiuso**: una riga attenuata, nessun numero.
 - **Reparto in corso**: la coda a partire da chi chiama, la tua evidenziata come
-  già fa la board con `isMine`, e sotto chi è uscito dal giro con il perché.
-- **Reparti futuri**: quando cominciano, e a che chiamata di quel reparto tocca a
-  te — che è la seconda cosa chiesta.
+  già fa la board con `isMine`, e sotto chi è uscito dal giro con il perché. Il
+  suo numero è **senza «circa»**, perché lì non è una stima.
+- **Reparti futuri**: quando cominciano — esatto — e a che chiamata di quel
+  reparto tocca a te, con **«circa»**, che è la seconda cosa chiesta e l'unica
+  che il §5 misura come incerta.
+- **La riga in fondo** dichiara la stima e ne dà il motivo in una frase. È
+  sempre visibile e non è un tooltip: `Abbr` va muto durante l'asta via
+  `useDense()`, quindi una spiegazione appesa al passaggio del mouse non
+  esisterebbe proprio nella schermata dove serve.
 
 **Scorciatoia `Ctrl/Cmd+G`**, per «giro». È libera: le tredici assegnate stanno
 in `docs/02-flussi-e-schermate.md:378` e la `G` non compare.
@@ -351,6 +434,18 @@ ambra farebbe scattare `palette.sh` per la ragione giusta.
 singolare esiste `ROLE_LABELS_ONE` (`:44`): prendere quello sbagliato non fa
 fallire niente, ed è già successo una volta in T23.
 
+**Il «circa» sta solo dove c'è la stima.** Il reparto in corso non lo porta, i
+futuri sì. Metterlo ovunque per prudenza sarebbe la stessa bugia al contrario:
+farebbe sembrare incerto un numero che il §5 misura esatto nel 95,7% dei casi e
+mai in ritardo, e chi legge smetterebbe di fidarsi anche di quello.
+
+**E c'è un ramo che si scopre solo contando.** Puoi **non chiamare affatto** in
+un reparto: riempi i tuoi slot vincendo le chiamate altrui e il tuo turno non
+arriva mai. Misurato: mai su 20.000 reparti di difensori, ma **0,3%** su 20.000
+reparti di portieri, dove gli slot sono tre. Raro non vuol dire assente, e la
+riga che quel caso produce non può essere «tocca a te fra 0 chiamate»: è una
+constatazione diversa, «hai chiuso i portieri senza chiamare».
+
 ---
 
 ## 8. I casi limite
@@ -363,6 +458,7 @@ fallire niente, ed è già successo una volta in T23.
 | Tutti i reparti chiusi | Il pannello lo dice invece di mostrare una coda vuota |
 | Zero acquisti | Reparto in corso: portieri; chiamante: la prima squadra dell'ordine |
 | Hai già chiuso il reparto in corso | Nessun numero per quel reparto: una constatazione, e i numeri partono dal successivo. È il caso che l'utente ha nominato per primo |
+| Chiudi un reparto **senza mai chiamare** | Riempi i tuoi slot vincendo le chiamate altrui e il tuo turno non arriva mai. Misurato: **0,3%** dei reparti di portieri su 20.000, zero su altrettanti reparti di difensori. La frase è diversa da «hai già chiuso», perché qui non hai mai avuto la parola |
 | Una squadra sola nella lega | Il giro è lei sola; il puntatore non deve avvolgersi su un insieme vuoto |
 
 ---
@@ -383,13 +479,25 @@ fallire niente, ed è già successo una volta in T23.
 
 ## 10. Come si verifica
 
-**`domain.test.ts`.** Fissati costruiti a mano — dieci squadre, `3/8/8/6` — che
-esercitano: il reparto che si chiude e passa al successivo dalla squadra giusta,
-la squadra che esce a metà giro, `slots[R] == 0`, l'acquisto fuori ordine,
-nessuna `isMine`, una squadra sola. Più il caso che separa questo modello da
-quello sbagliato: **una chiamata vinta da una squadra diversa dal chiamante**, che
-è l'unico test capace di distinguere l'implementazione corretta da quella che fa
-avanzare il puntatore sul compratore.
+**`domain.test.ts`.** Fissati costruiti a mano — **dodici** squadre e `3/8/8/6`,
+gli stessi della lega seminata e delle simulazioni del §5, così i numeri di tre
+posti diversi si possono confrontare — che esercitano: il reparto che si chiude e
+passa al successivo dalla squadra giusta, la squadra che esce a metà giro,
+`slots[R] == 0`, l'acquisto fuori ordine, nessuna `isMine`, una squadra sola, e
+il reparto chiuso **senza mai chiamare**. Più il caso che separa questo modello
+da quello sbagliato: **una chiamata vinta da una squadra diversa dal chiamante**,
+che è l'unico test capace di distinguere l'implementazione corretta da quella che
+fa avanzare il puntatore sul compratore.
+
+**Le proprietà del §5 come test.** Due sono asserzioni forti e vanno provate come
+tali, non a campione:
+
+- la somma delle chiamate che restano in un reparto è **uguale** alla somma degli
+  slot liberi di quel reparto, per costruzione;
+- il numero del reparto in corso **non arriva mai in ritardo**: simulando in
+  avanti da uno stato qualunque, l'attesa vera è sempre `<=` di quella mostrata.
+  Misurato su ~1,9 milioni di osservazioni senza una sola eccezione, e discende
+  dal fatto strutturale che chi esce dal giro può solo accorciare la coda.
 
 **`/muta` subito dopo.** È la regola del progetto: una guardia che non scatta è
 indistinguibile da un dato sempre pulito. Attenzione al modo in cui quella prova
@@ -397,19 +505,36 @@ mente qui: la guardia su `slots[R] == 0` potrebbe essere irraggiungibile per
 costruzione, e in quel caso il rimedio non è un test più contorto ma togliere la
 riga.
 
-**Nell'app.** Qui c'è un ostacolo misurato, e va risolto prima di poter guardare
-qualunque cosa: **non esiste una lega su cui questo pannello si possa vedere.**
-Nel database di sviluppo *Fanta fotta* è passata a `closed` il 2026-09-05 alle
-21:18, le altre due leghe sono in `pre_auction`, e in tutto il database c'è **un
-solo acquisto** — un attaccante, con zero portieri, difensori e centrocampisti.
-Nessuno dei sette backup contiene una lega in stato `auction`. Con tre squadre e
-un attaccante non si esercita né la logica del giro né il layout che dovrebbe
-stamparla.
+**Nell'app.** C'era un ostacolo misurato — **non esisteva una lega su cui questo
+pannello si potesse vedere.** Nel database di sviluppo *Fanta fotta* è passata a
+`closed` il 2026-09-05 alle 21:18, le altre due leghe hanno due squadre
+ciascuna, e in tutto il database c'era **un solo acquisto**: un attaccante, con
+zero portieri, difensori e centrocampisti. Nessuno dei sette backup contiene una
+lega in stato `auction`.
 
-Serve seminare una lega da **dieci squadre** con i portieri a metà, e va fatto su
-una **copia di `userData`** — `cp -R` in `<dir> (dev)` e `--user-data-dir` —
-perché gli stati della lega vanno solo avanti e aprire un'asta per guardarla
-brucia la lega.
+**L'ostacolo è rimosso.** Il 2026-09-06 è stata seminata nel database di
+sviluppo la lega **`Prova del giro`, id 4**: dodici squadre, formato `call`, 500
+crediti, slot `3/8/8/6` — 300 slot in tutta la lega — stato `pre_auction`, una
+squadra con `is_mine`. Rispecchia esattamente ciò che scrive `createLeague`
+(`src/main/services/league.ts:277`) e non fabbrica a mano nessuno stato d'asta:
+l'asta si apre dall'app, che è la strada provata. Copia di sicurezza del
+database presa prima, `pragma integrity_check` a posto dopo.
+
+Le iniziali dei nomi vanno **dalla A alla N nell'ordine di chiamata** — `Anonima
+Sequestri` è la prima, `Notte Fonda` la dodicesima — così durante la prova la
+posizione nel giro si legge senza contare le righe. La mia è `Gambe Grosse`, la
+settima, che è anche la posizione usata nelle simulazioni del §5.
+
+Il listone 2026-27 nel database ha 555 giocatori — 66 P, 196 D, 198 C, 95 A —
+contro i 36/96/96/72 che dodici squadre richiedono: `canStartAuction` passa con
+margine su tutti e quattro i ruoli. **Attenzione a non confondere questo 555 con
+i 524 o i 531 che compaiono altrove**: quelli sono conteggi del dataset
+costruito da due cartelle diverse, questo è quello che c'è nel database.
+
+Resta da fare, quando si vorrà guardare il pannello a reparto iniziato: aprire
+l'asta dall'app e registrare qualche acquisto di portieri. Dodici squadre
+bastano per la lista di ripiego della board; per vederla **in proiezione** ne
+servirebbero quattordici.
 
 **Una nota d'ambiente da correggere.** `.claude.local.md` dice che *Fanta fotta*
 ha «l'asta già aperta» e che «si guarda senza bruciarla». Non è più vero da ieri
@@ -425,7 +550,7 @@ sera. La nota va aggiornata, con il modo di verificarla accanto.
 | `docs/02-flussi-e-schermate.md` §6 | La riga `Ctrl/Cmd+G` nella tabella delle scorciatoie |
 | `docs/02-flussi-e-schermate.md` §9 | Una decisione presa: il giro si deduce e non si impone, e la freccia resta |
 | `docs/01-scope-e-modello-dati.md` | **Non cambia**, e dirlo è parte della spec: nessuna colonna, nessuna invariante nuova |
-| `.claude.local.md` | La nota invecchiata sull'asta aperta, più come si semina una lega guardabile |
+| `.claude.local.md` | Due correzioni: *Fanta fotta* non ha più «l'asta già aperta» ed è `closed` dal 2026-09-05; e c'è una lega nuova, `Prova del giro` (id 4), dodici squadre in `pre_auction`, che è quella su cui si prova il giro. La nota va scritta con **come si verifica** accanto, non solo con cosa c'è |
 
 ---
 
