@@ -352,16 +352,18 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
         setHistoryOpen((open) => !open)
       }
       /**
-       * `Ctrl/Cmd+G`, «giro». Libera: le tredici scorciatoie del documento 2 §6
-       * non usano la G, e nessun listener del renderer la ascoltava.
+       * `Ctrl/Cmd+G`, "giro" — the call order. Free: it does not appear among
+       * the thirteen shortcuts of document 2 §6, and no renderer listener was
+       * already reading the G.
        *
-       * Come la cronologia, porta fuori dalla proiezione invece di aprirsi
-       * sopra la board: «fra quante chiamate tocca a te» è tuo, e il
-       * televisore è del tavolo.
+       * Like the history, it carries you out of projection rather than
+       * opening on top of the board: "how many calls until yours" is yours,
+       * and the television belongs to the table.
        *
-       * E nel formato `draft` non fa niente, perché lì il turno avanza da solo
-       * dopo ogni assegnazione e il campo scritto è già affidabile: dedurlo
-       * darebbe una seconda risposta alla stessa domanda.
+       * And in the `draft` format it does nothing, because there the turn
+       * advances on its own after every assignment and the field already
+       * written is reliable: deducing it would give a second answer to the
+       * same question.
        */
       if (key === 'g' && state.league.auctionFormat === 'call') {
         e.preventDefault()
@@ -381,7 +383,10 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
         projected={projected}
         onAbsorb={absorb}
         onRefusal={setRefusal}
-        onHistory={() => setHistoryOpen((o) => !o)}
+        onHistory={() => {
+          setRoundOpen(false)
+          setHistoryOpen((o) => !o)
+        }}
         onRound={() => {
           setHistoryOpen(false)
           setRoundOpen((o) => !o)
@@ -650,6 +655,7 @@ function TopBar({
             {state.league.auctionFormat === 'call' && (
               <button className="label text-micro text-fg-muted hover:text-fg" onClick={onRound}>
                 Giro
+                <span className="pl-1.5 text-fg-muted">Ctrl/Cmd+G</span>
               </button>
             )}
 
