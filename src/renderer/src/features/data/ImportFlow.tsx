@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Figure from '@/components/Figure'
+import Comparison from './Comparison'
 import { basename } from '@/lib/format'
 import { call, IpcError } from '@/lib/ipc'
 import { errorMessages, teams } from '@shared/errors'
@@ -142,7 +143,7 @@ export default function ImportFlow({
             how "1 anomalia aperte" slipped through in this repo. */}
         <p className="mt-1 text-base text-fg-muted">
           {report.statsUntouched === 0
-            ? 'Non c’è storico per questa stagione: le colonne di rendimento restano vuote finché non importi un dataset completo.'
+            ? 'Non c’è storico per questa stagione: le colonne di rendimento restano vuote finché non importi una cartella di listoni o un dataset compilato.'
             : report.statsUntouched === 1
               ? 'L’unica riga di storico non è stata toccata: il file delle quotazioni non contiene statistiche.'
               : `Le ${report.statsUntouched} righe di storico non sono state toccate: il file delle quotazioni non contiene statistiche.`}
@@ -272,7 +273,9 @@ export default function ImportFlow({
                 </p>
               )}
 
-              <Comparison season={chosen} />
+              {/* The diff, not the row that holds it: `folder.preview` carries
+                  the same shape at its root, and the component is shared. */}
+              <Comparison diff={chosen?.diff ?? null} />
 
               {/* Gated on `seasonWellFormed`, not on `chosen`: an empty or
                   malformed season names nothing for "questa stagione" to
@@ -286,7 +289,7 @@ export default function ImportFlow({
                     ? chosen.stats === 1
                       ? `L’unica riga di storico di ${chosen.label} resta com’è: questo file contiene solo quotazioni e ruoli.`
                       : `Le ${chosen.stats} righe di storico di ${chosen.label} restano come sono: questo file contiene solo quotazioni e ruoli.`
-                    : 'Questa stagione non ha storico: le colonne di rendimento resteranno vuote finché non importi un dataset completo.'}
+                    : 'Questa stagione non ha storico: le colonne di rendimento resteranno vuote finché non importi una cartella di listoni o un dataset compilato.'}
                 </p>
               )}
 
@@ -304,69 +307,6 @@ export default function ImportFlow({
             </div>
           )}
         </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * What would change, before it happens.
- *
- * Labels and figures in a `dl`, not a sentence: "9 nuovi" and "1 nuovi" are
- * the same branch, and a noun next to a counting figure disagrees at one and
- * at zero — the defect that has come out of three different codes in three
- * tasks in a row in this repo. Where the adjective is not needed, the short
- * way out is to drop it, and a lowercase column of values drops it by
- * construction here.
- *
- * `delisted` is the total and `leaving` is truncated: when they differ, the
- * line below says so. It is the difference between an ordinary January and a
- * renumbered listone.
- */
-function Comparison({ season }: { season: Preview['seasons'][number] | null }): JSX.Element | null {
-  if (!season?.diff) return null
-  const d = season.diff
-  const hidden = d.delisted - d.leaving.length
-
-  return (
-    <div className="mt-4 rounded-md border border-line p-3">
-      <dl className="grid grid-cols-4 gap-2 text-base">
-        <div>
-          <dt className="label text-micro text-fg-muted">nuovi</dt>
-          <dd>
-            <Figure value={d.added} />
-          </dd>
-        </div>
-        <div>
-          <dt className="label text-micro text-fg-muted">aggiornati</dt>
-          <dd>
-            <Figure value={d.updated} />
-          </dd>
-        </div>
-        <div>
-          <dt className="label text-micro text-fg-muted">in uscita</dt>
-          <dd>
-            <Figure value={d.delisted} />
-          </dd>
-        </div>
-        <div>
-          <dt className="label text-micro text-fg-muted">rientrati</dt>
-          <dd>
-            <Figure value={d.restored} />
-          </dd>
-        </div>
-      </dl>
-
-      {d.leaving.length > 0 && (
-        <p className="mt-3 text-base text-fg-muted">
-          Non saranno più nel listone: {d.leaving.map((p) => p.name).join(', ')}
-          {/* The singular branch: with 41 leaving and MAX_LEAVING_SHOWN at 40 the
-              rest is exactly one, and "e altri 1" is the defect that has come
-              out of three different codes in three tasks in a row in this
-              repo. */}
-          {hidden === 1 && ', e un altro'}
-          {hidden > 1 && `, e altri ${hidden}`}.
-        </p>
       )}
     </div>
   )

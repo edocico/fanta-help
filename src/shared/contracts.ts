@@ -272,6 +272,23 @@ const folderPreview = z.object({
    * exactly why it has to be visible the day it is not.
    */
   renamedSuspects: z.number().int(),
+  /**
+   * History rows that carry FBref data today and would come back without it.
+   *
+   * This route replaces the history of every season it carries and writes
+   * `has_fbref` false, so `matches_played`, `starts`, `minutes` and
+   * `clean_sheets` go null on every row it rewrites (`folder-import.ts`, over
+   * `hasFbref`). That is deliberate — a Fantacalcio.it sheet has no FBref column
+   * to put back — but nothing announced it, and the loss is silent: those
+   * columns simply stop being drawn. `listone-import.ts` avoids the whole
+   * question by not touching the statistics at all.
+   *
+   * Zero today, and measured rather than assumed: the optional FBref stage has
+   * never run, so no row in this database carries any. Which is the point — the
+   * screen says it the day it becomes true and stays quiet until then, instead
+   * of carrying a warning nobody has ever needed.
+   */
+  fbrefLost: z.number().int(),
   /** Against the listone already installed for `current`, when there is one. */
   diff: listoneDiffShape.nullable(),
   /** A league of that season is bidding or reviewing: invariant 17. */

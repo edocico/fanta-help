@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import type { Output } from '@shared/contracts'
 import { listoneDiff, normalizeName } from '@shared/domain'
 import { appError, DomainError, raise, type AppError } from '@shared/errors'
@@ -19,7 +19,7 @@ import {
 } from '@shared/listone'
 import { findSheet, type CellValue } from '@shared/sheet'
 import type { Db } from '../db/client'
-import { player, season } from '../db/schema'
+import { player, playerSeasonStat, season } from '../db/schema'
 import { frozenBy, refuseIfFrozen, writeSeason } from './dataset-import'
 
 export type FolderPreview = Output<'folder.preview'>
@@ -215,6 +215,50 @@ export async function previewFolder(
     (q) => !withHistoryIds.has(q.sourceId) && pastNames.has(normalizeName(q.name)),
   ).length
 
+  // What this import would take away without being asked, counted so the screen
+  // can say it.
+  //
+  // `writeSeason` deletes and rewrites every (identity, season) pair this folder
+  // covers, and a Fantacalcio.it sheet has no FBref column to put back: the four
+  // columns of those rows come back null, and `has_fbref` goes to 0 beside them.
+  // That is deliberate and written out over `hasFbref` below — but nothing said
+  // it, and a person updating quotazioni at mercato aperto would have lost the
+  // minutes and found out by noticing a column had stopped being drawn.
+  //
+  // The set counted here is the same product the delete uses: the seasons this
+  // write covers, times the identities it names. Read back by season — a handful
+  // of bound parameters — and intersected in memory, rather than sending five
+  // hundred identity keys down in chunks to ask the same question.
+  //
+  // Zero today on both folders, because the optional FBref stage has never run.
+  // That is why it is a count and not a standing sentence: the warning appears
+  // the day it is true.
+  const statSeasons = [...new Set(statRows.map((s) => s.seasonId))]
+  const statKeys = new Set(statRows.map((s) => s.identityKey))
+  const fbrefLost =
+    statSeasons.length === 0
+      ? 0
+      : ctx.db
+          .select({ identityKey: playerSeasonStat.identityKey })
+          .from(playerSeasonStat)
+          .where(
+            and(
+              inArray(playerSeasonStat.seasonId, statSeasons),
+              // Any of the four, not `minutes` alone: `clean_sheets` is a
+              // goalkeeper's column and the day a stage fills one and not the
+              // others, a count that watched one column would say nothing was
+              // lost while a screen went blank.
+              or(
+                isNotNull(playerSeasonStat.matchesPlayed),
+                isNotNull(playerSeasonStat.starts),
+                isNotNull(playerSeasonStat.minutes),
+                isNotNull(playerSeasonStat.cleanSheets),
+              ),
+            ),
+          )
+          .all()
+          .filter((r) => statKeys.has(r.identityKey)).length
+
   const known =
     current === null
       ? []
@@ -248,6 +292,7 @@ export async function previewFolder(
     withHistory: withHistoryIds.size,
     withoutHistory: arriving.length - withHistoryIds.size,
     renamedSuspects,
+    fbrefLost,
     // Same shape `listonePreview` builds per season, and the same truncation:
     // `leaving` is readonly on `ListoneDiff`, and slicing it — even to its own
     // length when under MAX_LEAVING_SHOWN — is what turns it back into the
