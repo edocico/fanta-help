@@ -1,8 +1,8 @@
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Output } from '@shared/contracts'
 import { listoneDiff, normalizeName } from '@shared/domain'
-import { appError, type AppError } from '@shared/errors'
+import { appError, DomainError, raise, type AppError } from '@shared/errors'
 import { scanFolder, type FolderFile } from '@shared/folder'
 import {
   collectRows,
@@ -11,6 +11,7 @@ import {
   MAX_REJECTED_ROWS,
   quotazione,
   QUOTAZIONI_COLUMNS,
+  seasonLabel,
   statistica,
   STATISTICHE_COLUMNS,
   type Quotazione,
@@ -18,10 +19,11 @@ import {
 } from '@shared/listone'
 import { findSheet, type CellValue } from '@shared/sheet'
 import type { Db } from '../db/client'
-import { player } from '../db/schema'
-import { frozenBy } from './dataset-import'
+import { player, season } from '../db/schema'
+import { frozenBy, refuseIfFrozen, writeSeason } from './dataset-import'
 
 export type FolderPreview = Output<'folder.preview'>
+export type FolderReport = Output<'folder.import'>
 
 export type FolderContext = {
   db: Db
@@ -122,6 +124,57 @@ export async function readFolder(
   return { scan, read }
 }
 
+/** A history row with the two things `player_season_stat` is keyed by. */
+type StatRow = Statistica & { seasonId: string; identityKey: string }
+
+/**
+ * The history the folder contributes, for the players the current listone has.
+ *
+ * A row whose Id is not in that listone is either one of the past seasons in
+ * full, or a player this year's listone no longer carries — either way, history
+ * for an Id nobody can buy today is history nobody reads. Measured on the real
+ * folder: 1413 rows kept out of 2599 read, 1186 dropped for this reason.
+ *
+ * Shared by the preview and the import for the same reason `readFolder` is: a
+ * count shown beforehand and a set of rows written afterwards that were worked
+ * out in two places drift apart the day only one of them changes.
+ */
+function collectStats(read: ReadFile[], inListone: ReadonlySet<number>): StatRow[] {
+  const rows = read
+    .filter((r) => r.entry.kind === 'statistiche')
+    .flatMap((r) =>
+      // `statistiche` is empty when the file had a problem, so a skipped file
+      // contributes nothing here without needing to be filtered out again.
+      r.statistiche.map((s) => ({
+        ...s,
+        seasonId: r.entry.seasonId,
+        identityKey: `fc-${s.sourceId}`,
+      })),
+    )
+    .filter((s) => inListone.has(s.sourceId))
+
+  // `player_season_stat` is UNIQUE (identity_key, season_id), and a downloads
+  // folder reaches two files for one season more easily than it sounds:
+  // `Statistiche_…_2026_27 (1).xlsx` is a second statistiche file to
+  // `scanFolder`, which decides by name and has no reason to refuse it —
+  // measured, four such names all land in `files` with nothing in `ignored`.
+  // Left in, the second row would break the constraint from inside the import's
+  // transaction and reach the renderer as UNKNOWN, after a preview that had
+  // declared the folder fine. CLAUDE.md: if a table has a UNIQUE, the schema
+  // that feeds it must have it too.
+  //
+  // The first one wins. Which copy of a season is kept is arbitrary — they are
+  // the same download twice; that the choice is made here and not by SQLite is
+  // not.
+  const seen = new Set<string>()
+  return rows.filter((s) => {
+    const key = `${s.identityKey}\u0000${s.seasonId}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 /**
  * Says what the folder would do, and writes nothing.
  *
@@ -141,16 +194,9 @@ export async function previewFolder(
   const listone = read.find((r) => r.entry.kind === 'quotazioni' && r.entry.seasonId === current)
   const arriving = listone?.quotazioni ?? []
 
-  // Statistics count only for rows whose Id is in the current listone: a row
-  // whose Id is not there is either one of the three past seasons in full, or a
-  // player this year's listone no longer carries — either way, history for an
-  // Id nobody can buy today is history nobody reads. Measured on the real
-  // folder: 1413 rows kept out of 2599 read, 1186 dropped for this reason.
+  // The same rows the import will write, from the same function.
   const inListone = new Set(arriving.map((q) => q.sourceId))
-  const statRows = read
-    .filter((r) => r.entry.kind === 'statistiche')
-    .flatMap((r) => r.statistiche.map((s) => ({ ...s, seasonId: r.entry.seasonId })))
-    .filter((s) => inListone.has(s.sourceId))
+  const statRows = collectStats(read, inListone)
 
   const withHistoryIds = new Set(
     statRows.filter((s) => s.seasonId !== current).map((s) => s.sourceId),
@@ -218,5 +264,152 @@ export async function previewFolder(
           },
     locked: busy === null ? null : appError('DATASET_LOCKED', busy),
     refusal: current === null ? appError('FOLDER_NO_LISTONE') : (listone?.problem ?? null),
+  }
+}
+
+/**
+ * Installs the folder: the newest season that has a listone, with every season
+ * of history the folder carries beside it.
+ *
+ * The write itself is `writeSeason`, the same function `importDataset` calls.
+ * This is the third program that installs a listone and it does not own a third
+ * copy of that block — least of all the `delete` of `player_season_stat`, which
+ * is scoped to (identity, season) precisely so that a folder carrying one season
+ * cannot wipe the other three.
+ */
+export async function importFolder(
+  input: { dir: string },
+  ctx: FolderContext,
+): Promise<FolderReport> {
+  // Twice on purpose, and for the reason document 1 §5 gives: between the read
+  // and the write there is an `await` on the backup, `ipcMain.handle` does not
+  // serialise invokes, and a guard separated from the write it protects by a
+  // wait protects the past. This is the cheap one — refusing *after* having
+  // copied the database aside would be rude for no reason.
+  const first = await readFolder(input.dir, ctx)
+  if (first.scan.current === null) raise('FOLDER_NO_LISTONE')
+  refuseIfFrozen(ctx.db, first.scan.current)
+
+  const backup = await ctx.backup()
+
+  // Read again rather than reused: the files are on disk, the backup took time,
+  // and what the first read found is a statement about the past by now.
+  const { scan, read } = await readFolder(input.dir, ctx)
+  const current = scan.current
+  if (current === null) raise('FOLDER_NO_LISTONE')
+
+  const listone = read.find((r) => r.entry.kind === 'quotazioni' && r.entry.seasonId === current)
+  // `current` is by construction the newest season that HAS a quotazioni file,
+  // so this only happens if the folder changed between the two reads.
+  if (listone === undefined) raise('FOLDER_NO_LISTONE')
+
+  // A broken quotazioni file stops everything: it is the season being installed.
+  // Thrown as a DomainError carrying the AppError the preview already showed — a
+  // plain Error would arrive at the renderer as UNKNOWN and replace a message
+  // that names the missing column with "Qualcosa non ha funzionato".
+  if (listone.problem) throw new DomainError(listone.problem)
+
+  // A broken statistiche file does not. The pipeline can afford "clean or
+  // nothing" because a person is watching the terminal; here the preview said
+  // which file and what it costs, and the person said go ahead.
+  const skipped = read
+    .filter((r) => r.entry.kind === 'statistiche' && r.problem !== null)
+    .map((r) => ({ file: r.entry.file, problem: r.problem as AppError }))
+
+  const arriving = listone.quotazioni
+  const inListone = new Set(arriving.map((q) => q.sourceId))
+  const stats = collectStats(read, inListone)
+  const withHistoryIds = new Set(
+    stats.filter((s) => s.seasonId !== current).map((s) => s.sourceId),
+  )
+
+  const now = Date.now()
+
+  const written = ctx.db.transaction((tx) => {
+    // The second of the two, and the one that counts: this reading and the
+    // writes below cannot be separated by anything, so an auction started while
+    // the backup was being taken is seen.
+    refuseIfFrozen(tx, current)
+
+    // Read inside the transaction, not before the backup: the same await that
+    // makes the invariant-17 check need repeating would let a season appear
+    // between "does it exist" and "insert it", and the branch would pick wrong.
+    const existing = tx.select().from(season).where(eq(season.id, current)).get()
+    const label = existing?.label ?? seasonLabel(current)
+
+    const known = tx
+      .select({ sourceId: player.sourceId, name: player.name, delistedAt: player.delistedAt })
+      .from(player)
+      .where(eq(player.seasonId, current))
+      .all()
+
+    // The same function the preview called. Counted once, in one place: two
+    // counts written in two places drift apart the day only one of them changes.
+    const diff = listoneDiff(known, arriving)
+
+    writeSeason(
+      tx,
+      {
+        seasonId: current,
+        label,
+        source: 'xlsx-folder',
+        // No manifest was involved, and saying 'v1' would claim otherwise — the
+        // same reason `listone-import.ts` writes 'xlsx' in this column.
+        datasetVersion: 'xlsx-folder',
+        // A statistiche file has no FBref column in it, and this route replaces
+        // the history of every season it carries: after it, the four FBref
+        // columns of what it wrote are empty, and saying otherwise would have
+        // the Data screen promise columns that are not there. This is the one
+        // place the folder route parts company with `listone-import.ts`, which
+        // leaves `has_fbref` alone — but that one does not touch the statistics
+        // at all, so it has nothing to say about them.
+        hasFbref: false,
+        // Eleven columns per player and no club codes: `full_name`, the birth
+        // fields, the penalty flag and the external ids are absent from these
+        // files, not empty in them, and must survive the import untouched.
+        detail: 'listone',
+        // Sorted, so a club met for the first time gets its id in an order that
+        // does not depend on how the directory happened to be listed.
+        teams: [...new Set(arriving.map((q) => q.team))]
+          .sort()
+          .map((name) => ({ name, code: null })),
+        players: arriving.map((q) => ({ ...q, identityKey: `fc-${q.sourceId}` })),
+        stats,
+      },
+      now,
+    )
+
+    // Invariant 10, here and not in `writeSeason`: purchases, targets and plans
+    // point at these rows, so whoever left the listone is marked and never
+    // removed. `leaving` is already filtered to those not yet marked —
+    // re-marking them would move an old fact's date to today.
+    for (const gone of diff.leaving) {
+      tx.update(player)
+        .set({ delistedAt: now })
+        .where(and(eq(player.seasonId, current), eq(player.sourceId, gone.sourceId)))
+        .run()
+    }
+
+    return { diff, seasonCreated: existing === undefined, label }
+  })
+
+  return {
+    seasonId: current,
+    label: written.label,
+    seasonCreated: written.seasonCreated,
+    added: written.diff.added,
+    updated: written.diff.updated,
+    delisted: written.diff.delisted,
+    restored: written.diff.restored,
+    teams: new Set(arriving.map((q) => q.team)).size,
+    // The seasons history was actually written for, not every season the folder
+    // names: a statistiche file that could not be read leaves its season out of
+    // this list, and `skipped` says which one and why. Naming it here anyway
+    // would be a promise the rows do not keep.
+    seasons: [...new Set(stats.map((s) => s.seasonId))].sort(),
+    statRows: stats.length,
+    withHistory: withHistoryIds.size,
+    backup,
+    skipped,
   }
 }

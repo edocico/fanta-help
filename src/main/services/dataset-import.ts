@@ -154,6 +154,376 @@ export function refuseIfFrozen(on: Pick<Db, 'select'>, seasonId: string): void {
   if (busy) raise('DATASET_LOCKED', busy)
 }
 
+/* ------------------------------------------------------- writing a season */
+
+/** The handle `db.transaction` hands its callback, named so `writeSeason` can take it. */
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+
+/**
+ * One player, as either source can describe him.
+ *
+ * The first eleven fields are what a listone spreadsheet carries and every
+ * source has. The rest belong to the compiled dataset alone, and are optional
+ * for that reason and not out of laxity — see `detail` on `SeasonWrite` for what
+ * happens to them when they are absent.
+ */
+export type SeasonPlayerWrite = {
+  sourceId: number
+  /**
+   * `fc-<sourceId>`, and stated by the caller rather than derived here.
+   *
+   * It is the key `player_season_stat` joins on and it is the same in every
+   * season, which is the whole point of the reconciliation of document 4 §5 —
+   * so whoever builds a write has to have thought about it once.
+   */
+  identityKey: string
+  name: string
+  team: string
+  roleClassic: 'P' | 'D' | 'C' | 'A'
+  rolesMantra: string[]
+  qtClassicInitial: number | null
+  qtClassicCurrent: number | null
+  qtMantraInitial: number | null
+  qtMantraCurrent: number | null
+  fvmClassic: number | null
+  fvmMantra: number | null
+  fullName?: string | null
+  birthDate?: string | null
+  birthYear?: number | null
+  penaltyTaker?: boolean
+  penaltyTakerSource?: 'derived' | 'manual' | null
+  externalIds?: { fbref?: string; apiFootball?: number }
+}
+
+/**
+ * One season of history for one identity.
+ *
+ * The four FBref columns are optional because a listone spreadsheet has none of
+ * them: absent means "this source cannot say", and it is written as null.
+ */
+export type SeasonStatWrite = {
+  identityKey: string
+  seasonId: string
+  team: string
+  roleClassic: string
+  matchesRated: number
+  avgVote: number | null
+  fantaAvg: number | null
+  goals: number
+  goalsConceded: number
+  assists: number
+  penaltiesTaken: number
+  penaltiesScored: number
+  penaltiesMissed: number
+  penaltiesSaved: number
+  yellowCards: number
+  redCards: number
+  ownGoals: number
+  matchesPlayed?: number | null
+  starts?: number | null
+  minutes?: number | null
+  cleanSheets?: number | null
+}
+
+export type SeasonWrite = {
+  seasonId: string
+  label: string
+  source: 'github' | 'xlsx' | 'xlsx-folder'
+  datasetVersion: string
+  hasFbref: boolean
+  /**
+   * How much of `player` this write speaks for, and the one field here that is a
+   * decision rather than data.
+   *
+   * 'dataset' means every column plus the club codes and the external ids, so
+   * they are all restated. 'listone' means the eleven columns a spreadsheet has,
+   * and everything else is **left exactly as it was**: `full_name`, the birth
+   * fields, the penalty flag, the club codes and `player_external_id` are absent
+   * from that file, not empty in it. `listone-import.ts` says why in full at the
+   * conflict branch of its own upsert, and the symptom is the reason it is worth
+   * a field: erasing `full_name` shows up not as an empty column but as an
+   * auction search that quietly stops finding `lauta`, and dropping the external
+   * ids leaves a player with no way to ever learn he is injured again — document
+   * 4 §7 hangs availability off them and forbids matching names at run time.
+   *
+   * Told apart here rather than guessed from `source`, because what changes is
+   * not where a file came from but what is inside it.
+   */
+  detail: 'dataset' | 'listone'
+  /** In the caller's own order: `serie_a_team.id` is handed out as they arrive. */
+  teams: Array<{ name: string; code: string | null }>
+  players: SeasonPlayerWrite[]
+  /** Every season this write restates. What is not here is not touched. */
+  stats: SeasonStatWrite[]
+}
+
+/**
+ * The season row, the clubs, the players, the Mantra roles, the external ids,
+ * the history and the search index — the whole write, in the caller's transaction.
+ *
+ * Extracted from `importDataset` rather than copied for the folder import: this
+ * is the third program that installs a listone, and a third copy of these two
+ * hundred lines would be a third place to fix the day one of them is wrong. The
+ * `delete` of `player_season_stat` below is the reason it matters — it was
+ * corrected once already, and a copy would not have inherited the correction.
+ *
+ * What it deliberately does **not** do is mark whoever left the listone. That is
+ * the one thing the two callers do differently — one has the pre-image rows in
+ * hand, the other has `listoneDiff.leaving` — and both need it after this
+ * returns, not inside it.
+ *
+ * `refuseIfFrozen` is not here either: invariant 17 belongs to whoever opened the
+ * transaction, and it has to be the first statement in it.
+ */
+export function writeSeason(
+  tx: Tx,
+  write: SeasonWrite,
+  /** Shared with the caller's own writes, so one import stamps one instant. */
+  now: number,
+  /** Where the write changes gear, for the caller that draws a progress bar. */
+  progress?: { players: () => void; search: () => void },
+): void {
+  const complete = write.detail === 'dataset'
+
+  const seasonColumns = {
+    label: write.label,
+    datasetVersion: write.datasetVersion,
+    source: write.source,
+    hasFbref: write.hasFbref ? 1 : 0,
+    importedAt: now,
+  }
+
+  tx.insert(season)
+    .values({ id: write.seasonId, ...seasonColumns })
+    .onConflictDoUpdate({ target: season.id, set: seasonColumns })
+    .run()
+
+  for (const team of write.teams) {
+    const values = { seasonId: write.seasonId, name: team.name, code: team.code }
+    // A listone names its clubs and nothing else about them, so a club that
+    // already has a code keeps it: overwriting with the null this source has
+    // would strip the codes a dataset import had put there.
+    if (complete) {
+      tx.insert(serieATeam)
+        .values(values)
+        .onConflictDoUpdate({
+          target: [serieATeam.seasonId, serieATeam.name],
+          set: { code: team.code },
+        })
+        .run()
+    } else {
+      tx.insert(serieATeam)
+        .values(values)
+        .onConflictDoNothing({ target: [serieATeam.seasonId, serieATeam.name] })
+        .run()
+    }
+  }
+
+  const teamId = new Map(
+    tx
+      .select({ id: serieATeam.id, name: serieATeam.name })
+      .from(serieATeam)
+      .where(eq(serieATeam.seasonId, write.seasonId))
+      .all()
+      .map((t) => [t.name, t.id]),
+  )
+
+  progress?.players()
+
+  for (const p of write.players) {
+    const carried = {
+      seasonId: write.seasonId,
+      sourceId: p.sourceId,
+      identityKey: p.identityKey,
+      name: p.name,
+      nameNormalized: normalizeName(p.name),
+      serieATeamId: teamId.get(p.team) as number,
+      roleClassic: p.roleClassic,
+      qtClassicInitial: p.qtClassicInitial,
+      qtClassicCurrent: p.qtClassicCurrent,
+      qtMantraInitial: p.qtMantraInitial,
+      qtMantraCurrent: p.qtMantraCurrent,
+      fvmClassic: p.fvmClassic,
+      fvmMantra: p.fvmMantra,
+      // Back in the listone: the mark goes away, and it must, or a returning
+      // player would stay struck through for the rest of the season.
+      delistedAt: null,
+    }
+
+    // Listed and not spread: what a partial write leaves out of `set` is exactly
+    // what it must not erase, so the two shapes are written out where they can
+    // be read side by side.
+    const columns = complete
+      ? {
+          ...carried,
+          fullName: p.fullName ?? null,
+          birthDate: p.birthDate ?? null,
+          birthYear: p.birthYear ?? null,
+          penaltyTaker: p.penaltyTaker ? 1 : 0,
+          penaltyTakerSource: p.penaltyTakerSource ?? null,
+        }
+      : carried
+
+    tx.insert(player)
+      .values(columns)
+      .onConflictDoUpdate({ target: [player.seasonId, player.sourceId], set: columns })
+      .run()
+  }
+
+  const idBySourceId = new Map(
+    tx
+      .select({ id: player.id, sourceId: player.sourceId })
+      .from(player)
+      .where(eq(player.seasonId, write.seasonId))
+      .all()
+      .map((p) => [p.sourceId, p.id]),
+  )
+
+  // Mantra roles and external ids are rewritten rather than merged: they belong
+  // to the listone, and a role dropped between two versions has to disappear
+  // instead of lingering.
+  //
+  // Scoped to the players this write carries, and **not** to the season: a
+  // delisted player is not among them, so a season-wide delete would strip him
+  // and nothing would put anything back. He would sit in someone's squad with no
+  // Mantra role at all, and — since document 4 §7 hangs availability off
+  // `player_external_id` and forbids matching names at run time — with no way to
+  // ever learn he is injured again.
+  //
+  // The external ids only when this write can put them back: a listone
+  // spreadsheet has none, so deleting them there would do exactly the damage the
+  // paragraph above describes, to every player at once.
+  const incomingIds = write.players.map((p) => idBySourceId.get(p.sourceId) as number)
+  for (const batch of chunked(incomingIds)) {
+    tx.delete(playerMantraRole).where(inArray(playerMantraRole.playerId, batch)).run()
+    if (complete) {
+      tx.delete(playerExternalId).where(inArray(playerExternalId.playerId, batch)).run()
+    }
+  }
+
+  for (const p of write.players) {
+    const id = idBySourceId.get(p.sourceId) as number
+
+    p.rolesMantra.forEach((role, position) => {
+      tx.insert(playerMantraRole)
+        .values({ playerId: id, roleCode: role, position })
+        .run()
+    })
+
+    if (p.externalIds?.fbref !== undefined) {
+      tx.insert(playerExternalId)
+        .values({ playerId: id, source: 'fbref', externalId: p.externalIds.fbref })
+        .run()
+    }
+    if (p.externalIds?.apiFootball !== undefined) {
+      tx.insert(playerExternalId)
+        .values({
+          playerId: id,
+          source: 'apiFootball',
+          externalId: String(p.externalIds.apiFootball),
+        })
+        .run()
+    }
+  }
+
+  // "Le statistiche si sostituiscono per intero" — scoped to the identities this
+  // write carries, and not to the whole table. `player_season_stat` has no
+  // foreign key on `season_id` by design and holds rows for seasons that have no
+  // listone; wiping it would let importing one season empty another one's
+  // history, with nothing to notice.
+  //
+  // The other end of that choice, said out loud: a season this write does not
+  // carry is never touched, whether or not the player it names is in it at all.
+  // Nothing deletes it, and no later import can reach it unless that import
+  // carries the same season. That is deliberate — it is what leaves a bought
+  // player his history after he drops out of the listone — but it does mean the
+  // table only ever grows: no import narrows a season already written, it only
+  // replaces what its own seasons restate.
+  //
+  // Scoped to the seasons this write covers, and not to the player alone.
+  //
+  // With the compiled dataset the two are the same set: it carries every season
+  // of every player it names, so wiping the player and rewriting him whole is
+  // exactly wiping each of his seasons. With a write that carries ONE season —
+  // which is what the folder import produces, and what "next year just import
+  // 2027-28" means — deleting by key alone would drop the four seasons the new
+  // write says nothing about, in the same transaction, with a report that
+  // declares success because it wrote every row it had.
+  //
+  // The pipeline cannot produce a partial file, so no test of the old path would
+  // ever have caught this.
+  //
+  // Both conditions, not just the season: a player this write does not name
+  // keeps the rows he has, even for a season it covers. Only what is about to be
+  // restated gets cleared.
+  const statSeasons = [...new Set(write.stats.map((s) => s.seasonId))]
+  const statKeys = [...new Set(write.stats.map((s) => s.identityKey))]
+  for (const batch of chunked(statKeys)) {
+    tx.delete(playerSeasonStat)
+      .where(
+        and(
+          inArray(playerSeasonStat.identityKey, batch),
+          inArray(playerSeasonStat.seasonId, statSeasons),
+        ),
+      )
+      .run()
+  }
+
+  for (const s of write.stats) {
+    tx.insert(playerSeasonStat)
+      .values({
+        identityKey: s.identityKey,
+        seasonId: s.seasonId,
+        teamName: s.team,
+        roleClassic: s.roleClassic,
+        matchesRated: s.matchesRated,
+        avgVote: s.avgVote,
+        fantaAvg: s.fantaAvg,
+        goals: s.goals,
+        goalsConceded: s.goalsConceded,
+        assists: s.assists,
+        penaltiesTaken: s.penaltiesTaken,
+        penaltiesScored: s.penaltiesScored,
+        penaltiesMissed: s.penaltiesMissed,
+        penaltiesSaved: s.penaltiesSaved,
+        yellowCards: s.yellowCards,
+        redCards: s.redCards,
+        ownGoals: s.ownGoals,
+        // Absent, not empty: a listone spreadsheet has no FBref column at all.
+        matchesPlayed: s.matchesPlayed ?? null,
+        starts: s.starts ?? null,
+        minutes: s.minutes ?? null,
+        cleanSheets: s.cleanSheets ?? null,
+      })
+      .run()
+  }
+
+  progress?.search()
+
+  // `player_fts` is contentless, so there is nothing to update in place and no
+  // trigger keeping it in step: document 1 §4 rebuilds it at import, which is
+  // the only moment reference data changes. 'delete-all' is the command an
+  // external-content table understands; a plain DELETE would leave the index
+  // pointing at rowids that no longer mean anything.
+  tx.run(sql`insert into player_fts(player_fts) values('delete-all')`)
+
+  const everyPlayer = tx
+    .select({
+      id: player.id,
+      name: player.name,
+      teamName: serieATeam.name,
+    })
+    .from(player)
+    .innerJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
+    .all()
+
+  for (const row of everyPlayer) {
+    tx.run(
+      sql`insert into player_fts(rowid, name, team_name) values (${row.id}, ${row.name}, ${row.teamName})`,
+    )
+  }
+}
+
 export async function importDataset(
   input: { dir: string; seasonId?: string; force?: boolean },
   ctx: ImportContext,
@@ -244,50 +614,6 @@ export async function importDataset(
     // by anything, so an auction started while the backup was being taken is seen.
     refuseIfFrozen(tx, entrySeason.seasonId)
 
-    tx.insert(season)
-      .values({
-        id: data.seasonId,
-        label: entrySeason.label,
-        datasetVersion: data.version,
-        // The two values of this column are the two import paths, not the two
-        // places a file can sit: a `.json.gz` in the dataset format came from the
-        // pipeline whether it arrived over the network or from a folder. 'xlsx'
-        // belongs to T8, which imports a listone spreadsheet directly.
-        source: 'github',
-        hasFbref: data.hasFbref ? 1 : 0,
-        importedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: season.id,
-        set: {
-          label: entrySeason.label,
-          datasetVersion: data.version,
-          source: 'github',
-          hasFbref: data.hasFbref ? 1 : 0,
-          importedAt: now,
-        },
-      })
-      .run()
-
-    for (const team of data.serieATeams) {
-      tx.insert(serieATeam)
-        .values({ seasonId: data.seasonId, name: team.name, code: team.code })
-        .onConflictDoUpdate({
-          target: [serieATeam.seasonId, serieATeam.name],
-          set: { code: team.code },
-        })
-        .run()
-    }
-
-    const teamId = new Map(
-      tx
-        .select({ id: serieATeam.id, name: serieATeam.name })
-        .from(serieATeam)
-        .where(eq(serieATeam.seasonId, data.seasonId))
-        .all()
-        .map((t) => [t.name, t.id]),
-    )
-
     // Read before writing: after the upserts every incoming player is present and
     // undelisted, so who *was* here is no longer answerable from the table.
     const before = tx
@@ -301,8 +627,6 @@ export async function importDataset(
       .where(eq(player.seasonId, data.seasonId))
       .all()
 
-    step(4, 'Giocatori e statistiche')
-
     // The same numbers `listone-import.ts` shows in its preview and writes
     // for the XLSX route, from the same function: two counts written in two
     // places drift apart the day only one of them changes — the docblock on
@@ -313,194 +637,42 @@ export async function importDataset(
     restored = diff.restored
     delisted = diff.delisted
 
-    for (const p of data.players) {
-      const columns = {
+    writeSeason(
+      tx,
+      {
         seasonId: data.seasonId,
-        sourceId: p.sourceId,
-        identityKey: p.identityKey,
-        name: p.name,
-        nameNormalized: normalizeName(p.name),
-        fullName: p.fullName,
-        serieATeamId: teamId.get(p.team) as number,
-        roleClassic: p.roleClassic,
-        qtClassicInitial: p.qtClassicInitial,
-        qtClassicCurrent: p.qtClassicCurrent,
-        qtMantraInitial: p.qtMantraInitial,
-        qtMantraCurrent: p.qtMantraCurrent,
-        fvmClassic: p.fvmClassic,
-        fvmMantra: p.fvmMantra,
-        birthDate: p.birthDate,
-        birthYear: p.birthYear,
-        penaltyTaker: p.penaltyTaker ? 1 : 0,
-        penaltyTakerSource: p.penaltyTakerSource,
-        // Back in the listone: the mark goes away, and it must, or a returning
-        // player would stay struck through for the rest of the season.
-        delistedAt: null,
-      }
+        label: entrySeason.label,
+        datasetVersion: data.version,
+        // 'github' is the pipeline's own format, not the place the file sat: a
+        // `.json.gz` in the dataset format came from the pipeline whether it
+        // arrived over the network or from a folder. 'xlsx' belongs to T8, which
+        // imports one listone spreadsheet, and 'xlsx-folder' to the folder route.
+        source: 'github',
+        hasFbref: data.hasFbref,
+        detail: 'dataset',
+        teams: data.serieATeams,
+        players: data.players,
+        stats: data.stats,
+      },
+      now,
+      {
+        players: () => step(4, 'Giocatori e statistiche'),
+        search: () => step(5, 'Ricostruzione della ricerca'),
+      },
+    )
 
-      tx.insert(player)
-        .values(columns)
-        .onConflictDoUpdate({ target: [player.seasonId, player.sourceId], set: columns })
-        .run()
-    }
-
-    // Invariant 10. Nothing is deleted here, and nothing may be: purchases,
-    // targets and plans point at these rows, and a player sold abroad in
-    // September has to stay in the squad of whoever bought him in August.
+    // Invariant 10, and outside `writeSeason` because the two callers know who
+    // left in two different ways. Nothing is deleted here, and nothing may be:
+    // purchases, targets and plans point at these rows, and a player sold abroad
+    // in September has to stay in the squad of whoever bought him in August.
     //
-    // Only the write happens here now — the count above already is this same
-    // set, computed by `listoneDiff`. The guard against re-stamping someone
-    // already marked stays, because that one protects the column, not the
-    // number.
+    // Only the write happens here — the count above already is this same set,
+    // computed by `listoneDiff`. The guard against re-stamping someone already
+    // marked stays, because that one protects the column, not the number.
     const incoming = new Set(data.players.map((p) => p.sourceId))
     for (const p of before) {
       if (incoming.has(p.sourceId) || p.delistedAt !== null) continue
       tx.update(player).set({ delistedAt: now }).where(eq(player.id, p.id)).run()
-    }
-
-    const idBySourceId = new Map(
-      tx
-        .select({ id: player.id, sourceId: player.sourceId })
-        .from(player)
-        .where(eq(player.seasonId, data.seasonId))
-        .all()
-        .map((p) => [p.sourceId, p.id]),
-    )
-
-    // Mantra roles and external ids are rewritten rather than merged: they belong
-    // to the listone, and a role dropped between two versions has to disappear
-    // instead of lingering.
-    //
-    // Scoped to the players the dataset carries, and **not** to the season: a
-    // delisted player is not in `data.players`, so a season-wide delete would
-    // strip him and nothing would put anything back. He would sit in someone's
-    // squad with no Mantra role at all, and — since document 4 §7 hangs
-    // availability off `player_external_id` and forbids matching names at run
-    // time — with no way to ever learn he is injured again.
-    const incomingIds = data.players.map((p) => idBySourceId.get(p.sourceId) as number)
-    for (const batch of chunked(incomingIds)) {
-      tx.delete(playerMantraRole).where(inArray(playerMantraRole.playerId, batch)).run()
-      tx.delete(playerExternalId).where(inArray(playerExternalId.playerId, batch)).run()
-    }
-
-    for (const p of data.players) {
-      const id = idBySourceId.get(p.sourceId) as number
-
-      p.rolesMantra.forEach((role, position) => {
-        tx.insert(playerMantraRole)
-          .values({ playerId: id, roleCode: role, position })
-          .run()
-      })
-
-      if (p.externalIds?.fbref !== undefined) {
-        tx.insert(playerExternalId)
-          .values({ playerId: id, source: 'fbref', externalId: p.externalIds.fbref })
-          .run()
-      }
-      if (p.externalIds?.apiFootball !== undefined) {
-        tx.insert(playerExternalId)
-          .values({
-            playerId: id,
-            source: 'apiFootball',
-            externalId: String(p.externalIds.apiFootball),
-          })
-          .run()
-      }
-    }
-
-    // "Le statistiche si sostituiscono per intero" — scoped to the identities this
-    // dataset carries, and not to the whole table. `player_season_stat` has no
-    // foreign key on `season_id` by design and holds rows for seasons that have no
-    // listone; wiping it would let importing one season empty another one's
-    // history, with nothing to notice.
-    //
-    // The other end of that choice, said out loud: a season this file does not
-    // carry is never touched, whether or not the player it names is in this
-    // file at all. Nothing deletes it, and no later import can reach it unless
-    // that import carries the same season. That is deliberate — it is what
-    // leaves a bought player his history after he drops out of the listone —
-    // but it does mean the table only ever grows: no import narrows a season
-    // already written, it only replaces what its own seasons restate.
-    // Scoped to the seasons this file covers, and not to the player alone.
-    //
-    // With the compiled dataset the two are the same set: it carries every
-    // season of every player it names, so wiping the player and rewriting him
-    // whole is exactly wiping each of his seasons. With a file that carries ONE
-    // season — which is what the folder import produces, and what "next year
-    // just import 2027-28" means — deleting by key alone would drop the four
-    // seasons the new file says nothing about, in the same transaction, with a
-    // report that declares success because it wrote every row the file had.
-    //
-    // The pipeline cannot produce a partial file, so no test of the old path
-    // would ever have caught this.
-    //
-    // Both conditions, not just the season: a player the file does not name
-    // keeps the rows he has, even for a season the file covers. Only what this
-    // import is about to restate gets cleared.
-    const statSeasons = [...new Set(data.stats.map((s) => s.seasonId))]
-    const statKeys = [...new Set(data.stats.map((s) => s.identityKey))]
-    for (const batch of chunked(statKeys)) {
-      tx.delete(playerSeasonStat)
-        .where(
-          and(
-            inArray(playerSeasonStat.identityKey, batch),
-            inArray(playerSeasonStat.seasonId, statSeasons),
-          ),
-        )
-        .run()
-    }
-
-    for (const s of data.stats) {
-      tx.insert(playerSeasonStat)
-        .values({
-          identityKey: s.identityKey,
-          seasonId: s.seasonId,
-          teamName: s.team,
-          roleClassic: s.roleClassic,
-          matchesRated: s.matchesRated,
-          avgVote: s.avgVote,
-          fantaAvg: s.fantaAvg,
-          goals: s.goals,
-          goalsConceded: s.goalsConceded,
-          assists: s.assists,
-          penaltiesTaken: s.penaltiesTaken,
-          penaltiesScored: s.penaltiesScored,
-          penaltiesMissed: s.penaltiesMissed,
-          penaltiesSaved: s.penaltiesSaved,
-          yellowCards: s.yellowCards,
-          redCards: s.redCards,
-          ownGoals: s.ownGoals,
-          matchesPlayed: s.matchesPlayed,
-          starts: s.starts,
-          minutes: s.minutes,
-          cleanSheets: s.cleanSheets,
-        })
-        .run()
-    }
-
-    step(5, 'Ricostruzione della ricerca')
-
-    // `player_fts` is contentless, so there is nothing to update in place and no
-    // trigger keeping it in step: document 1 §4 rebuilds it at import, which is
-    // the only moment reference data changes. 'delete-all' is the command an
-    // external-content table understands; a plain DELETE would leave the index
-    // pointing at rowids that no longer mean anything.
-    tx.run(sql`insert into player_fts(player_fts) values('delete-all')`)
-
-    const everyPlayer = tx
-      .select({
-        id: player.id,
-        name: player.name,
-        teamName: serieATeam.name,
-      })
-      .from(player)
-      .innerJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
-      .all()
-
-    for (const row of everyPlayer) {
-      tx.run(
-        sql`insert into player_fts(rowid, name, team_name) values (${row.id}, ${row.name}, ${row.teamName})`,
-      )
     }
   })
 

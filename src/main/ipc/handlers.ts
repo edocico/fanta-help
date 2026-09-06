@@ -37,7 +37,7 @@ import {
   updateLeague,
   updateTeam,
 } from '../services/league'
-import { previewFolder } from '../services/folder-import'
+import { importFolder, previewFolder } from '../services/folder-import'
 import { importListone, previewListone } from '../services/listone-import'
 import {
   addPlanItem,
@@ -213,6 +213,9 @@ export const handlers: HandlerMap = {
 
   'folder.preview': (input, ctx) =>
     previewFolder(input, { db: ctx.db, readGrid: ctx.readGrid, listDir: ctx.listDir, backup: ctx.backup }),
+
+  'folder.import': (input, ctx) =>
+    importFolder(input, { db: ctx.db, readGrid: ctx.readGrid, listDir: ctx.listDir, backup: ctx.backup }),
 
   'dataset.import': (input, ctx) =>
     importDataset(input, {

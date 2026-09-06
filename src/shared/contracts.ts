@@ -280,6 +280,40 @@ const folderPreview = z.object({
   refusal: appErrorShape.nullable(),
 })
 
+/**
+ * What importing a folder did.
+ *
+ * The counters are `listoneDiff`'s own, the same ones `folderPreview` showed:
+ * recounting them here would be two numbers that drift apart the day only one of
+ * them changes.
+ */
+const folderReport = z.object({
+  seasonId: z.string(),
+  label: z.string(),
+  seasonCreated: z.boolean(),
+  added: z.number().int(),
+  updated: z.number().int(),
+  /** Marked with `delisted_at`, never removed: invariant 10. */
+  delisted: z.number().int(),
+  restored: z.number().int(),
+  teams: z.number().int(),
+  /** Seasons of history written, oldest first. */
+  seasons: z.array(z.string()),
+  /** Rows of history written, and how many players got some from a past season. */
+  statRows: z.number().int(),
+  withHistory: z.number().int(),
+  backup: z.string(),
+  /**
+   * Files that were skipped, with the reason.
+   *
+   * Only ever `statistiche` files: an unreadable one costs a season of history
+   * and the import goes on, because the preview named the file and said what it
+   * costs and the person said go ahead. An unreadable `quotazioni` for the
+   * season being installed refuses instead — there would be nothing to install.
+   */
+  skipped: z.array(z.object({ file: z.string(), problem: appErrorShape })),
+})
+
 /* ------------------------------------------------------------------ league */
 
 const LEAGUE_STATUS = z.enum(LEAGUE_STATUSES)
@@ -692,6 +726,18 @@ export const contracts = {
   'folder.preview': {
     input: z.object({ dir: z.string() }),
     output: folderPreview,
+  },
+
+  /**
+   * The same folder the preview just read, imported.
+   *
+   * It takes only the directory, and re-reads it: the preview's numbers are for
+   * the screen, and passing them back would let the renderer decide what gets
+   * written. Rule 2 — the service works it out again, from the files.
+   */
+  'folder.import': {
+    input: z.object({ dir: z.string() }),
+    output: folderReport,
   },
 
   /**
