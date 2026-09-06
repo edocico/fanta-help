@@ -18,8 +18,9 @@ import { readSheet, type Sheet } from './xlsx'
  * Both schemas live in `@shared/listone` now: robustness rules that two programs
  * apply to one file have to be one implementation, or the pipeline and the app
  * end up disagreeing about what a listone says. Quotazioni moved when T8 taught
- * the app to read that file, statistiche when the app learned to read this one
- * too. What stays here is the pipeline's policy on a bad row — print it and stop.
+ * the app to read that file; statistiche moved so a future in-app import can
+ * read it too, without reaching into this offline pipeline to get it. What
+ * stays here is the pipeline's policy on a bad row — print it and stop.
  */
 
 /**

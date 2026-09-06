@@ -33,15 +33,6 @@ const whole = z.preprocess(toNumber, z.number().int())
 const filled = z.string().trim().min(1)
 
 /**
- * Exported so the statistiche schema, which lives right below, coerces cells by
- * the same rules. Duplicating them is how one file starts accepting a decimal
- * comma and the other stops — and now that both the offline pipeline and the
- * in-app import read `statistica` from here, that would be two processes
- * disagreeing instead of one file.
- */
-export const cell = { decimal, whole, filled }
-
-/**
  * 'Dd;Dc' → ['Dd', 'Dc']. Up to three, and every one has to be a known role.
  *
  * Deduplicated, because `player_mantra_role` is PRIMARY KEY (player_id,

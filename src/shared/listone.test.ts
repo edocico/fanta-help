@@ -188,4 +188,53 @@ describe('lo schema delle statistiche', () => {
     )
     expect(out.rows[0]).toMatchObject({ avgVote: 6.5, fantaAvg: 7.25 })
   })
+
+  /**
+   * A golden value, not a spot check. The default fixture has three groups of
+   * columns sharing a value (`gs`/`rp`/`r-`/`esp`/`au` all 0, `rc`/`r+`/`ass`
+   * all 1, `gf`/`amm` both 2), so a test that only asserts a couple of fields
+   * cannot tell a swap inside a group from a correct mapping — the two read
+   * identically. Every numeric column here gets a value no other column has,
+   * and the assertion names all seventeen output fields with `toEqual`, not
+   * `toMatchObject`: the fields left unnamed are exactly the ones a swap would
+   * hide.
+   */
+  it('mappa ogni colonna al campo giusto, con un numero diverso per colonna', () => {
+    const parsed = statistica.parse(
+      statRow({
+        pv: 10,
+        mv: 6.5,
+        fm: 7.5,
+        gf: 11,
+        gs: 12,
+        rp: 13,
+        rc: 14,
+        'r+': 15,
+        'r-': 16,
+        ass: 17,
+        amm: 18,
+        esp: 19,
+        au: 20,
+      }),
+    )
+    expect(parsed).toEqual({
+      sourceId: 1,
+      name: 'Tizio',
+      team: 'Inter',
+      roleClassic: 'A',
+      matchesRated: 10,
+      avgVote: 6.5,
+      fantaAvg: 7.5,
+      goals: 11,
+      goalsConceded: 12,
+      penaltiesSaved: 13,
+      penaltiesTaken: 14,
+      penaltiesScored: 15,
+      penaltiesMissed: 16,
+      assists: 17,
+      yellowCards: 18,
+      redCards: 19,
+      ownGoals: 20,
+    })
+  })
 })
