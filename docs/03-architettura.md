@@ -256,9 +256,9 @@ I codici sono la traduzione diretta della tabella dei casi limite del documento 
 | `TEAM_NAME_TAKEN` | C'è già una squadra che si chiama {name} |
 | `TOO_FEW_TEAMS` | Servono almeno due squadre. |
 | `TOO_MANY_MINE` | Una sola squadra può essere la tua. |
-| `LEAGUE_SEASON_MISSING` | La stagione {seasonId} non è installata. Importa il listone prima di creare la lega. |
-| `LEAGUE_HAS_PURCHASES` | Questa lega ha {n} acquisti: toglili dalla revisione prima di cancellarla. |
-| `LEAGUE_MISSING` / `TEAM_MISSING` | Questa lega / questa squadra non esiste più. |
+| `LEAGUE_SEASON_MISSING` | La stagione {seasonId} non è installata. Importa il listone prima di creare l’annata. |
+| `LEAGUE_HAS_PURCHASES` | Questa annata ha {n} acquisti: toglili dalla revisione prima di cancellarla. |
+| `LEAGUE_MISSING` / `TEAM_MISSING` | Questa annata / questa squadra non esiste più. |
 
 Le prime otto righe traducono la tabella dei casi limite del documento 2, che
 parla dell'asta. Le sette aggiunte in coda sono di T11 e arrivano da prima

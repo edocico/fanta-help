@@ -182,9 +182,14 @@ export const errorMessages = {
   // esiste (il regolamento resta modificabile fino all'apertura), e «ha già 0
   // portieri» non è una frase. Il ramo plurale è quello del documento 2 §7,
   // parola per parola: «Real Fanta ha già 8 difensori».
+  // The zero branch takes `one`, not `many`, and drops the article with it:
+  // `ROLE_LABELS.A` is `attaccanti`, so «per i {many}» printed «per i attaccanti»
+  // — measured on all four roles. Italian does not elide `i`, and this house
+  // fixes that by moving the article somewhere it agrees on its own; here the
+  // short way is to have none. `da portiere` / `da attaccante` both read.
   ROLE_SLOTS_FULL: (p: { team: string; n: number; one: string; many: string }) =>
     p.n === 0
-      ? `La lega non ha slot per i ${p.many}.`
+      ? `L’annata non ha slot da ${p.one}.`
       : p.n === 1
         ? `${p.team} ha già un ${p.one}`
         : `${p.team} ha già ${p.n} ${p.many}`,
@@ -257,14 +262,14 @@ export const errorMessages = {
   // gli acquisti che la cascata porterebbe via.
   LEAGUE_HAS_PURCHASES: (p: { n: number }) =>
     p.n === 1
-      ? 'Questa lega ha un acquisto registrato: toglilo dalla revisione prima di cancellarla.'
-      : `Questa lega ha ${p.n} acquisti: toglili dalla revisione prima di cancellarla.`,
+      ? 'Questa annata ha un acquisto registrato: toglilo dalla revisione prima di cancellarla.'
+      : `Questa annata ha ${p.n} acquisti: toglili dalla revisione prima di cancellarla.`,
   // Come sopra, per l'indice parziale idx_one_mine.
   TOO_MANY_MINE: () => 'Una sola squadra può essere la tua.',
   LEAGUE_SEASON_MISSING: (p: { seasonId: string }) =>
-    `La stagione ${p.seasonId} non è installata. Importa il listone prima di creare la lega.`,
+    `La stagione ${p.seasonId} non è installata. Importa il listone prima di creare l’annata.`,
   // Una rotta rimasta aperta su qualcosa che nel frattempo è stato cancellato.
-  LEAGUE_MISSING: () => 'Questa lega non esiste più.',
+  LEAGUE_MISSING: () => 'Questa annata non esiste più.',
   TEAM_MISSING: () => 'Questa squadra non esiste più.',
 
   /* l'appaiamento fra annate — invarianti 19 e 20 */
@@ -292,7 +297,7 @@ export const errorMessages = {
   // niente lo impedisce — `target.player_id` e `plan_item.player_id` guardano
   // `player`, non la stagione della lega — quindi lo impone il servizio.
   PLAYER_WRONG_SEASON: (p: { season: string }) =>
-    `Questo giocatore non è nel listone ${p.season} della lega`,
+    `Questo giocatore non è nel listone ${p.season} dell’annata`,
   // Chiave primaria (plan_id, player_id): senza questo codice il secondo
   // inserimento arriverebbe come UNKNOWN.
   PLAN_ITEM_EXISTS: (p: { name: string }) => `${p.name} è già in questo piano`,
@@ -300,11 +305,12 @@ export const errorMessages = {
   // una in più. Un piano può *trovarsi* con giocatori oltre gli slot — succede
   // abbassando gli slot dopo averlo costruito, che l'invariante 16 permette in
   // `pre_auction` — ma non può crearli.
+  // Same zero branch, same reason as ROLE_SLOTS_FULL above: `one`, no article.
   PLAN_ROLE_FULL: (p: { n: number; one: string; many: string }) =>
     // Tre rami perché il ruolo a zero slot esiste davvero: la lega può decidere
     // di non averne, e «il piano ha già 0 portieri» non è una frase.
     p.n === 0
-      ? `La lega non ha slot per i ${p.many}.`
+      ? `L’annata non ha slot da ${p.one}.`
       : p.n === 1
         ? `Il piano ha già un ${p.one}: libera la casella o alza gli slot.`
         : `Il piano ha già ${p.n} ${p.many}: liberane una casella o alza gli slot.`,
@@ -332,7 +338,7 @@ export const errorMessages = {
   // Ci si arriva da un'interfaccia rimasta indietro: il bottone vive solo nella
   // revisione. La frase dice dov'è, non che la richiesta era invalida.
   NOT_IN_REVIEW: () => 'Il resoconto si cristallizza dalla revisione.',
-  NOT_CRYSTALLISED: () => 'Questa lega non è cristallizzata: non c’è niente da riaprire.',
+  NOT_CRYSTALLISED: () => 'Questa annata non è cristallizzata: non c’è niente da riaprire.',
 
   /* export e import di una sessione — T18 */
   // Una rotta rimasta aperta su una lega che non è mai stata cristallizzata, o
@@ -446,14 +452,12 @@ export const errorMessages = {
    * Il contenitore non c'è: una rotta o una schermata rimasta aperta su una lega
    * che nel frattempo è stata cancellata. Come `LEAGUE_MISSING`, constata e basta.
    *
-   * «pluriennale» è di troppo nel vocabolario del §8 della spec, dove il
-   * contenitore è semplicemente «la lega» e la riga `league` è «l'annata». Sta
-   * qui perché oggi `LEAGUE_MISSING` dice ancora «Questa lega non esiste più.»:
-   * due codici diversi con la stessa frase identica sono un difetto, e il giro
-   * di copy della fase toglierà l'aggettivo nello stesso momento in cui
-   * `LEAGUE_MISSING` diventerà «Questa annata non esiste più.».
+   * Senza «pluriennale»: nel vocabolario del §8 della spec il contenitore è
+   * semplicemente «la lega», e l'aggettivo sarebbe un doppione. `LEAGUE_MISSING`
+   * dice «Questa annata non esiste più.»: le due frasi si distinguono per la
+   * sola parola che conta.
    */
-  SERIES_MISSING: () => 'Questa lega pluriennale non esiste più.',
+  SERIES_MISSING: () => 'Questa lega non esiste più.',
   /**
    * Invariante 18: una lega ha al più un'annata per stagione.
    *

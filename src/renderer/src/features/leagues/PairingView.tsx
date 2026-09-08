@@ -121,7 +121,7 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
         to={`/lega/${league.id}`}
         className="ml-auto text-base text-fg-muted underline underline-offset-2 hover:text-fg"
       >
-        Torna alla lega
+        Torna all’annata
       </Link>
     </header>
   )

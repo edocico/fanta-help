@@ -163,7 +163,7 @@ export function useImportSession(): { button: JSX.Element; panel: JSX.Element | 
               disabled={busy || preview.refusal !== null}
               onClick={() => void confirm()}
             >
-              {busy ? 'Importo…' : preview.replaces !== null ? 'Sostituisci la lega' : 'Importa'}
+              {busy ? 'Importo…' : preview.replaces !== null ? 'Sostituisci l’annata' : 'Importa'}
             </button>
             <button
               className="rounded-md border border-line px-3 py-1.5 text-base text-fg-muted hover:text-fg"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { notices, pairings } from './errors'
+import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE } from './domain'
+import { errorMessages, notices, pairings } from './errors'
 
 /**
  * Le due conferme della Fase 9, provate su tutti i rami.
@@ -69,5 +70,91 @@ describe('DELETE_SERIES', () => {
     expect(notices.DELETE_SERIES({ name, annate: 2, pairings: 7 })).toContain(
       'si sciolgono 7 appaiamenti',
     )
+  })
+})
+
+/**
+ * The vocabulary of the multi-year phase, pinned to the exact sentence.
+ *
+ * Golden strings, not `toContain('annata')`: these two messages differ by one
+ * word and by nothing else, so a check that only looks for a substring passes
+ * with the two of them swapped — which is the single most likely way this file
+ * ever goes wrong.
+ */
+describe('le parole: la lega è il contenitore, l’annata è la riga `league`', () => {
+  it('nomina l’annata dove la rotta porta a una riga `league`', () => {
+    expect(errorMessages.LEAGUE_MISSING()).toBe('Questa annata non esiste più.')
+    expect(errorMessages.NOT_CRYSTALLISED()).toBe(
+      'Questa annata non è cristallizzata: non c’è niente da riaprire.',
+    )
+    expect(errorMessages.LEAGUE_SEASON_MISSING({ seasonId: '2026-27' })).toBe(
+      'La stagione 2026-27 non è installata. Importa il listone prima di creare l’annata.',
+    )
+    expect(errorMessages.PLAYER_WRONG_SEASON({ season: 'Serie A 2026/27' })).toBe(
+      'Questo giocatore non è nel listone Serie A 2026/27 dell’annata',
+    )
+  })
+
+  it('nomina la lega dove parla del contenitore', () => {
+    expect(errorMessages.SERIES_MISSING()).toBe('Questa lega non esiste più.')
+    expect(errorMessages.CARRY_OTHER_SERIES()).toBe('Le due annate non sono della stessa lega.')
+  })
+})
+
+/**
+ * The counting branches of the two messages this task rewrote.
+ *
+ * `LEAGUE_HAS_PURCHASES` has no zero branch on purpose: the service raises it
+ * only when it counted something, and a branch no data can reach is a line that
+ * pretends to be there.
+ */
+describe('i rami che contano, a uno e a zero', () => {
+  it('conta gli acquisti fino a uno', () => {
+    expect(errorMessages.LEAGUE_HAS_PURCHASES({ n: 1 })).toBe(
+      'Questa annata ha un acquisto registrato: toglilo dalla revisione prima di cancellarla.',
+    )
+    expect(errorMessages.LEAGUE_HAS_PURCHASES({ n: 12 })).toBe(
+      'Questa annata ha 12 acquisti: toglili dalla revisione prima di cancellarla.',
+    )
+  })
+
+  it('conta gli slot fino a zero, senza articolo davanti al ruolo', () => {
+    const zero = errorMessages.ROLE_SLOTS_FULL({
+      team: 'Gambe Grosse',
+      n: 0,
+      one: ROLE_LABELS_ONE.A,
+      many: ROLE_LABELS.A,
+    })
+    expect(zero).toBe('L’annata non ha slot da attaccante.')
+    expect(
+      errorMessages.ROLE_SLOTS_FULL({
+        team: 'Gambe Grosse',
+        n: 1,
+        one: ROLE_LABELS_ONE.A,
+        many: ROLE_LABELS.A,
+      }),
+    ).toBe('Gambe Grosse ha già un attaccante')
+    expect(
+      errorMessages.PLAN_ROLE_FULL({ n: 0, one: ROLE_LABELS_ONE.P, many: ROLE_LABELS.P }),
+    ).toBe('L’annata non ha slot da portiere.')
+    expect(
+      errorMessages.PLAN_ROLE_FULL({ n: 1, one: ROLE_LABELS_ONE.P, many: ROLE_LABELS.P }),
+    ).toBe('Il piano ha già un portiere: libera la casella o alza gli slot.')
+  })
+
+  /**
+   * The guard that would have caught «per i attaccanti», on all four roles.
+   *
+   * Written as a shape and not as four more golden strings because what it
+   * defends is a rule, not a sentence: no elided-article word may sit in front
+   * of a vowel. `un` is deliberately out of the list — `un attaccante` is right.
+   */
+  it('nessun articolo che non elide, in nessuno dei quattro ruoli', () => {
+    const badArticle = /\b(i|il|lo|la|gli|le|dei|degli|delle)\s+[aeiouAEIOU]/
+    for (const role of CLASSIC_ROLES) {
+      const args = { n: 0, one: ROLE_LABELS_ONE[role], many: ROLE_LABELS[role] }
+      expect(errorMessages.PLAN_ROLE_FULL(args)).not.toMatch(badArticle)
+      expect(errorMessages.ROLE_SLOTS_FULL({ team: 'X', ...args })).not.toMatch(badArticle)
+    }
   })
 })

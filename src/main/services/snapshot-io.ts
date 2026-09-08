@@ -60,7 +60,7 @@ export function fileNameFor(leagueName: string, version: number, extension: stri
       .replace(/[^A-Za-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .toLowerCase()
-      .slice(0, 40) || 'lega'
+      .slice(0, 40) || 'annata'
   return `${slug}-v${version}.${extension}`
 }
 

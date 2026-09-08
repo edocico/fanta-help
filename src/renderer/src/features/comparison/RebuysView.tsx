@@ -41,7 +41,7 @@ export default function RebuysView(): JSX.Element {
     return (
       <div className="p-4">
         <p className="text-base text-fg-muted">
-          Questa annata non fa parte di nessuna lega pluriennale.
+          Questa annata non fa parte di nessuna lega.
         </p>
       </div>
     )

@@ -28,6 +28,18 @@ import { FORMAT_LABELS, MODE_LABELS } from './labels'
  * in the database — so all three steps live in this component's state and leave
  * together, in the single transaction of `league.create`.
  *
+ * The heading and the closing button already say «lega» or «annata» by
+ * looking at `series`: reached fresh from `/lega/nuova` this screen creates
+ * the container's first annata and both read «lega»; reached with a
+ * container already chosen (`/lega/nuova/:seriesId`, the «Continua l'anno
+ * prossimo» gesture of spec §6) it adds an annata to it and both read
+ * «annata». A few strings stay fixed at «lega» in the fresh-container path
+ * only: the name field, because that name is what the container will be
+ * called; the read-only «lega» field of the other path, because there it
+ * genuinely names the container being joined; and `whatIsMissing`'s
+ * «Manca il nome della lega.», reachable only from the fresh path — a
+ * preset lega always has a name, so that branch cannot fire there.
+ *
  * The coherence checks of step 3 warn and never block: the "Crea lega" button
  * stays enabled with a warning under it. What does disable it is a league that
  * could not be written at all — no name, no season, fewer than two teams, a team

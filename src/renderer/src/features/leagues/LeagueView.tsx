@@ -533,7 +533,7 @@ function DeleteLeague({
   if (!asked) {
     return (
       <button className="underline underline-offset-2 hover:text-blocking" onClick={() => setAsked(true)}>
-        Cancella la lega
+        Cancella l’annata
       </button>
     )
   }
