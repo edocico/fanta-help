@@ -93,6 +93,30 @@ export function teams(n: number): string {
 }
 
 /**
+ * Quante squadre la cancellazione di un'annata porta via, in una frase intera.
+ *
+ * Non un frammento accanto a un ternario sul solo sostantivo — `{n}
+ * {n === 1 ? 'squadra' : 'squadre'}` davanti a un verbo fisso «Vanno via» —
+ * che è esattamente il difetto già preso per l'aggettivo e per il verbo: qui
+ * il verbo precede il numero, quindi il ramo singolare deve concordare anche
+ * lui («Va via», non «Vanno via»), non solo il sostantivo che gli sta accanto.
+ *
+ * Lo zero è raggiungibile e non un caso di cortesia: `deleteTeam`
+ * (`main/services/league.ts`) non impone nessun minimo di squadre —
+ * `TOO_FEW_TEAMS` vive solo in `league.create` e in `auction.start` — quindi
+ * un'annata in `setup`/`pre_auction` può arrivare a zero squadre prima di
+ * essere cancellata, ed è esattamente lo stato in cui `LeagueView` mostra
+ * questo riquadro (`slotsFilled === 0`).
+ */
+export function teamsLeaving(n: number): string {
+  return n === 0
+    ? 'Non c’è nessuna squadra da portare via.'
+    : n === 1
+      ? 'Va via 1 squadra.'
+      : `Vanno via ${n} squadre.`
+}
+
+/**
  * «nessuna annata» / «1 annata» / «N annate».
  *
  * L'identificatore è in inglese come vuole la convenzione, e non può chiamarsi
@@ -841,9 +865,19 @@ export const notices = {
    * Raggiungibile anche se il varco nella scheda della lega compare solo quando
    * un'annata precedente c'è: un segnalibro, o il tasto indietro dopo un
    * `series.detach` che ha appena tolto l'unica annata alle spalle.
+   *
+   * Raggiungibile anche — ed è il caso comune, non un angolo raro — quando
+   * l'annata non sta in nessuna lega: `App.tsx` non guarda `series_id` prima di
+   * rendere questa rotta, e `earlierAnnate` risponde `[]` a `series === null`
+   * tanto quanto a zero annate compatibili (misurato: `seriesOf` di un'annata
+   * orfana torna `null`, ed `earlierAnnate(null, …)` torna `[]`). Per questo la
+   * frase non nomina «la lega», che in quel caso non esiste ancora: cita il
+   * gesto verbatim, com'è scritto sul suo bottone (`LeagueView.tsx`), come fa
+   * il resto della fase con «Metti in una lega» e con questo stesso bottone
+   * altrove (`Home.tsx`, `SeriesActions.tsx`).
    */
   PAIRING_FIRST_YEAR: () =>
-    'Questa è la prima annata della lega: continua la lega l’anno prossimo e qui potrai appaiare le squadre.',
+    'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
 } as const
 
 function capitalize(sentence: string): string {

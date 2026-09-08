@@ -15,7 +15,7 @@ import {
   teamListEditable,
   totalSlots,
 } from '@shared/domain'
-import { errorMessages, leagueYears, notices, warningMessage } from '@shared/errors'
+import { errorMessages, leagueYears, notices, teamsLeaving, warningMessage } from '@shared/errors'
 import type { Input } from '@shared/contracts'
 import type { LeagueDetail } from '@shared/types'
 import { earlierAnnate, seriesOf } from './pairing'
@@ -540,7 +540,7 @@ function DeleteLeague({
 
   return (
     <span>
-      Vanno via {league.teamCount} {league.teamCount === 1 ? 'squadra' : 'squadre'}.{' '}
+      {teamsLeaving(league.teamCount)}{' '}
       <button
         className="underline underline-offset-2 text-blocking disabled:opacity-40"
         disabled={pending}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE } from './domain'
-import { errorMessages, notices, pairings } from './errors'
+import { errorMessages, notices, pairings, teamsLeaving } from './errors'
 
 /**
  * Le due conferme della Fase 9, provate su tutti i rami.
@@ -156,5 +156,44 @@ describe('i rami che contano, a uno e a zero', () => {
       expect(errorMessages.PLAN_ROLE_FULL(args)).not.toMatch(badArticle)
       expect(errorMessages.ROLE_SLOTS_FULL({ team: 'X', ...args })).not.toMatch(badArticle)
     }
+  })
+})
+
+/**
+ * Giro di correzione 1 sul Task 13, rilievo 1 — `revisore-copy`.
+ *
+ * Il verbo precede il numero («Vanno via N squadre»), quindi il ramo singolare
+ * deve concordare anche lui («Va via 1 squadra», non «Vanno via 1 squadra») e
+ * non solo il sostantivo. Tre rami e non due: lo zero è raggiungibile, perché
+ * `deleteTeam` non impone nessun minimo di squadre.
+ */
+describe('teamsLeaving', () => {
+  it('conta fino a zero: deleteTeam non ha un minimo di squadre', () => {
+    expect(teamsLeaving(0)).toBe('Non c’è nessuna squadra da portare via.')
+  })
+
+  it('a uno concorda anche il verbo, non solo il sostantivo', () => {
+    expect(teamsLeaving(1)).toBe('Va via 1 squadra.')
+  })
+
+  it('sopra a uno il verbo torna plurale', () => {
+    expect(teamsLeaving(3)).toBe('Vanno via 3 squadre.')
+  })
+})
+
+/**
+ * Giro di correzione 1 sul Task 13, rilievo 2 — `revisore-copy`.
+ *
+ * La frase non nomina «la lega»: è raggiungibile anche quando l'annata non ne
+ * ha una (vedi `pairing.test.ts` e la sonda di `PairingView.tsx` per
+ * `earlierAnnate(null, …)`), e in quel caso «la lega» non esisterebbe ancora.
+ * Cita il gesto verbatim — «Continua l'anno prossimo» — com'è scritto sul
+ * bottone, invece di parafrasarlo come un verbo con «la lega» per oggetto.
+ */
+describe('PAIRING_FIRST_YEAR', () => {
+  it('cita il gesto verbatim e non presuppone un contenitore', () => {
+    expect(notices.PAIRING_FIRST_YEAR()).toBe(
+      'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
+    )
   })
 })
