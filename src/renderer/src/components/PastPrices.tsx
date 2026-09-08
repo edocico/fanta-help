@@ -16,11 +16,15 @@ import type { PastPrice } from '@shared/types'
  * lista è vuota di proposito.
  *
  * `text-base` e non il gradino sotto della scala del §2: è la misura di lavoro
- * di questa applicazione — 294 usi contro 43 — e il documento 7 le assegna
- * «tabelle, form, navigazione», mentre i 12px sono per «secondario, note, età
- * del dato». Queste righe sono un dato, non una nota. E il vincolo è del
- * componente condiviso, non del posto in cui compare: il dettaglio giocatore
- * non usa quella taglia nemmeno una volta in tutto il file, quindi una riga più
+ * di questa applicazione — 345 usi contro 41 del gradino sotto, misurato col
+ * guard anti-prefisso (`find src/renderer -name "*.tsx" | xargs grep -oP
+ * "text-base(?![-\w])" | wc -l`, e lo stesso pattern sul gradino sotto — la
+ * cifra include anche le citazioni scritte in questo stesso docblock, che sono
+ * testo e non classi) — e il documento 7 le assegna «tabelle, form,
+ * navigazione», mentre i 12px sono per «secondario, note, età del dato».
+ * Queste righe sono un dato, non una nota. E il vincolo è del componente
+ * condiviso, non del posto in cui compare: il dettaglio giocatore non usa
+ * quella taglia nemmeno una volta in tutto il file, quindi una riga più
  * piccola là sarebbe straniera — e la frase che le sta accanto quando l'elenco
  * è vuoto (`NEVER_BOUGHT_BEFORE`) è `text-base`, così le due facce dello stesso
  * blocco non cambiano corpo a seconda di quale delle due tocca.
