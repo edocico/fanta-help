@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE } from './domain'
-import { errorMessages, notices, pairings, teamsLeaving } from './errors'
+import { errorMessages, notices, openAnnate, pairings, teamsLeaving, unpairedTeams } from './errors'
 
 /**
  * Le due conferme della Fase 9, provate su tutti i rami.
@@ -194,6 +194,184 @@ describe('PAIRING_FIRST_YEAR', () => {
   it('cita il gesto verbatim e non presuppone un contenitore', () => {
     expect(notices.PAIRING_FIRST_YEAR()).toBe(
       'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
+    )
+  })
+})
+
+/**
+ * Final-fix-report item 8: eight counting functions the fase 9 review found
+ * with zero test occurrences, read by hand and found correct — which is
+ * exactly why they still need golden values, per the CLAUDE.md rule that this
+ * category of mistake has already slipped through three times.
+ */
+
+/**
+ * `PAIRINGS_AT_RISK`, the replace-annata warning in `ImportSession`, spec
+ * fase 9 §6. Six branches, not four: `total === 1` picks a different noun
+ * form than `total > 1` on both the "all survive" and the "all break" side,
+ * and "some break" has its own `broken === 1` branch for the verb. Golden
+ * strings and not `toContain`, because three of the six share the words "gli
+ * appaiamenti" and would still pass with two of them swapped.
+ */
+describe('PAIRINGS_AT_RISK', () => {
+  it('nothing breaks, one thread total', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 1, broken: 0 })).toBe(
+      'L’appaiamento con un’altra annata resta.',
+    )
+  })
+
+  it('nothing breaks, several threads total', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 3, broken: 0 })).toBe(
+      'Restano tutti e 3 gli appaiamenti con le altre annate.',
+    )
+  })
+
+  it('everything breaks, one thread total', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 1, broken: 1 })).toBe(
+      'Si scioglie l’appaiamento con un’altra annata: rifallo dopo l’import.',
+    )
+  })
+
+  it('everything breaks, several threads total', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 3, broken: 3 })).toBe(
+      'Si sciolgono tutti e 3 gli appaiamenti con le altre annate: rifalli dopo l’import.',
+    )
+  })
+
+  it('one breaks out of several, singular verb', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 3, broken: 1 })).toBe(
+      'Si scioglie 1 appaiamento su 3: rifallo dopo l’import.',
+    )
+  })
+
+  it('more than one breaks out of more, plural verb and noun', () => {
+    expect(notices.PAIRINGS_AT_RISK({ total: 3, broken: 2 })).toBe(
+      'Si sciolgono 2 appaiamenti su 3: rifalli dopo l’import.',
+    )
+  })
+})
+
+/** `unpairedTeams`, the caption every comparison prints, spec §6. */
+describe('unpairedTeams', () => {
+  it('nobody left out', () => {
+    expect(unpairedTeams([])).toBe('Tutte le squadre hanno un filo fra le annate.')
+  })
+
+  it('one team, named rather than counted', () => {
+    expect(unpairedTeams(['Gambe Grosse'])).toBe(
+      'Gambe Grosse non è appaiata: non compare nel confronto.',
+    )
+  })
+
+  it('several teams, counted and listed', () => {
+    expect(unpairedTeams(['Gambe Grosse', 'Notte Fonda'])).toBe(
+      '2 squadre non sono appaiate e non compaiono nel confronto: Gambe Grosse, Notte Fonda.',
+    )
+  })
+})
+
+/** `openAnnate`, the caption over a spending comparison, spec §7. */
+describe('openAnnate', () => {
+  it('every annata is crystallised', () => {
+    expect(openAnnate([])).toBe('Tutte le annate sono cristallizzate.')
+  })
+
+  it('one annata still open, singular verb and noun', () => {
+    expect(openAnnate(['2025-26'])).toBe(
+      '2025-26 è ancora aperta: la sua colonna resta vuota, perché la spesa per reparto si legge dal resoconto cristallizzato.',
+    )
+  })
+
+  it('several annate still open, plural verb and possessive', () => {
+    expect(openAnnate(['2025-26', '2024-25'])).toBe(
+      '2025-26, 2024-25 sono ancora aperte: le loro colonne restano vuote, perché la spesa per reparto si legge dal resoconto cristallizzato.',
+    )
+  })
+})
+
+/**
+ * `PAIRING_UNPAIRED`, atop the pairing screen. Zero is its own full sentence
+ * — not "0 squadre aspettano" — because it is the one count that means every
+ * team already has an ancestor.
+ */
+describe('PAIRING_UNPAIRED', () => {
+  it('zero is a different sentence, not "0 squadre"', () => {
+    expect(notices.PAIRING_UNPAIRED({ n: 0 })).toBe('Ogni squadra ha la sua antenata.')
+  })
+
+  it('one, verb agrees and not just the noun', () => {
+    expect(notices.PAIRING_UNPAIRED({ n: 1 })).toBe('1 squadra aspetta ancora una decisione.')
+  })
+
+  it('several, verb turns plural too', () => {
+    expect(notices.PAIRING_UNPAIRED({ n: 3 })).toBe('3 squadre aspettano ancora una decisione.')
+  })
+})
+
+/**
+ * `PAIRING_RETIRING`, the "thread of length one" — no zero branch, because
+ * the caller only prints the section when the list has something in it.
+ */
+describe('PAIRING_RETIRING', () => {
+  it('one, singular verb and possessive', () => {
+    expect(notices.PAIRING_RETIRING({ n: 1 })).toBe(
+      '1 squadra si ritira: le sue annate passate restano nei confronti.',
+    )
+  })
+
+  it('several, verb and possessive both turn plural', () => {
+    expect(notices.PAIRING_RETIRING({ n: 3 })).toBe(
+      '3 squadre si ritirano: le loro annate passate restano nei confronti.',
+    )
+  })
+})
+
+/**
+ * `PAIRING_UNDECIDED`, the same teams as `PAIRING_RETIRING` while a team of
+ * this annata is still without an ancestor — also no zero branch.
+ */
+describe('PAIRING_UNDECIDED', () => {
+  it('one', () => {
+    expect(notices.PAIRING_UNDECIDED({ n: 1 })).toBe(
+      '1 squadra delle annate precedenti non è ancora stata continuata, e nessuno ha detto che si ritira.',
+    )
+  })
+
+  it('several, verb and participle both turn plural', () => {
+    expect(notices.PAIRING_UNDECIDED({ n: 3 })).toBe(
+      '3 squadre delle annate precedenti non sono ancora state continuate, e nessuno ha detto che si ritirano.',
+    )
+  })
+})
+
+/**
+ * `NEVER_BOUGHT_BEFORE`, the player-detail caption for comparison 3 — no zero
+ * branch, because the block itself is not drawn when there are no earlier
+ * annate to speak of.
+ */
+describe('NEVER_BOUGHT_BEFORE', () => {
+  it('one annata, the elided article and no number', () => {
+    expect(notices.NEVER_BOUGHT_BEFORE({ n: 1 })).toBe(
+      'Nessuno l’ha preso nell’annata precedente.',
+    )
+  })
+
+  it('several annate, the number returns', () => {
+    expect(notices.NEVER_BOUGHT_BEFORE({ n: 3 })).toBe(
+      'Nessuno l’ha preso nelle 3 annate precedenti.',
+    )
+  })
+})
+
+/**
+ * `NO_NEXT_SEASON`, an interface refusal no service raises — a league that
+ * already has an annata for every installed listone. No counting branch: the
+ * sentence never names a number.
+ */
+describe('NO_NEXT_SEASON', () => {
+  it('names the league and nothing else', () => {
+    expect(notices.NO_NEXT_SEASON({ name: 'Fanta fotta' })).toBe(
+      'Fanta fotta ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.',
     )
   })
 })
