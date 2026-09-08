@@ -38,18 +38,27 @@ type CarryRefusal = Extract<CarryCheck, { ok: false }>['reason']
  *
  * A switch rather than a lookup table so the compiler proves it exhaustive: a
  * fifth reason added to domain.ts stops compiling here instead of falling
- * through to a generic refusal nobody would notice.
+ * through to a generic refusal nobody would notice. No `default`: a catch-all
+ * branch is exactly what would swallow that fifth reason silently, which is
+ * the failure mode exhaustiveness exists to rule out.
+ *
+ * Each case says `return raise(...)` rather than a bare call: `raise` returns
+ * `never`, which is enough for TypeScript to see the switch has no fallthrough
+ * — but ESLint's `no-fallthrough` does no type analysis, only sees that the
+ * last statement in a case is a call and not a `break`/`return`/`throw`, and
+ * flags all four. A `return` on a call already typed `never` costs nothing at
+ * runtime and satisfies both readers.
  */
 function refuseCarry(reason: CarryRefusal): never {
   switch (reason) {
     case 'same-league':
-      raise('CARRY_SAME_LEAGUE')
+      return raise('CARRY_SAME_LEAGUE')
     case 'no-series':
-      raise('CARRY_NO_SERIES')
+      return raise('CARRY_NO_SERIES')
     case 'other-series':
-      raise('CARRY_OTHER_SERIES')
+      return raise('CARRY_OTHER_SERIES')
     case 'not-earlier':
-      raise('CARRY_NOT_EARLIER')
+      return raise('CARRY_NOT_EARLIER')
   }
 }
 
