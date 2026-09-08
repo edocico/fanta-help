@@ -27,11 +27,27 @@ import type { LeagueSeries, LeagueSummary } from '@shared/types'
  *
  * `enabled` and not an `if`: the question is only asked while a confirmation is
  * open, and four `league.get` per row of the home would be four queries nobody
- * looks at. Until they land the answer is `null`, which is what keeps the
- * confirm button disabled — a confirmation that counted zero because it had not
- * finished counting would be the worst of the three answers.
+ * looks at.
+ *
+ * Three answers, not two. `'loading'` keeps the confirm button disabled and the
+ * row at "Conto gli appaiamenti…" — a confirmation that counted zero because it
+ * had not finished counting would be the worst of the three. `'error'` is the
+ * branch that used to be missing: a failed `league.get` left `data` `undefined`
+ * forever, so the row stayed on "Conto…" for good and the button never came
+ * back — indistinguishable from a slow count. A plain `number` is the third.
+ *
+ * `when=false` short-circuits straight to `0` rather than waiting on queries
+ * nobody reads: that covers the menu being closed, but also `SeriesMenu` on a
+ * series with fewer than two annate, where `DELETE_SERIES` never reads
+ * `pairings` — a thread needs two ends in two annate of the same league, so
+ * there is nothing to count, and a single failed `league.get` used to make
+ * that row un-deletable for a count its own confirmation text never shows.
  */
-function usePairings(series: LeagueSeries, when: boolean, touching: number | null): number | null {
+function usePairings(
+  series: LeagueSeries,
+  when: boolean,
+  touching: number | null,
+): number | 'loading' | 'error' {
   const details = useQueries({
     queries: series.annate.map((a) => ({
       queryKey: ['league.get', a.leagueId],
@@ -40,7 +56,9 @@ function usePairings(series: LeagueSeries, when: boolean, touching: number | nul
     })),
   })
 
-  if (details.some((d) => d.data === undefined)) return null
+  if (!when) return 0
+  if (details.some((d) => d.isError)) return 'error'
+  if (details.some((d) => d.data === undefined)) return 'loading'
 
   return dissolvedPairings(
     details.flatMap((d) => (d.data ? [{ leagueId: d.data.id, teams: d.data.teams }] : [])),
@@ -52,7 +70,7 @@ function usePairings(series: LeagueSeries, when: boolean, touching: number | nul
  * The trigger and, under the row, its items.
  *
  * `⋯` is a character and not a new icon set: the shell already labels a link
- * with a bare `+` and an `aria-label`, `AppShell.tsx:129`. The label names the
+ * with a bare `+` and an `aria-label`, `AppShell.tsx:141`. The label names the
  * row, so two menus in the same list are two different names to a screen
  * reader rather than eleven identical "Azioni".
  *
@@ -196,17 +214,20 @@ export function AnnataMenu({
 
       {asked === 'detach' && series && (
         <span>
-          {pairings === null
-            ? 'Conto gli appaiamenti…'
-            : notices.DETACH_ANNATA({
-                season: league.seasonId,
-                name: series.name,
-                pairings,
-              })}{' '}
+          {pairings === 'loading' && 'Conto gli appaiamenti…'}
+          {pairings === 'error' && (
+            <span className="text-blocking">{errorMessages.IPC_UNAVAILABLE()}</span>
+          )}
+          {typeof pairings === 'number' &&
+            notices.DETACH_ANNATA({
+              season: league.seasonId,
+              name: series.name,
+              pairings,
+            })}{' '}
           <button
             type="button"
             className="text-blocking underline underline-offset-2 disabled:opacity-40"
-            disabled={pairings === null || detach.isPending}
+            disabled={typeof pairings !== 'number' || detach.isPending}
             onClick={() => detach.mutate()}
           >
             {detach.isPending ? 'Tolgo…' : 'Togli'}
@@ -278,7 +299,11 @@ export function SeriesMenu({
   const [name, setName] = useState(series.name)
   const [refusal, setRefusal] = useState<string | null>(null)
 
-  const pairings = usePairings(series, asked === 'delete', null)
+  // `annate >= 2`: below that, `DELETE_SERIES` never reads `pairings` — a
+  // thread needs two ends in two annate of the same league — so a series with
+  // fewer than two waits on nothing, and a failed `league.get` cannot make an
+  // otherwise-deletable row stuck.
+  const pairings = usePairings(series, asked === 'delete' && annate >= 2, null)
 
   const cancel = (): void => {
     setAsked('none')
@@ -354,13 +379,16 @@ export function SeriesMenu({
 
       {asked === 'delete' && (
         <span>
-          {pairings === null
-            ? 'Conto gli appaiamenti…'
-            : notices.DELETE_SERIES({ name: series.name, annate, pairings })}{' '}
+          {pairings === 'loading' && 'Conto gli appaiamenti…'}
+          {pairings === 'error' && (
+            <span className="text-blocking">{errorMessages.IPC_UNAVAILABLE()}</span>
+          )}
+          {typeof pairings === 'number' &&
+            notices.DELETE_SERIES({ name: series.name, annate, pairings })}{' '}
           <button
             type="button"
             className="text-blocking underline underline-offset-2 disabled:opacity-40"
-            disabled={pairings === null || remove.isPending}
+            disabled={typeof pairings !== 'number' || remove.isPending}
             onClick={() => remove.mutate()}
           >
             {remove.isPending ? 'Cancello…' : 'Cancella'}
