@@ -545,6 +545,9 @@ Un'app usata una sera all'anno passa molto tempo vuota. Ogni schermata vuota dic
 | Lega con una sola annata | "Il confronto comincia dalla seconda annata — la apre «Continua l'anno prossimo»." |
 | Appaiamento, prima annata della lega | "Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre." |
 | Confronto, lega con una sola annata | "Questa lega ha 1 annata: il confronto comincia dalla seconda." |
+| Confronto, spesa per reparto senza appaiamenti | "Nessuna squadra è appaiata. Appaia le squadre per vedere chi ha speso cosa da un anno all’altro." |
+| Confronto, nessun giocatore ricomprato | "Nessun giocatore è stato comprato in più di un’annata. Il confronto si riempie da sé man mano che le aste si ripetono." |
+| Confronto, annata fuori da una lega | "Questa annata non fa parte di nessuna lega." con un link «Apri l’annata» che torna alla sua scheda |
 
 Le due righe della lega non portano il numero perché ce l'ha già l'intestazione sopra di loro, che conta fino a uno e a zero: «nessuna annata», «1 annata», «3 annate». Ripeterlo nella riga sotto sarebbe una balbuzie. E la seconda delle due non è uno stato *vuoto* — un'annata c'è: è il secondo termine del confronto che manca, e sono due cose diverse da dire.
 

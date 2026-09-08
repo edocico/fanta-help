@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import Figure from '@/components/Figure'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
@@ -44,7 +44,10 @@ export default function SpendingView(): JSX.Element {
     return (
       <div className="p-4">
         <p className="text-base text-fg-muted">
-          Questa annata non fa parte di nessuna lega.
+          Questa annata non fa parte di nessuna lega.{' '}
+          <Link className="underline underline-offset-2" to={`/lega/${id}`}>
+            Apri l’annata
+          </Link>
         </p>
       </div>
     )
