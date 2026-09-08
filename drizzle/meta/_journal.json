@@ -29,6 +29,13 @@
       "when": 1788540919607,
       "tag": "0003_team_colours",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1788857509174,
+      "tag": "0004_league_series",
+      "breakpoints": true
     }
   ]
 }
