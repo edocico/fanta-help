@@ -104,6 +104,20 @@ export function anomalies(n: number): string {
   return n === 0 ? 'nessuna anomalia' : n === 1 ? '1 anomalia' : `${n} anomalie`
 }
 
+/**
+ * «1 appaiamento» / «N appaiamenti».
+ *
+ * Qui accanto a `teams` e `versions` perché è la stessa famiglia di frasi: un
+ * conteggio che finisce dentro una conferma. Nessun ramo per lo zero, e non per
+ * distrazione — «nessun appaiamento da sciogliere» non è lo stesso sostantivo
+ * con un numero diverso davanti, è **un'altra frase**, e chi la compone la
+ * sceglie prima di arrivare qui. È la stessa scelta che `teamsWithFreeSlots` e
+ * `MORE_RESULTS` motivano nei loro docblock.
+ */
+export function pairings(n: number): string {
+  return n === 1 ? '1 appaiamento' : `${n} appaiamenti`
+}
+
 export const errorMessages = {
   /* infrastructure — never carry parameters, always carry `details` */
   BAD_INPUT: () => 'Richiesta non valida',
@@ -357,6 +371,32 @@ export const errorMessages = {
     'Questa cartella non si apre: forse è stata spostata o rinominata da quando l’hai scelta. Riscegli la cartella.',
   FOLDER_NO_LISTONE: () =>
     'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa il dataset».',
+
+  /* la lega pluriennale — Fase 9, invarianti 18 e 19 */
+  /**
+   * Il contenitore non c'è: una rotta o una schermata rimasta aperta su una lega
+   * che nel frattempo è stata cancellata. Come `LEAGUE_MISSING`, constata e basta.
+   *
+   * «pluriennale» è di troppo nel vocabolario del §8 della spec, dove il
+   * contenitore è semplicemente «la lega» e la riga `league` è «l'annata». Sta
+   * qui perché oggi `LEAGUE_MISSING` dice ancora «Questa lega non esiste più.»:
+   * due codici diversi con la stessa frase identica sono un difetto, e il giro
+   * di copy della fase toglierà l'aggettivo nello stesso momento in cui
+   * `LEAGUE_MISSING` diventerà «Questa annata non esiste più.».
+   */
+  SERIES_MISSING: () => 'Questa lega pluriennale non esiste più.',
+  /**
+   * Invariante 18: una lega ha al più un'annata per stagione.
+   *
+   * `idx_series_season` la fa rispettare da sé, ed è proprio per questo che il
+   * codice esiste: un `UNIQUE constraint failed` da dentro una transazione
+   * arriva al renderer come `UNKNOWN`, dopo che l'interfaccia aveva detto di sì.
+   * È la regola che il documento 3 §3 scrive per `TEAM_NAME_TAKEN` e
+   * `TOO_MANY_MINE` — «un vincolo dello schema senza un codice accanto è un
+   * messaggio che sparisce».
+   */
+  SEASON_TAKEN_IN_SERIES: (p: { seasonId: string; name: string }) =>
+    `${p.name} ha già l’annata ${p.seasonId}. Togli quella dalla lega, o scegli un’altra annata.`,
 } as const
 
 export type ErrorCode = keyof typeof errorMessages
@@ -566,6 +606,44 @@ export const notices = {
     p.n === 1
       ? 'un altro giocatore: scrivi qualche lettera in più'
       : `altri ${p.n}: scrivi qualche lettera in più`,
+  /**
+   * Cosa si scioglie togliendo un'annata dalla sua lega, spec §6 e §9.
+   *
+   * Il servizio scioglie i fili invece di rifiutare — è la scelta della spec —
+   * quindi la sola difesa che resta è dirlo prima. Tre rami interi e non un
+   * frammento condiviso: «1 appaiamento si sciolgono» è il difetto di
+   * concordanza che questa casa ha già preso tre volte, e succede quando il
+   * ramo singolare copre il sostantivo e il verbo gli sta accanto, fuori.
+   */
+  DETACH_ANNATA: (p: { season: string; name: string; pairings: number }) =>
+    p.pairings === 0
+      ? `L’annata ${p.season} esce da ${p.name}. Non c’è niente da sciogliere: le sue squadre non sono appaiate.`
+      : p.pairings === 1
+        ? `L’annata ${p.season} esce da ${p.name} e si scioglie ${pairings(1)} fra le sue squadre e quelle delle altre annate. Continuare?`
+        : `L’annata ${p.season} esce da ${p.name} e si sciolgono ${pairings(p.pairings)} fra le sue squadre e quelle delle altre annate. Continuare?`,
+  /**
+   * Cancellare la lega non cancella le annate, spec §9.
+   *
+   * `league.series_id` è `ON DELETE set null`: le annate restano dov'erano, con
+   * i loro acquisti e i loro resoconti, e perdono solo il raggruppamento. La
+   * frase deve dirlo, o «cancella» si legge come la cancellazione di tutto.
+   *
+   * Cinque rami perché due conteggi si incrociano — e uno degli incroci non
+   * esiste: con una sola annata dentro non ci può essere nessun filo, perché un
+   * filo ha due estremità in due annate della **stessa** lega. Per questo il
+   * ramo `annate === 1` non nomina nessun appaiamento: non è una scorciatoia,
+   * è un caso che i dati non producono.
+   */
+  DELETE_SERIES: (p: { name: string; annate: number; pairings: number }) =>
+    p.annate === 0
+      ? `${p.name} non ha nessuna annata dentro: sparisce solo il raggruppamento.`
+      : p.annate === 1
+        ? `${p.name} sparisce come lega e la sua unica annata resta, da sola.`
+        : p.pairings === 0
+          ? `${p.name} sparisce come lega e le sue ${p.annate} annate restano, separate.`
+          : p.pairings === 1
+            ? `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si scioglie ${pairings(1)} fra le loro squadre. Continuare?`
+            : `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si sciolgono ${pairings(p.pairings)} fra le loro squadre. Continuare?`,
 } as const
 
 function capitalize(sentence: string): string {

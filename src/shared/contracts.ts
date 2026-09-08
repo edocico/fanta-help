@@ -438,6 +438,37 @@ const leagueDetail = leagueSummary.extend({
 })
 
 /**
+ * Una lega pluriennale: il contenitore, e le annate che ci stanno dentro.
+ *
+ * `annate` è in italiano dentro un file che vuole gli identificatori in inglese,
+ * ed è una deroga voluta: la parola inglese sarebbe `season`, che in
+ * quest'applicazione significa già un'altra cosa — il listone, `season.id`,
+ * `2026-27`. La spec §8 chiude la questione così: il contenitore è la «lega», il
+ * figlio è l'«annata», e la tabella resta `league_series` in inglese perché non
+ * compare mai a schermo. Un `seasons` qui accanto a `seasonId` sarebbe la
+ * confusione che quel paragrafo esiste per evitare.
+ *
+ * Le annate arrivano in ordine di stagione crescente, non di `updated_at`: sono
+ * una cronologia, e ordinarle per l'ultima volta che sono state toccate le
+ * mescolerebbe ogni volta che si apre la vecchia per guardarci dentro.
+ */
+const seriesSummary = z.object({
+  id: z.number().int(),
+  uuid: z.string(),
+  name: z.string(),
+  annate: z.array(
+    z.object({
+      leagueId: z.number().int(),
+      seasonId: z.string(),
+      seasonLabel: z.string(),
+      status: LEAGUE_STATUS,
+      teamCount: z.number().int(),
+    }),
+  ),
+  updatedAt: z.number().int(),
+})
+
+/**
  * A team as the wizard has it before there is a league to hang it on.
  *
  * No id and no uuid: both are the database's to give. The wizard collects rows
@@ -972,6 +1003,63 @@ export const contracts = {
   'league.delete': {
     input: z.object({ id: z.number().int() }),
     output: z.void(),
+  },
+
+  /* ------------------------------------------------ la lega pluriennale */
+
+  /** Le leghe pluriennali, l'ultima toccata per prima, come `league.list`. */
+  'series.list': {
+    input: z.void(),
+    output: z.array(seriesSummary),
+  },
+
+  /**
+   * Il contenitore, e — con `adopt` — l'annata che ci finisce dentro subito.
+   *
+   * `adopt` è il gesto «questa lega diventa pluriennale» della spec §6: chi ha
+   * una lega sola e vuole continuarla l'anno prossimo non deve prima creare un
+   * contenitore vuoto e poi ricordarsi di metterci dentro quello che ha già. Le
+   * due scritture stanno in una transazione sola, perché un contenitore vuoto
+   * lasciato in giro da un secondo passo che non è avvenuto è una riga della
+   * Home che non vuol dire niente.
+   */
+  'series.create': {
+    input: z.object({
+      name: z.string().trim().min(1).max(60),
+      adopt: z.number().int().optional(),
+    }),
+    output: seriesSummary,
+  },
+
+  'series.rename': {
+    input: z.object({ id: z.number().int(), name: z.string().trim().min(1).max(60) }),
+    output: seriesSummary,
+  },
+
+  /**
+   * Toglie il raggruppamento e **non** le annate: `league.series_id` è
+   * `ON DELETE set null`. Quello che sparisce davvero sono i fili fra le
+   * squadre, che senza una lega comune non possono più esistere — il servizio li
+   * scioglie nella stessa transazione, invariante 19.
+   */
+  'series.delete': {
+    input: z.object({ id: z.number().int() }),
+    output: z.void(),
+  },
+
+  'series.attach': {
+    input: z.object({ seriesId: z.number().int(), leagueId: z.number().int() }),
+    output: seriesSummary,
+  },
+
+  /**
+   * Null quando non è rimasta nessuna lega da mostrare: o l'annata non stava in
+   * nessuna — e allora il gesto era già avvenuto — o era l'ultima, e il
+   * contenitore rimasto vuoto se ne va con lei.
+   */
+  'series.detach': {
+    input: z.object({ leagueId: z.number().int() }),
+    output: seriesSummary.nullable(),
   },
 
   'team.create': {

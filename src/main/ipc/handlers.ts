@@ -37,6 +37,14 @@ import {
   updateLeague,
   updateTeam,
 } from '../services/league'
+import {
+  attachToSeries,
+  createSeries,
+  deleteSeries,
+  detachFromSeries,
+  listSeries,
+  renameSeries,
+} from '../services/series'
 import { importFolder, previewFolder } from '../services/folder-import'
 import { importListone, previewListone } from '../services/listone-import'
 import {
@@ -195,6 +203,18 @@ export const handlers: HandlerMap = {
   'league.create': (input, ctx) => createLeague(input, ctx.db),
   'league.update': (input, ctx) => updateLeague(input, ctx.db),
   'league.delete': (input, ctx) => deleteLeague(input, ctx.db),
+
+  /* ------------------------------------------------ la lega pluriennale */
+  // Nessuna logica qui: le sei funzioni ricevono `db` e basta, e le invarianti
+  // 18 e 19 stanno dentro di loro — regola 2. Il servizio non importa
+  // `electron`, che è la condizione perché questo file resti caricabile da
+  // `coverage.test.ts` sotto Node puro.
+  'series.list': (_input, ctx) => listSeries(ctx.db),
+  'series.create': (input, ctx) => createSeries(input, ctx.db),
+  'series.rename': (input, ctx) => renameSeries(input, ctx.db),
+  'series.delete': (input, ctx) => deleteSeries(input, ctx.db),
+  'series.attach': (input, ctx) => attachToSeries(input, ctx.db),
+  'series.detach': (input, ctx) => detachFromSeries(input, ctx.db),
 
   'team.create': (input, ctx) => createTeam(input, ctx.db),
   'team.update': (input, ctx) => updateTeam(input, ctx.db),
