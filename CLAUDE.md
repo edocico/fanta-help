@@ -229,6 +229,8 @@ Per leggere cosa mostra davvero l'app: **`/prova-pacchetto`** (`dev` o `pack`) c
 
 **Quattro di queste si invocano solo a mano.** `/prova-pacchetto`, `/misura-layout`, `/chiudi-fase` e `/pubblica-release` rifiutano l'invocazione del modello: vanno chieste all'utente al momento giusto, non scoperte a metà task. Quando serve soltanto l'app in esecuzione — per leggere il DOM, non per misurare un layout — lo script che quelle skill indicano si esegue direttamente, `bash .claude/skills/prova-pacchetto/run.sh dev [porta]`, e porta dentro le trappole d'avvio. Il pacchetto (`pack`) e la misura restano dell'utente.
 
+**Il divieto sta sulla skill, non sull'azione**, e per `/pubblica-release` le due si sono separate: la skill stessa dichiara che «la via normale però non è più questa» — da quando c'è `.github/workflows/release.yml` si pubblica **spingendo un tag `vX.Y.Z`**, e quella procedura resta per quando la CI non è disponibile o per capire cosa fa. Quindi `disable-model-invocation` non ferma un `git push origin v0.3.0`: pubblicare resta dell'utente per accordo, non perché lo strumento lo impedisca.
+
 Agenti: `revisore-fase`, `deriva-documenti`, e `revisore-copy` che guarda i soli testi italiani — la categoria che è sfuggita a tre task di fila.
 
 **Una variante non è una ripartenza.** Quando serve qualcosa che lo script non copre — un database di scorta, una serie di viewport, una porta diversa — si copia da lui, non si riparte da zero: le trappole stanno lì dentro, e riscrivendo il lancio a mano si perdono in silenzio. In T24 è andata così con il `npm run build` senza ricaricare il renderer, che `/misura-layout` chiama «l'errore più facile di tutto il giro» e che ha prodotto sei misure plausibili e tutte vecchie.
