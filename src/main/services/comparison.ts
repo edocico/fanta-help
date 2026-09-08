@@ -21,10 +21,17 @@ import { listSnapshots, readSnapshot } from './snapshot'
  * confrontata con una finita è un paragone che inganna, mentre «chi ce l'aveva
  * l'anno scorso» serve proprio durante l'asta.
  *
- * Il giunto di `readSeriesPurchases` è del Task 11 (`price-history.ts`), e
- * porta più campi di quanti `SeriesBuy` ne usi (`leagueId`, `seasonLabel`,
- * `playerTeam`): questo file legge solo i sette che gli servono, li rimappa e
- * il resto resta a chi già lo consuma — il confronto 3.
+ * Il giunto di `readSeriesPurchases` sta in `price-history.ts` (Task 11) ed è
+ * condiviso dai due confronti — non c'è più nessun campo tenuto da parte per
+ * l'uno o per l'altro. `CarriedPurchase` ha oggi **sette** campi (`seasonId`,
+ * `teamId`, `teamName`, `identityKey`, `playerName`, `price`, `slotRole`):
+ * questo file li rilegge **tutti e sette** nella mappa qui sotto per costruire
+ * `SeriesBuy`, mentre il confronto 3 (`priceHistory`) ne legge **quattro**
+ * degli stessi sette (`seasonId`, `identityKey`, `price`, `teamName`). Sono
+ * due proiezioni indipendenti sulla stessa riga condivisa, non un giunto largo
+ * con un «resto» riservato a chi consuma dopo — quel resto (`leagueId`,
+ * `seasonLabel`, `playerTeam`) non esiste più: nessuno dei due confronti lo
+ * leggeva, ed è stato tolto insieme ai due join che lo alimentavano da soli.
  */
 
 type Reader = Pick<Db, 'select'>
