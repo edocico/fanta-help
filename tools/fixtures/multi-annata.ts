@@ -64,7 +64,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  * way shows the four single-season leagues, which answer every question of this
  * phase plausibly and wrongly. Tasks 8, 10, 11 and 12 read the printed line.
  *
- * Two things it deliberately does NOT do:
+ * Three things it deliberately does NOT do:
  *
  * - It does not write `league_snapshot` rows for 2025-26 and 2026-27.
  *   Comparison 1 reads a snapshot, not the database, so the fixture is short of
