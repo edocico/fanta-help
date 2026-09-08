@@ -4,7 +4,7 @@ import type { ClassicRole } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { PriceHistory } from '@shared/types'
 import type { Db } from '../db/client'
-import { fantaTeam, league, player, purchase, season, serieATeam } from '../db/schema'
+import { fantaTeam, league, player, purchase } from '../db/schema'
 
 /**
  * Il giunto della spec §7, e il confronto 3 che ne è il primo consumatore.
@@ -33,28 +33,17 @@ type Reader = Pick<Db, 'select'>
  * Un acquisto di un'annata qualsiasi della lega pluriennale, con la chiave
  * d'identità del giocatore comprato.
  *
- * È la firma che il Task 12 dichiara di consumare, e per questo porta più campi
- * di quanti ne legga il confronto 3: `playerName`, `teamId` e `slotRole` sono la
- * tabella dei ricomprati, `price` e `teamName` sono le celle di tutti e due.
- * Tre — `leagueId`, `seasonLabel`, `playerTeam` — non hanno un lettore nel corpo
- * del Task 12, che l'etichetta d'annata se la prende dalla propria query: se a
- * fine fase restano senza lettore si tolgono **da qui e da lì insieme**, perché
- * un campo che nessuno rende è indistinguibile da un campo rotto.
- *
- * `playerTeam` è dichiarato nullable perché così lo dichiara il consumatore; il
- * join qui sotto non può produrre null (`player.serie_a_team_id` è `NOT NULL`
- * con la sua chiave esterna), e il tipo più stretto è assegnabile a quello più
- * largo.
+ * È la firma che i due consumatori — il confronto 2 (`seriesRebuys`) e il
+ * confronto 3 (`priceHistory`) — condividono: `playerName`, `teamId` e
+ * `slotRole` sono la tabella dei ricomprati, `price` e `teamName` sono le
+ * celle di tutti e due.
  */
 export type CarriedPurchase = {
-  leagueId: number
   seasonId: string
-  seasonLabel: string
   teamId: number
   teamName: string
   identityKey: string
   playerName: string
-  playerTeam: string | null
   price: number
   slotRole: ClassicRole
 }
@@ -81,23 +70,18 @@ export type CarriedPurchase = {
 export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurchase[] {
   return on
     .select({
-      leagueId: league.id,
       seasonId: league.seasonId,
-      seasonLabel: season.label,
       teamId: fantaTeam.id,
       teamName: fantaTeam.name,
       identityKey: player.identityKey,
       playerName: player.name,
-      playerTeam: serieATeam.name,
       price: purchase.price,
       slotRole: purchase.slotRole,
     })
     .from(purchase)
     .innerJoin(league, eq(purchase.leagueId, league.id))
-    .innerJoin(season, eq(league.seasonId, season.id))
     .innerJoin(fantaTeam, eq(purchase.fantaTeamId, fantaTeam.id))
     .innerJoin(player, eq(purchase.playerId, player.id))
-    .innerJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
     .where(eq(league.seriesId, seriesId))
     .orderBy(desc(league.seasonId), asc(purchase.sequence))
     .all()

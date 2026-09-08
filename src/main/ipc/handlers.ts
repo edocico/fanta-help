@@ -299,6 +299,7 @@ export const handlers: HandlerMap = {
 
   'series.spending': (input, ctx) => seriesSpending(input, ctx.db),
   'series.rebuys': (input, ctx) => seriesRebuys(input, ctx.db),
+  'series.priceHistory': (input, ctx) => priceHistory(input, ctx.db),
 
   'player.list': (input, ctx) => {
     const info = ctx.db
@@ -402,6 +403,4 @@ export const handlers: HandlerMap = {
       })),
     }
   },
-
-  'series.priceHistory': (input, ctx) => priceHistory(input, ctx.db),
 }

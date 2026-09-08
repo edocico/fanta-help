@@ -72,4 +72,3 @@ export type UnpairedTeam = SeriesSpending['unpaired'][number]
 /** I giocatori ricomprati, spec §7 confronto 2. */
 export type SeriesRebuys = Output<'series.rebuys'>
 export type RebuyLine = SeriesRebuys['rows'][number]
-export type RebuyCell = NonNullable<RebuyLine['cells'][number]>
