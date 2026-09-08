@@ -1539,21 +1539,29 @@ basso** di N vuol dire che un file non compila e Vitest l'ha scartato: non è un
 - [ ] **Passo 10: la garanzia dei tipi, provata nei due versi**
 
 `satisfies` non fa fallire nessun test, perché Vitest cancella i tipi. Prima di credergli va rotto
-apposta, come si fa con un hook nuovo. Due versi, e nessuno dei due si committa:
+apposta, come si fa con un hook nuovo. Due versi, e nessuno dei due si committa.
+
+**Il ripristino è una copia, non un `git checkout`.** `git checkout <file>` butta via **ogni**
+modifica non ancora nell'indice, non solo la mutazione: se in questo stesso task hai già toccato
+quel file senza metterlo in stage, quel comando cancella anche il tuo lavoro. È successo davvero
+eseguendo questo piano — è la trappola del passo irreversibile applicata a uno strumento di prova.
+Si copia prima e si rimette dopo, che è sicuro comunque stia l'indice:
 
 ```bash
+cp src/shared/errors.test.ts /tmp/errors.test.ts.bak
 perl -0pi -e "s/  BELOW_REPURCHASE_FLOOR: 'BELOW_REPURCHASE_FLOOR',\n//" src/shared/errors.test.ts
 npm run typecheck:node 2>&1 | grep "errors.test"
-git checkout src/shared/errors.test.ts
+cp /tmp/errors.test.ts.bak src/shared/errors.test.ts
 ```
 
 Atteso: un `TS2741`/`TS2345` che nomina `BELOW_REPURCHASE_FLOOR` come proprietà mancante. È il verso
 «una variante senza il suo posto».
 
 ```bash
+cp src/shared/errors.test.ts /tmp/errors.test.ts.bak
 perl -0pi -e "s/  EXCEEDS_MAX_BID: 'EXCEEDS_MAX_BID',/  EXCEEDS_MAX_BID: 'EXCEEDS_MAX_BIDD',/" src/shared/errors.test.ts
 npm run typecheck:node 2>&1 | grep "errors.test"
-git checkout src/shared/errors.test.ts
+cp /tmp/errors.test.ts.bak src/shared/errors.test.ts
 ```
 
 Atteso: un errore che dice che `'EXCEEDS_MAX_BIDD'` non è un `ErrorCode`. È il verso «un codice che
@@ -14411,6 +14419,9 @@ modificato prima di cominciare, fermati.
 di settembre — e ridài in pasto il file di gennaio, che è v2:
 
 ```bash
+# La copia di sicurezza prima di mutare: si rimette con `cp`, non con `git checkout`,
+# che butterebbe via anche le modifiche non ancora nell'indice.
+cp src/shared/snapshot.ts /tmp/snapshot.ts.bak
 cd /home/edoardocicognani/Code/fanta-help
 grep -c 'SNAPSHOT_FORMAT_VERSION = 2' src/shared/snapshot.ts
 sed -i 's/SNAPSHOT_FORMAT_VERSION = 2/SNAPSHOT_FORMAT_VERSION = 1/' src/shared/snapshot.ts
@@ -14444,7 +14455,9 @@ Poi rimetti a posto tutte e due, e verifica che non sia rimasto niente:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-git checkout -- src/shared/snapshot.ts
+cp /tmp/snapshot.ts.bak src/shared/snapshot.ts   # la copia fatta prima di mutare, non
+                                                 # `git checkout`, che butterebbe via anche le
+                                                 # modifiche non ancora nell'indice
 sed -i 's/false \&\& declared > SNAPSHOT_FORMAT_VERSION/declared > SNAPSHOT_FORMAT_VERSION/' src/main/services/snapshot-io.ts
 git diff --exit-code -- src/shared/snapshot.ts && echo 'snapshot.ts intatto'
 grep -n 'declared > SNAPSHOT_FORMAT_VERSION' src/main/services/snapshot-io.ts
