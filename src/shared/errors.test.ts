@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE } from './domain'
-import { errorMessages, notices, openAnnate, pairings, teamsLeaving, unpairedTeams } from './errors'
+import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE, type ViolationCode } from './domain'
+import {
+  errorMessages,
+  notices,
+  openAnnate,
+  pairings,
+  teamsLeaving,
+  unpairedTeams,
+  violationMessage,
+  type ErrorCode,
+} from './errors'
 
 /**
  * Le due conferme della Fase 9, provate su tutti i rami.
@@ -373,5 +382,52 @@ describe('NO_NEXT_SEASON', () => {
     expect(notices.NO_NEXT_SEASON({ name: 'Fanta fotta' })).toBe(
       'Fanta fotta ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.',
     )
+  })
+})
+
+/**
+ * La garanzia che `ViolationCode` esiste per portare: ogni codice che
+ * `checkPurchase` può produrre è anche un codice di `errorMessages`.
+ *
+ * Metà tipo e metà esecuzione, e le due metà cadono in momenti diversi. Il
+ * `satisfies Record<ViolationCode, ErrorCode>` è **esaustivo sulle chiavi** — una
+ * variante aggiunta a `Violation` e dimenticata qui non compila — e vincola ogni
+ * valore a essere un `ErrorCode`; ma Vitest cancella i tipi prima di eseguire,
+ * quindi quella metà la fa cadere soltanto `npm run typecheck`, mai `npm test`.
+ * Il ciclo qui sotto è la metà che `npm test` vede: che il messaggio esista
+ * davvero e sia una funzione.
+ */
+const VIOLATION_CODES = {
+  BELOW_MIN_BID: 'BELOW_MIN_BID',
+  BELOW_REPURCHASE_FLOOR: 'BELOW_REPURCHASE_FLOOR',
+  ROLE_SLOTS_FULL: 'ROLE_SLOTS_FULL',
+  INSUFFICIENT_CREDITS: 'INSUFFICIENT_CREDITS',
+  EXCEEDS_MAX_BID: 'EXCEEDS_MAX_BID',
+} as const satisfies Record<ViolationCode, ErrorCode>
+
+describe('ogni ViolationCode è un ErrorCode', () => {
+  it('e ognuno ha la sua frase', () => {
+    for (const [key, code] of Object.entries(VIOLATION_CODES)) {
+      expect(key).toBe(code)
+      expect(typeof errorMessages[code]).toBe('function')
+    }
+  })
+})
+
+describe('BELOW_REPURCHASE_FLOOR', () => {
+  /**
+   * La frase del §6 gesto 8, parola per parola. La squadra nominata è quella che
+   * sta comprando **ed è la stessa** che aveva svincolato: il pavimento del
+   * riacquisto nasce soltanto su quella coppia, quindi «lo aveva pagato» parla di
+   * chi sta puntando adesso e non di un terzo.
+   */
+  it('nomina la squadra e la cifra che aveva pagato', () => {
+    expect(
+      violationMessage(
+        { code: 'BELOW_REPURCHASE_FLOOR', blocking: true, detail: { n: 47 } },
+        'Gambe Grosse',
+        'A',
+      ),
+    ).toBe('Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra')
   })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { anomalyMessage, calls, leagueYears } from './errors'
 import {
   backupsToPrune,
+  bidBounds,
   bonusIndex,
   byPlayerNewestFirst,
   callRound,
@@ -64,6 +65,7 @@ import {
   TEAM_COLORS,
   teamListEditable,
   totalSlots,
+  type BidBounds,
   type CarryCheck,
   type ClassicRole,
   type PricedPlayer,
@@ -1555,6 +1557,44 @@ describe('gli slot liberi', () => {
   })
 })
 
+describe('il pavimento e la riserva di una puntata, spec §8', () => {
+  /**
+   * `bidBounds` esiste per separare due numeri che fino a oggi erano lo stesso:
+   * il **pavimento**, sotto cui il prezzo non scende, e la **riserva**, che
+   * `maxBid` tiene da parte per gli slot ancora vuoti.
+   *
+   * Il ramo `league` ha per costruzione `floor === reserve`, quindi uno scambio
+   * fra i due campi lì dentro è invisibile — è la trappola dei due campi di un
+   * fissato con lo stesso valore. È il ramo `repurchase` a dover portare due
+   * numeri diversi, e li porta: 47 contro 1.
+   */
+
+  it('senza uno svincolo di quella squadra il pavimento è il minimo dell’annata', () => {
+    expect(bidBounds(1, null)).toEqual({ floor: 1, reserve: 1, floorFrom: 'league' })
+    expect(bidBounds(12, null)).toEqual({ floor: 12, reserve: 12, floorFrom: 'league' })
+  })
+
+  it('con uno svincolo di quella squadra il pavimento è la cifra pagata, e la riserva no', () => {
+    // I due campi valgono numeri diversi apposta: qui uno scambio si vede.
+    expect(bidBounds(1, 47)).toEqual({ floor: 47, reserve: 1, floorFrom: 'repurchase' })
+  })
+
+  it('una cifra pagata sotto il minimo non abbassa il pavimento', () => {
+    // La revisione permette un acquisto a 0 — il CHECK dello schema si chiama
+    // `purchase_price` e dice `price >= 0`, non `>= min_bid` — quindi un
+    // pavimento preso alla lettera nascerebbe sotto il minimo legale.
+    expect(bidBounds(5, 3)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+    expect(bidBounds(5, 0)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+  })
+
+  it('una cifra pagata uguale al minimo non è un riacquisto', () => {
+    // Il numero sarebbe lo stesso; a cambiare sarebbe soltanto la frase del
+    // rifiuto, che direbbe «per riprenderlo serve la stessa cifra» dove la cifra
+    // è la puntata minima di tutti. `<=` e non `<`.
+    expect(bidBounds(5, 5)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+  })
+})
+
 describe('il controllo di un acquisto, documento 6 §4', () => {
   const roster = (credits: number, filled: Partial<Record<ClassicRole, number>>): RosterState => ({
     credits,
@@ -1563,8 +1603,28 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
   })
   const codes = (v: Violation[]): string[] => v.map((x) => x.code)
 
+  /**
+   * I due limiti scritti a mano e non prodotti da `bidBounds`.
+   *
+   * Di proposito: questi test fissano il contratto di `checkPurchase`, e
+   * passargli l'uscita dell'altra funzione li farebbe dipendere da lei — una
+   * mutazione a `bidBounds` li farebbe cadere qui invece che nel `describe` che
+   * esiste per prenderla, e un difetto verrebbe segnalato due volte dal posto
+   * sbagliato.
+   */
+  const leagueFloor = (minBid: number): BidBounds => ({
+    floor: minBid,
+    reserve: minBid,
+    floorFrom: 'league',
+  })
+  const repurchaseFloor = (paid: number, minBid: number): BidBounds => ({
+    floor: paid,
+    reserve: minBid,
+    floorFrom: 'repurchase',
+  })
+
   it('lascia passare un acquisto sostenibile', () => {
-    expect(checkPurchase(roster(500, {}), 'A', 47, 1, 'blocking')).toEqual([])
+    expect(checkPurchase(roster(500, {}), 'A', 47, leagueFloor(1), 'blocking')).toEqual([])
   })
 
   /**
@@ -1582,11 +1642,13 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
     const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
     expect(freeSlots(r)).toBe(15)
     expect(maxBid(r, 1)).toBe(6)
-    expect(codes(checkPurchase(r, 'A', 19, 1, 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
+    expect(codes(checkPurchase(r, 'A', 19, leagueFloor(1), 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
   })
 
   it('e lascia passare il prezzo 5 della riga accanto', () => {
-    expect(checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 5, 1, 'blocking')).toEqual([])
+    expect(
+      checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 5, leagueFloor(1), 'blocking'),
+    ).toEqual([])
   })
 
   // Cinque slot liberi invece di quindici: la massima sale a 16, ed è il confine
@@ -1595,18 +1657,18 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
     const r = roster(20, { P: 3, D: 8, C: 8, A: 1 })
     expect(freeSlots(r)).toBe(5)
     expect(maxBid(r, 1)).toBe(16)
-    expect(checkPurchase(r, 'A', 16, 1, 'blocking')).toEqual([])
-    expect(codes(checkPurchase(r, 'A', 17, 1, 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
+    expect(checkPurchase(r, 'A', 16, leagueFloor(1), 'blocking')).toEqual([])
+    expect(codes(checkPurchase(r, 'A', 17, leagueFloor(1), 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
   })
 
   it('rifiuta un ruolo con gli slot pieni', () => {
-    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 10, 1, 'blocking'))).toContain(
+    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 10, leagueFloor(1), 'blocking'))).toContain(
       'ROLE_SLOTS_FULL',
     )
   })
 
   it('rifiuta un prezzo sotto la puntata minima', () => {
-    expect(codes(checkPurchase(roster(500, {}), 'A', 0, 1, 'blocking'))).toContain('BELOW_MIN_BID')
+    expect(codes(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'blocking'))).toContain('BELOW_MIN_BID')
   })
 
   /**
@@ -1616,13 +1678,19 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    * sembrerebbe che il problema siano tredici crediti invece di ottanta.
    */
   it('dice i crediti quando il prezzo li supera, e non anche la puntata massima', () => {
-    expect(codes(checkPurchase(roster(100, { A: 1 }), 'A', 300, 1, 'blocking'))).toEqual([
+    expect(codes(checkPurchase(roster(100, { A: 1 }), 'A', 300, leagueFloor(1), 'blocking'))).toEqual([
       'INSUFFICIENT_CREDITS',
     ])
   })
 
   it('porta i numeri che il messaggio dovrà scrivere', () => {
-    const [violation] = checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 19, 1, 'blocking')
+    const [violation] = checkPurchase(
+      roster(20, { P: 3, D: 5, C: 2, A: 0 }),
+      'A',
+      19,
+      leagueFloor(1),
+      'blocking',
+    )
     // «può arrivare a 6: deve tenere 14 crediti per gli slot rimasti»
     expect(violation.detail).toEqual({ max: 6, keep: 14 })
   })
@@ -1635,8 +1703,8 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    */
   it('in revisione le stesse violazioni ci sono ma non bloccano', () => {
     const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
-    const blocking = checkPurchase(r, 'A', 19, 1, 'blocking')
-    const advisory = checkPurchase(r, 'A', 19, 1, 'advisory')
+    const blocking = checkPurchase(r, 'A', 19, leagueFloor(1), 'blocking')
+    const advisory = checkPurchase(r, 'A', 19, leagueFloor(1), 'advisory')
     expect(codes(advisory)).toEqual(codes(blocking))
     expect(advisory.every((v) => v.blocking)).toBe(false)
     expect(blocking.every((v) => v.blocking)).toBe(true)
@@ -1649,14 +1717,89 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    * come gli altri.
    */
   it('anche la puntata minima si declassa in revisione', () => {
-    expect(checkPurchase(roster(500, {}), 'A', 0, 1, 'advisory')[0].blocking).toBe(false)
+    expect(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'advisory')[0].blocking).toBe(false)
   })
 
   it('accumula più violazioni insieme', () => {
     // Ruolo pieno e prezzo sotto il minimo nello stesso acquisto.
-    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 0, 1, 'blocking')).sort()).toEqual(
+    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 0, leagueFloor(1), 'blocking')).sort()).toEqual(
       ['BELOW_MIN_BID', 'ROLE_SLOTS_FULL'].sort(),
     )
+  })
+
+  /**
+   * Il pavimento del riacquisto, invariante 30, e la sua frase è un'altra.
+   *
+   * `BELOW_MIN_BID` direbbe «La puntata minima è 47», che è falso: la puntata
+   * minima della finestra è un'altra e quel 47 vale solo per questa coppia. È la
+   * ragione per cui la spec §14 esclude di riusare quel codice.
+   */
+  it('rifiuta un prezzo sotto il pavimento di chi lo aveva svincolato', () => {
+    const violations = checkPurchase(roster(500, {}), 'A', 10, repurchaseFloor(47, 1), 'blocking')
+    expect(violations).toEqual([
+      { code: 'BELOW_REPURCHASE_FLOOR', blocking: true, detail: { n: 47 } },
+    ])
+  })
+
+  it('e non mette mai i due minimi in gara sullo stesso rifiuto', () => {
+    // Una prova sola sul pavimento: `floorFrom` sceglie la frase, non ne aggiunge
+    // una seconda. Due righe sullo stesso prezzo sono il difetto che le invarianti
+    // 2 e 4 sono tenute separate per evitare.
+    expect(codes(checkPurchase(roster(500, {}), 'A', 10, repurchaseFloor(47, 1), 'blocking'))).toEqual(
+      ['BELOW_REPURCHASE_FLOOR'],
+    )
+    expect(codes(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'blocking'))).toEqual([
+      'BELOW_MIN_BID',
+    ])
+  })
+
+  it('sul filo del riacquisto passa: la cifra esatta è ammessa', () => {
+    expect(checkPurchase(roster(500, {}), 'A', 47, repurchaseFloor(47, 1), 'blocking')).toEqual([])
+  })
+
+  /**
+   * Le tre rose del §8, che sono la ragione per cui la firma è cambiata invece di
+   * ricevere un opzionale.
+   *
+   * Col pavimento a 24 e la **riserva a 1** nessuna delle tre rifiuta: il
+   * pavimento non tocca il tetto. Le stesse tre rose col pavimento **e** la
+   * riserva a 24 — che è ciò che il quarto argomento faceva da solo prima di
+   * questo task — danno i numeri misurati su `main` prima della modifica. Tre rose
+   * e non una: con esattamente uno slot libero le due chiamate coincidono, perché
+   * `maxBid` è `crediti − 0 × minBid` e il minimo esce dal conto, quindi un
+   * fissato solo avrebbe potuto essere proprio quello che non distingue niente.
+   */
+  it('il pavimento non muove più il tetto, e la riserva sì', () => {
+    const vuota = roster(500, {})
+    const dueSlot = roster(30, { P: 3, D: 8, C: 8, A: 4 })
+    const unoSlot = roster(30, { P: 3, D: 8, C: 8, A: 5 })
+    expect([freeSlots(vuota), freeSlots(dueSlot), freeSlots(unoSlot)]).toEqual([25, 2, 1])
+
+    const alto = repurchaseFloor(24, 1)
+    expect(checkPurchase(vuota, 'A', 24, alto, 'blocking')).toEqual([])
+    expect(checkPurchase(dueSlot, 'A', 24, alto, 'blocking')).toEqual([])
+    expect(checkPurchase(unoSlot, 'A', 24, alto, 'blocking')).toEqual([])
+
+    // I numeri di prima dello sdoppiamento, misurati col `checkPurchase` di
+    // `main` su `24fc400`.
+    expect(checkPurchase(vuota, 'A', 24, leagueFloor(24), 'blocking')).toEqual([
+      { code: 'EXCEEDS_MAX_BID', blocking: true, detail: { max: 0, keep: 576 } },
+    ])
+    expect(checkPurchase(dueSlot, 'A', 24, leagueFloor(24), 'blocking')).toEqual([
+      { code: 'EXCEEDS_MAX_BID', blocking: true, detail: { max: 6, keep: 24 } },
+    ])
+    expect(checkPurchase(unoSlot, 'A', 24, leagueFloor(24), 'blocking')).toEqual([])
+  })
+
+  it('il «keep» del messaggio si misura sulla riserva, non sul pavimento', () => {
+    // Quindici slot liberi, riserva 1: `keep` è 14. Col pavimento a 24 al posto
+    // della riserva sarebbe 336, cioè «deve tenere 336 crediti» su una squadra che
+    // ne ha 20 — e nessun altro test lo vedrebbe, perché ovunque altrove pavimento
+    // e riserva valgono lo stesso numero.
+    const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
+    const violations = checkPurchase(r, 'A', 19, repurchaseFloor(24, 1), 'blocking')
+    expect(codes(violations)).toEqual(['BELOW_REPURCHASE_FLOOR', 'EXCEEDS_MAX_BID'])
+    expect(violations[1].detail).toEqual({ max: 6, keep: 14 })
   })
 })
 

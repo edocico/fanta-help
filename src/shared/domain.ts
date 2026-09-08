@@ -609,9 +609,61 @@ export function maxBid(r: RosterState, minBid: number): number {
 }
 
 /**
- * The four codes an assignment can break. A subset of `ErrorCode` by hand,
+ * The two numbers a price is judged against, kept apart.
+ *
+ * `floor` is what the price may not go under. `reserve` is what `maxBid` keeps
+ * back for the slots still empty. Until the repair window they were the same
+ * number — the league minimum — and `checkPurchase` took it once and used it
+ * twice.
+ */
+export type BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }
+
+/**
+ * Invariant 30: the floor of a price has one implementation, and this is it.
+ * The service calls it inside the transaction; the assignment panel calls it to
+ * grey the button out "per cortesia", rule 2 of CLAUDE.md.
+ *
+ * Two numbers and not one, and the reason is measured rather than argued. On the
+ * `checkPurchase` of before this split, an empty roster with 500 credits accepts
+ * a price of 24 with a minimum of 1 and answers `EXCEEDS_MAX_BID { max: 0, keep:
+ * 576 }` with a minimum of 24; at 30 credits and two free slots, `{ max: 6, keep:
+ * 24 }`. The two agree only when exactly one slot is free, because there `maxBid`
+ * is `credits − 0 × minBid` and the minimum drops out of the arithmetic. So a
+ * repurchase floor written over that one parameter would silently move the
+ * ceiling — and the `keep` in the sentence — of every team with more than one
+ * free slot.
+ *
+ * `paidByThisTeam` is what **this** team paid for **this** player before
+ * releasing him, and `null` is the ordinary case. It is answer 5 of the spec:
+ * whoever releases a player may take him back at the full price he cost;
+ * everybody else pays the window's minimum. Which is why the floor is a fact
+ * about a **pair**, player × team, and cannot be a column on either of them.
+ *
+ * `floorFrom` is not decoration: it is what tells the caller which of the two
+ * refusals to word, and they are two different sentences. Deriving it again from
+ * `floor > minBid` at the point of the message is the same rule written twice.
+ */
+export function bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds {
+  // Sotto il minimo non si scende: la revisione permette un acquisto a 0
+  // (`purchase_price >= 0`), quindi un pavimento preso alla lettera potrebbe
+  // nascere sotto il minimo legale. E `<=` e non `<`, perché a parità di cifra il
+  // numero sarebbe lo stesso e cambierebbe soltanto la frase del rifiuto, che
+  // direbbe «per riprenderlo serve la stessa cifra» dove la cifra è la puntata
+  // minima di tutti.
+  if (paidByThisTeam === null || paidByThisTeam <= minBid) {
+    return { floor: minBid, reserve: minBid, floorFrom: 'league' }
+  }
+  return { floor: paidByThisTeam, reserve: minBid, floorFrom: 'repurchase' }
+}
+
+/**
+ * The five codes an assignment can break. A subset of `ErrorCode` by hand,
  * because `shared/errors.ts` imports this file and the arrow cannot go both
  * ways: the service that raises them turns each into its message.
+ *
+ * That "subset" is checked and not promised: `errors.test.ts` keeps a
+ * `satisfies Record<ViolationCode, ErrorCode>` whose keys are exhaustive, so a
+ * sixth variant added here without its message is a compile error there.
  */
 export type ViolationCode = Violation['code']
 
@@ -628,6 +680,7 @@ export type ViolationCode = Violation['code']
  */
 export type Violation =
   | { code: 'BELOW_MIN_BID'; blocking: boolean; detail: { n: number } }
+  | { code: 'BELOW_REPURCHASE_FLOOR'; blocking: boolean; detail: { n: number } }
   | { code: 'ROLE_SLOTS_FULL'; blocking: boolean; detail: { n: number } }
   | { code: 'INSUFFICIENT_CREDITS'; blocking: boolean; detail: { n: number } }
   | { code: 'EXCEEDS_MAX_BID'; blocking: boolean; detail: { max: number; keep: number } }
@@ -642,6 +695,20 @@ export type Violation =
  * some later one — and the one that runs a single evening a year is the one that
  * would be wrong.
  *
+ * The fourth argument is a `BidBounds` and not a number, because the number was
+ * doing two jobs: the floor of the price, and the reserve inside `maxBid` and
+ * `keep`. They were the same number until the repair window gave a team its own
+ * floor on a player it had released. Measured before the split: an empty roster
+ * with 500 credits accepts 24 against a minimum of 1 and refuses it against a
+ * minimum of 24, `{ max: 0, keep: 576 }`. Passing the repurchase floor in that
+ * slot would have moved the ceiling of every team with more than one free slot.
+ *
+ * The floor is tested **once**, and `floorFrom` picks which of the two sentences
+ * it is: two minimums racing on one refusal would print two rows about the same
+ * price, which is exactly what invariants 2 and 4 are kept apart to avoid below.
+ * It stays the first of the three checks, so the specific sentence wins over the
+ * generic one.
+ *
  * What is *not* here: invariants 1, 6 and 7 — the same player twice, the slot
  * that must match the role, the player from another season. Document 1 §5 calls
  * them structural and keeps them blocking even in revision, and they need the
@@ -652,14 +719,18 @@ export function checkPurchase(
   r: RosterState,
   role: ClassicRole,
   price: number,
-  minBid: number,
+  bid: BidBounds,
   severity: 'blocking' | 'advisory',
 ): Violation[] {
   const blocking = severity === 'blocking'
   const violations: Violation[] = []
 
-  if (price < minBid) {
-    violations.push({ code: 'BELOW_MIN_BID', blocking, detail: { n: minBid } })
+  if (price < bid.floor) {
+    violations.push(
+      bid.floorFrom === 'repurchase'
+        ? { code: 'BELOW_REPURCHASE_FLOOR', blocking, detail: { n: bid.floor } }
+        : { code: 'BELOW_MIN_BID', blocking, detail: { n: bid.floor } },
+    )
   }
 
   // Invariant 3.
@@ -685,12 +756,12 @@ export function checkPurchase(
   if (price > r.credits) {
     violations.push({ code: 'INSUFFICIENT_CREDITS', blocking, detail: { n: r.credits } })
   } else {
-    const max = maxBid(r, minBid)
+    const max = maxBid(r, bid.reserve)
     if (price > max) {
       violations.push({
         code: 'EXCEEDS_MAX_BID',
         blocking,
-        detail: { max, keep: Math.max(0, freeSlots(r) - 1) * minBid },
+        detail: { max, keep: Math.max(0, freeSlots(r) - 1) * bid.reserve },
       })
     }
   }

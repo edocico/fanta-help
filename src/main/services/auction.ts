@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, desc, eq, ne, sql } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
 import {
+  bidBounds,
   canStartAuction,
   canTransition,
   checkPurchase,
@@ -444,7 +445,13 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
     const slots = slotsOf(tx, input.leagueId)
     const state = rosterState(tx, team.id, row.budget, slots)
 
-    const violations = checkPurchase(state, role, input.price, row.minBid, severityOf(phase))
+    // Invariant 30. `null` perché in questo task nessuno ha ancora svincolato
+    // nessuno: la tabella `player_release` non esiste, quindi il pavimento del
+    // riacquisto non nasce mai in produzione e questa chiamata si comporta
+    // esattamente come la riga di prima. Il task che legge gli svincoli mette qui
+    // il prezzo pagato da **questa** squadra per **questo** giocatore.
+    const bid = bidBounds(row.minBid, null)
+    const violations = checkPurchase(state, role, input.price, bid, severityOf(phase))
     const blocking = violations.find((v) => v.blocking)
     if (blocking) refuse(blocking, team.name, role)
 
@@ -692,7 +699,9 @@ export function updatePurchase(
     const slots = slotsOf(tx, input.leagueId)
     const state = rosterState(tx, team.id, row.budget, slots, current.id)
 
-    const violations = checkPurchase(state, role, price, row.minBid, severityOf(phase))
+    // Invariant 30, come in `assign`, e con lo stesso `null` provvisorio.
+    const bid = bidBounds(row.minBid, null)
+    const violations = checkPurchase(state, role, price, bid, severityOf(phase))
     const blocking = violations.find((v) => v.blocking)
     if (blocking) refuse(blocking, team.name, role)
 

@@ -5,7 +5,7 @@ import PastPrices from '@/components/PastPrices'
 import { haystack, search as fuzzy } from '@/features/players/search'
 import { isMod, isTypingTarget } from '@/lib/keys'
 import { useAuctionStore } from '@/stores/auction'
-import { checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'
+import { bidBounds, checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'
 import { errorMessages, notices, violationMessage } from '@shared/errors'
 import type { AuctionState, AuctionTeam, PastPrice, PlayerRow } from '@shared/types'
 
@@ -273,6 +273,11 @@ export default function AssignPanel({
    * ha -4 crediti», che in asta non era raggiungibile. Il pannello controlli lo
    * dice meglio a due dita di distanza — «sforato di 4 crediti» — e si aggiorna
    * da sé appena l'acquisto entra.
+   *
+   * Il quarto argomento passa da `bidBounds` e non è più un numero: pavimento e
+   * riserva sono due cose diverse da quando esiste il riacquisto. Il `null` dice
+   * che questa squadra non ha svincolato questo giocatore — che è ancora sempre
+   * vero fuori dalla finestra di riparazione.
    */
   const violation =
     chosen && team && priceValue !== null
@@ -280,7 +285,7 @@ export default function AssignPanel({
           { credits: team.credits, filled: team.filled, slots: state.slots },
           chosen.roleClassic as ClassicRole,
           priceValue,
-          state.league.minBid,
+          bidBounds(state.league.minBid, null),
           state.league.status === 'review' ? 'advisory' : 'blocking',
         ).find((v) => v.blocking) ?? null
       : null

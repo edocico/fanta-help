@@ -226,6 +226,19 @@ export const errorMessages = {
   EXCEEDS_MAX_BID: (p: { team: string; max: number; n: number }) =>
     `${p.team} può arrivare a ${p.max}: deve tenere ${credits(p.n)} per gli slot rimasti`,
   BELOW_MIN_BID: (p: { n: number }) => `La puntata minima è ${p.n}`,
+  // Il pavimento dell'altra metà, e una frase intera invece di un numero: chi
+  // legge sta puntando su un giocatore che **ha svincolato lui**, e «La puntata
+  // minima è 47» sarebbe falso — la puntata minima della finestra è un'altra, e
+  // quel 47 vale solo per questa coppia. È la ragione per cui la spec §14 esclude
+  // di riusare `BELOW_MIN_BID`.
+  //
+  // `credits()` come tutti gli altri, anche se il ramo a uno qui non si raggiunge:
+  // il minimo è almeno 1 — `z.number().int().min(1)` in `contracts.ts:1084` e
+  // `:1103`, e il CHECK `repair_window_min_bid` per la finestra — e il pavimento
+  // del riacquisto nasce solo **sopra** il minimo, quindi `n` è almeno 2. Non è
+  // un ramo in più: è la funzione di casa chiamata dove si contano crediti.
+  BELOW_REPURCHASE_FLOOR: (p: { team: string; n: number }) =>
+    `${p.team} lo aveva pagato ${credits(p.n)}: per riprenderlo serve la stessa cifra`,
   LEAGUE_FROZEN: () => 'Il resoconto è cristallizzato. Riaprilo per modificarlo.',
   RULES_LOCKED: () => 'Il regolamento si blocca quando parte l’asta.',
   /**
@@ -545,6 +558,8 @@ export function violationMessage(v: Violation, team: string, role: ClassicRole):
   switch (v.code) {
     case 'BELOW_MIN_BID':
       return errorMessages.BELOW_MIN_BID({ n: v.detail.n })
+    case 'BELOW_REPURCHASE_FLOOR':
+      return errorMessages.BELOW_REPURCHASE_FLOOR({ team, n: v.detail.n })
     case 'ROLE_SLOTS_FULL':
       return errorMessages.ROLE_SLOTS_FULL({
         team,
