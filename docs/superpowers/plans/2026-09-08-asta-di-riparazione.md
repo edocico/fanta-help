@@ -71,6 +71,15 @@ questo task in poi, perché i task prima hanno aggiunto i propri: la base misura
 file a `24fc400`, serve al solo Task 1. Un totale **più basso** di N non è una prova andata bene, è
 una prova non eseguita: vuol dire che un file non compila e Vitest l'ha scartato.
 
+**Prima di mutare un file apposta, `git add`.** Ogni ripristino che legge dall'indice —
+`git checkout <file>`, `git checkout -- <file>`, `git restore <file>`, sono la stessa cosa — riscrive
+il file **dall'indice**, quindi butta via anche le modifiche non ancora messe in stage, non solo la
+mutazione. È successo eseguendo il Task 2 di questo piano. Con un `git add` prima, il ripristino
+rimette il lavoro e toglie la sola mutazione, e non c'è nessun passo di ripristino da dimenticare —
+è meglio del `cp` che i passi scrivono, che resta corretto. **Non** «migliorare» il comando in
+`git checkout HEAD -- <file>`: quello riscrive anche l'indice e uccide la difesa. La riga completa
+sta nella tabella delle trappole del `CLAUDE.md`.
+
 **Test.** I test girano su Node e **non possono toccare il database**: la logica pura va in
 `src/shared/domain.ts` e si prova con Vitest, i servizi si provano con `/prova-servizio` — sempre
 **nei due versi**, il caso che passa e il caso che deve fallire. Un harness eseguito in un verso
