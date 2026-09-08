@@ -51,7 +51,7 @@ export type SnapshotDetail = NonNullable<Output<'snapshot.get'>>
  * `LeagueSeries` è il contenitore — quello che a schermo si chiama «lega» — e
  * `SeriesAnnata` una delle righe `league` che ci stanno dentro, cioè quello che
  * a schermo si chiama «annata». La divergenza fra il nome in codice e la parola
- * a schermo è deliberata e la spiega la spec §8: rinominare 224 righe di
+ * a schermo è deliberata e la spiega la spec §8: rinominare 414 righe di
  * `leagueId` per un sinonimo costerebbe quanto lo split senza comprarne niente.
  */
 export type LeagueSeries = Output<'series.list'>[number]

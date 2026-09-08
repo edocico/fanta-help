@@ -246,7 +246,7 @@ export const appInstance = sqliteTable(
  * The names diverge on purpose and this comment is the only place that says so:
  * on screen the container is called *la lega* and each `league` row *un'annata*,
  * because "stagione" is already taken by the listone (`season`) and "serie"
- * collides with Serie A, which this app names constantly. Renaming 224 lines of
+ * collides with Serie A, which this app names constantly. Renaming 414 lines of
  * `leagueId` for a synonym would cost as much as the split this spec rejected.
  */
 export const leagueSeries = sqliteTable('league_series', {

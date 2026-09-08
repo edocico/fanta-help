@@ -11,7 +11,7 @@ import { fantaTeam, league, leagueSeries, season, teamLineage } from '../db/sche
  *
  * A `league` row is one *annata*; `league_series` is the container that holds
  * several of them. Nothing here renames anything: the design deliberately adds
- * rows instead of moving 224 lines of `leagueId` around, and the divergence
+ * rows instead of moving 414 lines of `leagueId` around, and the divergence
  * between the name in code and the word on screen is spelled out in §8 of the
  * spec and in the docblock of `LeagueSeries`.
  *

@@ -444,16 +444,16 @@ E' da qui che la conversazione del 5 settembre era partita, ed e' l'unica parte 
 
 ---
 
-### Cinque ostacoli che le due fasi ereditano
+### Cinque ostacoli che la fase eredita
 
-Non sono previsioni: sono cinque punti del codice di oggi che le regole qui sopra toccano di sicuro. **Riverificati il 6 settembre 2026**, dopo la v0.2.0, e ognuno con il posto dove guardarlo.
+Non sono previsioni: sono cinque punti del codice di oggi che le regole qui sopra toccano di sicuro. Nessuno tocca `league_series` o `team_lineage`: riguardano tutti lo svincolo e il riacquisto, cioè la sola Fase 10 rimasta ora che la 9 è fatta. **Riverificati l'8 settembre 2026**, dopo la Fase 9, e ognuno con il posto dove guardarlo — due citazioni erano scadute nel frattempo, corrette qui sotto, e nessuno dei cinque risulta risolto o spostato dal lavoro della Fase 9.
 
 | Ostacolo | Dove, e cosa vuol dire |
 |---|---|
 | Un giocatore non puo' essere comprato due volte | `drizzle/0000_initial_schema.sql:216` — `idx_purchase_player` e' UNIQUE su `(league_id, player_id)`. Svincolo e riacquisto sono per definizione un secondo acquisto dello stesso giocatore nella stessa lega |
 | `delisted_at` non distingue i due casi che la regola 3 separa | `src/main/db/schema.ts:117` e' un timestamp e basta, col commento «gone from a later listone». Non dice se il giocatore e' uscito dalla Serie A o e' solo svincolabile — **e si azzera da solo** se rientra in un listone successivo, quindi non regge nemmeno come memoria |
-| I crediti residui non sono una colonna | `budget` lo e' (`schema.ts:253`), ma il resto no: `domain.ts:579` li ricalcola come `budget − Σ price`. Un **rimborso parziale** non e' esprimibile in quella sottrazione, e la regola 2 ne chiede uno |
-| L'invariante 16 congela le regole proprio quando servono | `docs/01-scope-e-modello-dati.md:493`: `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono di sola lettura **da `auction` in poi, revisione compresa**. Le regole di B si decidono dopo. La via d'uscita e' metterle sull'entita' **finestra di riparazione** invece che su `league`, cosi' l'invariante resta vera parola per parola invece di essere indebolita |
+| I crediti residui non sono una colonna | `budget` lo e' (`schema.ts:271` — era `:253`, spostato di 18 righe dalla `league_series` che la Fase 9 ha messo prima di `league`), ma il resto no: **non e' nemmeno una funzione pura di `domain.ts`** — la citazione `domain.ts:579` non l'ha mai presa, era gia' sbagliata il 6 settembre. Il calcolo vive inline nel servizio, `src/main/services/auction.ts:99` — `credits: budget - spent` — da T13 (1 settembre 2026). Un **rimborso parziale** non e' esprimibile in quella sottrazione, e la regola 2 ne chiede uno |
+| L'invariante 16 congela le regole proprio quando servono | `docs/01-scope-e-modello-dati.md:526` (era `:493`, spostata dalle tabelle e dalle invarianti 18-20 che la Fase 9 ha aggiunto prima): `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono di sola lettura **da `auction` in poi, revisione compresa**. Le regole di B si decidono dopo. La via d'uscita e' metterle sull'entita' **finestra di riparazione** invece che su `league`, cosi' l'invariante resta vera parola per parola invece di essere indebolita |
 | C'e' un solo precedente di `delisted` che decide invece di disegnare | `src/renderer/src/features/plans/PlansView.tsx:551` filtra con `!p.delisted`. Ovunque altrove `delisted` e' solo disegnato: e' il punto da guardare prima di dargli un secondo significato |
 
 Il ragionamento completo su questi cinque sta nel §7 di `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`.
