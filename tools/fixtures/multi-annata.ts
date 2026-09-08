@@ -370,7 +370,8 @@ function main(): void {
     const current = insertLeague(db, seriesId, CURRENT_SEASON, CURRENT_TEAMS, now)
 
     // The threads. Deleting this block is the second run of the two-way check:
-    // the three counts printed below must change, and the repeated players must not.
+    // `threadsIntoCurrent`, `retired` and `joined` below must change, and the
+    // repeated players must not.
     for (const [index, team] of CURRENT_TEAMS.entries()) {
       if (!team.carriedFrom) continue
       const ancestor = past.teams.find((t) => t.name === team.carriedFrom)
