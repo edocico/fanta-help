@@ -217,6 +217,25 @@ export const errorMessages = {
   LEAGUE_MISSING: () => 'Questa lega non esiste più.',
   TEAM_MISSING: () => 'Questa squadra non esiste più.',
 
+  /* l'appaiamento fra annate — invarianti 19 e 20 */
+  // Quattro codici per le quattro `reason` di `canCarryFrom`, uno a uno: un
+  // rifiuto solo, «non puoi appaiare queste due», direbbe alla stessa persona
+  // quattro cose diverse — che ha scelto due squadre della stessa annata, che
+  // l'annata non sta in nessuna lega, che sta in un'altra, o che ha preso
+  // l'antenata dal futuro. Sono quattro gesti da correggere in quattro modi.
+  CARRY_SAME_LEAGUE: () =>
+    'Le due squadre sono della stessa annata: l’antenata sta in un’annata precedente.',
+  CARRY_NO_SERIES: () =>
+    'Quest’annata non fa parte di nessuna lega: mettila in una lega prima di appaiare le squadre.',
+  CARRY_OTHER_SERIES: () => 'Le due annate non sono della stessa lega.',
+  CARRY_NOT_EARLIER: () => 'L’antenata dev’essere di un’annata precedente.',
+  // Copre `idx_lineage_ancestor`, che dice che una squadra è antenata di al più
+  // una squadra. Senza questo codice il vincolo scatterebbe da dentro la
+  // transazione e arriverebbe al renderer come UNKNOWN, cioè «Qualcosa non ha
+  // funzionato» al posto del nome che risolve il dubbio in un colpo.
+  CARRY_ANCESTOR_TAKEN: (p: { name: string }) =>
+    `${p.name} discende già da questa squadra: disfa quell’appaiamento prima.`,
+
   /* obiettivi e piani — T12 */
   // L'invariante 7 fuori dagli acquisti: né un obiettivo né una casella di un
   // piano possono puntare a un giocatore di un'altra stagione. Nello schema

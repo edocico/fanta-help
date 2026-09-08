@@ -37,6 +37,7 @@ import {
   updateLeague,
   updateTeam,
 } from '../services/league'
+import { pairTeam, unpairTeam } from '../services/lineage'
 import {
   attachToSeries,
   createSeries,
@@ -220,6 +221,8 @@ export const handlers: HandlerMap = {
   'team.update': (input, ctx) => updateTeam(input, ctx.db),
   'team.delete': (input, ctx) => deleteTeam(input, ctx.db),
   'team.reorder': (input, ctx) => reorderTeams(input, ctx.db),
+  'team.pair': (input, ctx) => pairTeam(input, ctx.db),
+  'team.unpair': (input, ctx) => unpairTeam(input, ctx.db),
 
   'dataset.pick': async (_input, ctx) => {
     const dir = await ctx.chooseDir('Scegli la cartella del dataset')

@@ -389,6 +389,19 @@ const teamRow = z.object({
   isMine: z.boolean(),
   /** The turn, per document 1 §3. Contiguous from 0, and unique in the league. */
   orderIndex: z.number().int(),
+  /**
+   * The team this one carries on from, in an earlier season of the same league —
+   * `team_lineage`, invariants 19 and 20. Null when nobody has paired it yet.
+   *
+   * Here rather than on a channel of its own because `team.pair` answers with a
+   * `leagueDetail` like every other mutation of T11: without this field the
+   * answer would be byte-identical before and after the pairing, and the screen
+   * that just made one would have nothing to redraw.
+   *
+   * Not on `teamDraft`: the wizard writes teams that do not exist yet, and an
+   * ancestor is chosen later — document 2, "un passo in più, dopo".
+   */
+  carriedFromTeamId: z.number().int().nullable(),
 })
 
 /**
@@ -1101,6 +1114,28 @@ export const contracts = {
    */
   'team.reorder': {
     input: z.object({ leagueId: z.number().int(), teamIds: z.array(z.number().int()) }),
+    output: leagueDetail,
+  },
+
+  /**
+   * Says that this team carries on from that one, in an earlier season of the
+   * same league — invariant 19. Repeatable: pairing a team that already has an
+   * ancestor moves the thread, it does not refuse, because document 2 promises
+   * the pairing screen is "rifattibile".
+   *
+   * Answers with the whole league like every other mutation here, and works on a
+   * `closed` one: invariant 13 names `purchase`, `fanta_team` and `league_slot`,
+   * and this writes none of the three. That is the entire reason `team_lineage`
+   * is a table of its own instead of a column on `fanta_team`.
+   */
+  'team.pair': {
+    input: z.object({ teamId: z.number().int(), carriedFromTeamId: z.number().int() }),
+    output: leagueDetail,
+  },
+
+  /** The inverse. On a team that has no ancestor it is a no-op, not a refusal. */
+  'team.unpair': {
+    input: z.object({ teamId: z.number().int() }),
     output: leagueDetail,
   },
 
