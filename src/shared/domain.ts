@@ -1244,7 +1244,20 @@ export type PlanRoleTotals = {
   budgetShare: number | null
 }
 
-/** What the bar of document 2 §4.7 shows above a plan. */
+/**
+ * What the bar of document 2 §4.7 shows above a plan.
+ *
+ * `remaining` is `budget - spent` and stays that way. Invariant 28 gives the credits left to a
+ * **roster** a single implementation, `creditsOf` at the foot of this file, and this is not it: a
+ * plan weighs an intention against the whole grid — `slotsTotal` is `totalSlots(slots)`, all
+ * twenty-five cells — while `creditsOf` weighs money already spent, and money burned by a release,
+ * against one team. There is no team here to burn anything: `plan` carries no `fanta_team_id` at
+ * all, and `PlansView.tsx:246` hands this function `league.budget`.
+ *
+ * Handing it the credits left after a January repair would compare the money of three slots with
+ * the cost of twenty-five; the repair spec §7 point 4 measures the result, `byRole.C.budgetShare`
+ * coming out at 290%. Written here because the mistake is not visible from the call site.
+ */
 export type PlanTotals = {
   spent: number
   remaining: number
@@ -2181,4 +2194,133 @@ export function groupRebuys(
       (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
       (a.identityKey < b.identityKey ? -1 : a.identityKey > b.identityKey ? 1 : 0),
   )
+}
+
+/* ------------------------------ the January repair window, spec §7 */
+
+/**
+ * How much of the original price a release hands back. Two values and no third:
+ * the user asked for "tutto o metà", twice — once for who is still in Serie A
+ * and once for who is gone — and a percentage field would invite a 37% nobody
+ * asked for and no screen knows how to round.
+ *
+ * These two strings are the contract, not a label: the same pair lives in the
+ * `repair_window_refund_still` / `repair_window_refund_gone` CHECKs and in the
+ * `z.enum` of the contracts and of the snapshot file.
+ */
+export const REFUND_POLICIES = ['all', 'half'] as const
+export type RefundPolicy = (typeof REFUND_POLICIES)[number]
+
+/**
+ * Why a player was released, frozen on the row at the moment the user confirmed
+ * it.
+ *
+ * The listone proposes and the user confirms (answer 3), and the confirmation is
+ * what survives: `player.delisted_at` is reset to `null` by the next import —
+ * it sits inside the `columns` object that is both the values and the
+ * `onConflictDoUpdate` set — so a reason re-read from there in March would
+ * quietly become the opposite of what was decided in January.
+ */
+export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const
+export type ReleaseReason = (typeof RELEASE_REASONS)[number]
+
+export const REPAIR_PHASES = ['release', 'bidding', 'done'] as const
+export type RepairPhase = (typeof REPAIR_PHASES)[number]
+
+/**
+ * What a release hands back, answer 4: "metà" is to the nearest whole credit.
+ * Half of 47 is 24, of 45 is 23, of 1 is 1, of 0 is 0.
+ *
+ * `Math.round` here, while `shareOut` a thousand lines above exists precisely so
+ * that a split is **not** rounded this way. They are not in disagreement: they
+ * answer different questions. `shareOut` divides a `total` "across `weights` as
+ * whole numbers that still add up to `total`", and takes the largest-remainder
+ * route because "rounding each share on its own loses or invents credits — on
+ * this dataset the drift ran from −5 to +4". Here there is one value and no
+ * total to conserve: a refund is not a share of anything, no second figure has
+ * to come out right beside it, and the half credit rounding adds is a half
+ * credit the league decided to hand back. Nothing to reconcile.
+ *
+ * `Math.ceil` would answer the same on every input this function can be given,
+ * and that is not an accident waiting to be fixed. `price_paid` is `>= 0`
+ * (`purchase_price` in `schema.ts:407`), the only fraction `x / 2` can carry is
+ * exactly .5, and JavaScript rounds .5 away from zero — so over the whole domain
+ * the two are the same function (checked over 0..100000: zero disagreements).
+ * `Math.round` is what is written because "al più vicino" is the sentence of
+ * answer 4. `Math.floor` and `Math.trunc` are a different matter: they disagree
+ * on every odd price, which is half of them, and the golden values catch them.
+ */
+export function refundOf(pricePaid: number, policy: RefundPolicy): number {
+  return policy === 'all' ? pricePaid : Math.round(pricePaid / 2)
+}
+
+/**
+ * The credits a release burned: paid once and never handed back. Zero under the
+ * "all" policy.
+ *
+ * It takes the refund and not the policy, and that is the point. The refund is
+ * computed once by the service with the rules in force at that moment and frozen
+ * on `player_release` (invariant 27); a caller that passed the policy again
+ * would be re-deciding an old release with today's rules, and would produce a
+ * burn that does not match the row it is describing.
+ */
+export function sunkOf(pricePaid: number, refund: number): number {
+  return pricePaid - refund
+}
+
+/**
+ * Invariant 28: the one implementation of the credits a roster has left.
+ * `budget` minus what it spent minus what its releases burned.
+ *
+ * The identity every screen of the repair rests on is
+ * **budget = spesi + bruciati + in mano**. The refund is deliberately *not* a
+ * fourth term — it is the part of the spending that gets cancelled — so it is
+ * printed as a detail of the releases and never in line with the other three.
+ * The first draft of the spec put it in line and produced two different sums,
+ * neither of which was the budget.
+ *
+ * `sunk` is 0 for an annata without a repair window, so this is also the
+ * arithmetic of every league that came before: `rosterState` in
+ * `services/auction.ts` calls this instead of writing `budget - spent`, and gets
+ * the same number it always got.
+ *
+ * No `Math.max(0, …)`. A roster can genuinely be in the red — document 2 §4.10
+ * allows moving a player onto a team that is already over — and the figure has
+ * to say so. The zero belongs to `maxBid` above, which answers the other
+ * question: what may still be bid, where a negative has no meaning.
+ *
+ * Two neighbours that must not start calling this one: `planTotals`, whose
+ * `remaining` weighs an intention against the whole grid (its docblock says
+ * why), and `snapshotReport` in `shared/snapshot.ts`, which walks `left` down
+ * one purchase and one release at a time because it is reproducing a frozen
+ * report rather than measuring a live roster.
+ */
+export function creditsOf(budget: number, spent: number, sunk: number): number {
+  return budget - spent - sunk
+}
+
+/**
+ * The life cycle of a repair window, as data rather than as a chain of `if`s —
+ * the twin of `LEAGUE_TRANSITIONS` above, and read the same way.
+ *
+ * Two arrows and nothing else: releases, then the bidding, then closed. `done`
+ * is a terminus with an empty list, and the emptiness is the statement — a
+ * window is not reopened. What comes after it is not a fourth phase but the
+ * annata going back to being an ordinary `review`, where the corrections that
+ * answer 9 postponed become possible again.
+ *
+ * The half SQLite can enforce on its own is the other one: the
+ * `repair_window_phase_times` CHECK ties the phase to its two timestamps within
+ * a single row. It cannot enforce this one, because a CHECK never sees the
+ * previous row — which is also why the phase and its timestamp must travel in
+ * the same `UPDATE`.
+ */
+export const REPAIR_TRANSITIONS: Readonly<Record<RepairPhase, readonly RepairPhase[]>> = {
+  release: ['bidding'],
+  bidding: ['done'],
+  done: [],
+}
+
+export function canRepairStep(from: RepairPhase, to: RepairPhase): boolean {
+  return REPAIR_TRANSITIONS[from].includes(to)
 }

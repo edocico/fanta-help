@@ -6,10 +6,12 @@ import {
   byPlayerNewestFirst,
   callRound,
   canCarryFrom,
+  canRepairStep,
   canStartAuction,
   canTransition,
   chartBounds,
   checkPurchase,
+  creditsOf,
   dissolvedPairings,
   freeSlots,
   groupHome,
@@ -49,16 +51,25 @@ import {
   MATCHDAYS,
   minutesPerMatch,
   normalizeName,
+  REFUND_POLICIES,
+  refundOf,
+  RELEASE_REASONS,
   reliability,
+  REPAIR_PHASES,
+  REPAIR_TRANSITIONS,
   rosterAnomalies,
   spelledOut,
   startShare,
+  sunkOf,
   TEAM_COLORS,
   teamListEditable,
   totalSlots,
   type CarryCheck,
   type ClassicRole,
   type PricedPlayer,
+  type RefundPolicy,
+  type ReleaseReason,
+  type RepairPhase,
   type RosterAnomaly,
   type RosterState,
   type SeriesBuy,
@@ -2670,5 +2681,187 @@ describe('groupRebuys', () => {
 
   it('non tiene chi è stato comprato una volta sola', () => {
     expect(groupRebuys([buy('2026-27', 'fc-2', 'Kean', 21, 'Notte Fonda', 60)], seasons)).toEqual([])
+  })
+})
+
+/**
+ * Fase 10, l'aritmetica dei crediti della riparazione di gennaio, spec §7.
+ *
+ * **I numeri qui sono scritti a mano, e il perché è la metà del valore di questo file.** Il
+ * fissato che la repo ha sotto mano non regge queste prove: misurato l'8 settembre 2026 su una
+ * copia dei tre file di `~/.config/Fanta Help (dev)`, `purchase` ha 35 righe e **34 valgono 1
+ * credito** — `select price, count(*) from purchase group by price` risponde `{1: 34}` e
+ * `{100: 1}`. Su un credito solo `refundOf(1, 'all')` e `refundOf(1, 'half')` danno **entrambi 1**,
+ * quindi una prova costruita sul prezzo che il database di sviluppo ha davvero passerebbe identica
+ * con le due politiche scambiate — nel servizio, nel dialogo delle regole, nel resoconto di
+ * gennaio. È la riga del CLAUDE.md sui due campi di un fissato con lo stesso valore, presa prima
+ * che diventasse un difetto.
+ *
+ * I valori d'oro sono quelli della risposta 4 dell'utente: 47 → 24, 45 → 23, 1 → 1, 0 → 0. I primi
+ * due sono quelli che l'utente ha nominato per decidere l'arrotondamento, e sono dispari apposta:
+ * su un prezzo pari le tre funzioni di arrotondamento coincidono e non provano niente. Lo 0 non è
+ * inventato — `purchase_price` è `>= 0` (`schema.ts:407`, DDL riga 211) e la spec §8 ricorda che la
+ * revisione ammette un acquisto a zero — ma va detto per intero: **oggi nessuna riga vale 0**, e
+ * questo è un caso legale mai visto, non un caso misurato.
+ */
+describe('i crediti della riparazione di gennaio, spec §7', () => {
+  it('con la politica «tutto» torna indietro esattamente la cifra pagata', () => {
+    expect(refundOf(47, 'all')).toBe(47)
+    expect(refundOf(45, 'all')).toBe(45)
+    expect(refundOf(1, 'all')).toBe(1)
+    expect(refundOf(0, 'all')).toBe(0)
+  })
+
+  it('con la politica «metà» arrotonda al più vicino: i quattro valori della risposta 4', () => {
+    // Valore d'oro, scritto per intero: è il contratto, non un campione. 23,5 → 24 e 22,5 → 23,
+    // cioè il mezzo credito va sempre alla squadra che svincola.
+    expect(refundOf(47, 'half')).toBe(24)
+    expect(refundOf(45, 'half')).toBe(23)
+    expect(refundOf(1, 'half')).toBe(1)
+    expect(refundOf(0, 'half')).toBe(0)
+  })
+
+  it('le due politiche danno cifre diverse su un prezzo che le distingue', () => {
+    // La prova che uno scambio fra `all` e `half` non è invisibile. Senza questa riga i due rami
+    // del ternario potrebbero essere invertiti e tutto il resto resterebbe verde sul fissato vero.
+    expect(refundOf(47, 'all')).not.toBe(refundOf(47, 'half'))
+    expect(refundOf(100, 'all')).not.toBe(refundOf(100, 'half'))
+  })
+
+  it('su un credito solo le due politiche coincidono, ed è il fissato che non regge', () => {
+    // Non è un difetto: è il fatto che rende inutilizzabili i 34 acquisti da 1 credito del
+    // database di sviluppo. Scritto come prova perché il giorno che qualcuno costruisce un
+    // fissato per la riparazione questa riga gli dice in faccia quale prezzo non deve scegliere.
+    expect(refundOf(1, 'half')).toBe(refundOf(1, 'all'))
+  })
+
+  it('non inventa crediti: il rimborso sta fra zero e la cifra pagata', () => {
+    // La rete che il CHECK `player_release_refund` mette nel database, provata qui dove la regola
+    // vive davvero — un rifiuto che passasse dal CHECK arriverebbe al renderer come `UNKNOWN`.
+    for (let price = 0; price <= 300; price += 1) {
+      for (const policy of REFUND_POLICIES) {
+        const refund = refundOf(price, policy)
+        expect(refund).toBeGreaterThanOrEqual(0)
+        expect(refund).toBeLessThanOrEqual(price)
+      }
+    }
+  })
+
+  it('le due politiche sono due, e sono queste', () => {
+    // `REFUND_POLICIES` non è un'etichetta interna: le stesse due stringhe stanno nei CHECK di
+    // `repair_window` e negli `z.enum` dei contratti e dello snapshot. Rinominarne una qui e non
+    // là passerebbe il typecheck e romperebbe la scrittura.
+    const policies: readonly RefundPolicy[] = REFUND_POLICIES
+    const reasons: readonly ReleaseReason[] = RELEASE_REASONS
+    expect(policies).toEqual(['all', 'half'])
+    expect(reasons).toEqual(['still_in_serie_a', 'gone_from_serie_a'])
+  })
+
+  it('quello che lo svincolo brucia è la parte non tornata indietro', () => {
+    expect(sunkOf(47, refundOf(47, 'all'))).toBe(0)
+    expect(sunkOf(47, refundOf(47, 'half'))).toBe(23)
+    expect(sunkOf(45, refundOf(45, 'half'))).toBe(22)
+    expect(sunkOf(1, refundOf(1, 'half'))).toBe(0)
+  })
+
+  it('recuperati più bruciati fanno sempre la cifra pagata', () => {
+    // L'identità su cui si appoggia il resoconto di gennaio: se questa cade, «recuperati» e
+    // «bruciati» stampati a pochi centimetri l'uno dall'altro smettono di raccontare la stessa
+    // storia, e nessuno dei due numeri fallisce da solo.
+    for (let price = 0; price <= 300; price += 1) {
+      for (const policy of REFUND_POLICIES) {
+        const refund = refundOf(price, policy)
+        expect(refund + sunkOf(price, refund)).toBe(price)
+      }
+    }
+  })
+
+  it('senza finestra i crediti sono la sottrazione di sempre', () => {
+    // Il caso di ogni annata precedente alla Fase 10: `sunk` vale 0 e `creditsOf` deve dare
+    // esattamente quello che `rosterState` dava prima, o il numero cambia sotto i piedi di leghe
+    // già cristallizzate.
+    expect(creditsOf(500, 415, 0)).toBe(85)
+    expect(creditsOf(500, 0, 0)).toBe(500)
+  })
+
+  it('toglie anche i bruciati, e sono i tre numeri del resoconto di gennaio', () => {
+    // «spesi 415 · bruciati 23 · in mano 62» del gesto 11, che somma al budget.
+    expect(creditsOf(500, 415, 23)).toBe(62)
+    expect(415 + 23 + 62).toBe(500)
+  })
+
+  it('l’identità budget = spesi + bruciati + in mano regge su qualunque terna', () => {
+    for (const budget of [0, 1, 300, 500]) {
+      for (const spent of [0, 1, 199, 415]) {
+        for (const sunk of [0, 1, 23, 84]) {
+          expect(spent + sunk + creditsOf(budget, spent, sunk)).toBe(budget)
+        }
+      }
+    }
+  })
+
+  it('scende sotto zero invece di fingere, come fa oggi rosterState', () => {
+    // Nessun `Math.max(0, …)` qui, e non per dimenticanza: il §4.10 del documento 2 permette di
+    // spostare un giocatore su una squadra già sforata, quindi una rosa in rosso esiste davvero e
+    // va **mostrata**. Lo zero lo impone `maxBid` (`domain.ts:608`), che risponde a un'altra
+    // domanda — quanto si può offrire, che negativo non ha senso.
+    expect(creditsOf(500, 520, 0)).toBe(-20)
+    expect(creditsOf(500, 480, 40)).toBe(-20)
+  })
+})
+
+/**
+ * La macchina a stati della finestra, invariante 23.
+ *
+ * Gemella del ciclo di vita della lega qui sopra, e per la stessa ragione del documento 6 §3: la
+ * transizione è una funzione pura, il servizio la chiama invece di riscriverla, e Vitest può
+ * guardarla senza toccare il database. Il CHECK `repair_window_phase_times` copre la metà che
+ * SQLite sa fare da solo — fase e timbri coerenti nella stessa riga — e non può coprire questa,
+ * perché un CHECK non vede la riga di prima.
+ */
+describe('le fasi della riparazione, invariante 23', () => {
+  it('percorre le due frecce, in avanti', () => {
+    expect(canRepairStep('release', 'bidding')).toBe(true)
+    expect(canRepairStep('bidding', 'done')).toBe(true)
+  })
+
+  it('non torna indietro: gli svincoli chiusi restano chiusi', () => {
+    // Il gesto 7 è un confine, non un interruttore: riaprirlo rimetterebbe in gioco crediti già
+    // rimborsati con l'asta in corso.
+    expect(canRepairStep('bidding', 'release')).toBe(false)
+    expect(canRepairStep('done', 'bidding')).toBe(false)
+    expect(canRepairStep('done', 'release')).toBe(false)
+  })
+
+  it('non salta la fase degli svincoli', () => {
+    // Saltare da `release` a `done` chiuderebbe una riparazione senza che l'asta sia mai stata
+    // aperta, e il CHECK dei timbri non se ne accorgerebbe: `releases_closed_at` e `closed_at`
+    // sarebbero entrambi valorizzati, che è esattamente la riga che `done` ammette.
+    expect(canRepairStep('release', 'done')).toBe(false)
+  })
+
+  it('non resta fermo dicendo di essersi mosso', () => {
+    const phases: readonly RepairPhase[] = REPAIR_PHASES
+    for (const phase of phases) expect(canRepairStep(phase, phase)).toBe(false)
+  })
+
+  it('«chiusa» è un capolinea', () => {
+    expect(REPAIR_TRANSITIONS.done).toEqual([])
+  })
+
+  /**
+   * Le tre fasi hanno **due** frecce e nient'altro. Contarle è il solo modo di accorgersi di una
+   * freccia aggiunta per comodità in un task futuro: i casi qui sopra dicono che ogni freccia
+   * *attesa* c'è, non che non ce ne siano altre. È lo stesso test che il ciclo di vita della lega
+   * ha per le sue cinque.
+   */
+  it('ha esattamente le due transizioni della spec §3', () => {
+    const arrows = REPAIR_PHASES.flatMap((from) => REPAIR_TRANSITIONS[from])
+    expect(arrows).toHaveLength(2)
+  })
+
+  it('le tre fasi sono tre, e sono queste', () => {
+    // Le stesse tre stringhe del CHECK `repair_window_phase`.
+    expect(REPAIR_PHASES).toEqual(['release', 'bidding', 'done'])
   })
 })
