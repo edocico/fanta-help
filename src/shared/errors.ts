@@ -715,6 +715,25 @@ export const notices = {
           : p.pairings === 1
             ? `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si scioglie ${pairings(1)} fra le loro squadre. Continuare?`
             : `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si sciolgono ${pairings(p.pairings)} fra le loro squadre. Continuare?`,
+  /**
+   * «Continua l'anno prossimo» quando non c'è più un listone da continuare.
+   *
+   * Qui e non in `errorMessages`, per la regola che il docblock di `notices`
+   * dà venti righe più su: nessun servizio la solleva, quindi metterla fra i
+   * codici sarebbe «un ramo irraggiungibile nel file che promette che ogni
+   * codice è un rifiuto vero». La regola vera è `SEASON_TAKEN_IN_SERIES`, che
+   * `series.attach` lancia quando la stagione è già presa; questa constata un
+   * rifiuto dell'interfaccia — non c'è nessuna stagione da offrire — e ha due
+   * lettori, il bottone della vista Lega e il wizard raggiunto per URL, che è
+   * esattamente la ragione per cui la frase non si scrive nei componenti.
+   *
+   * Il parametro è il solo nome della lega: la stagione che manca non ha un
+   * nome da dire, perché è proprio quella che non c'è. Non conta niente e non
+   * ha rami — «per ogni listone installato» resta vero anche quando il listone
+   * installato è uno solo, e un numero qui non aggiungerebbe nulla.
+   */
+  NO_NEXT_SEASON: (p: { name: string }) =>
+    `${p.name} ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.`,
 } as const
 
 function capitalize(sentence: string): string {

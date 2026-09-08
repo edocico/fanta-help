@@ -46,6 +46,11 @@ export default function App(): JSX.Element {
               <Route path="/" element={<Home />} />
               {/* Before the parametric one for a reader; the router ranks it first anyway. */}
               <Route path="/lega/nuova" element={<Wizard />} />
+              {/* Lo stesso wizard con la lega già scelta: il parametro è l'id
+                  della serie (`league_series`), non quello di un'annata. Tre
+                  segmenti contro i due di `/lega/:id`, quindi le due rotte non
+                  si contendono niente. */}
+              <Route path="/lega/nuova/:seriesId" element={<Wizard />} />
               <Route path="/lega/:id" element={<LeagueView />} />
               <Route path="/lega/:id/obiettivi" element={<TargetsView />} />
               <Route path="/lega/:id/piani" element={<PlansView />} />

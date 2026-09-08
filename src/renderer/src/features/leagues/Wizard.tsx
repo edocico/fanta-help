@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Figure from '@/components/Figure'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
@@ -9,12 +9,13 @@ import {
   coherenceWarnings,
   DEFAULT_SLOTS,
   move,
+  nextSeasonFor,
   ROLE_LABELS,
   TEAM_COLORS,
   totalSlots,
 } from '@shared/domain'
-import { errorMessages, warningMessage } from '@shared/errors'
-import type { SlotsByRole, TeamDraft } from '@shared/types'
+import { errorMessages, notices, warningMessage } from '@shared/errors'
+import type { LeagueDetail, SlotsByRole, TeamDraft } from '@shared/types'
 import TeamRows, { type TeamFields } from './TeamRows'
 import { FORMAT_LABELS, MODE_LABELS } from './labels'
 
@@ -53,12 +54,38 @@ function blankTeam(index: number): DraftRow {
   }
 }
 
+/**
+ * L'esito di «Crea annata»: la lega scritta, e se è finita sotto la sua lega.
+ *
+ * Sono due chiamate e non una transazione — `league.create` scrive l'annata,
+ * `series.attach` la mette dentro il contenitore — quindi la seconda può essere
+ * rifiutata da sola. Portarsi dietro la riga già scritta è ciò che impedisce le
+ * due cose peggiori: perderla dietro un messaggio d'errore, e scriverne una
+ * seconda con un secondo clic.
+ */
+type Created = { league: LeagueDetail; filed: boolean; refusal: string | null }
+
 export default function Wizard(): JSX.Element {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const setActive = useLeagueStore((s) => s.setActiveLeague)
+  const params = useParams()
+
+  /**
+   * L'annata nuova di una lega che esiste già: il flusso è quello di sempre, con
+   * la lega scelta prima di entrare. L'annata nasce **vuota** — l'utente ha
+   * chiesto che si erediti «solo il contenitore» — quindi qui non arriva niente
+   * dall'annata precedente, né squadre né regolamento.
+   */
+  const preset = params.seriesId !== undefined
+  const seriesId = preset ? window.Number(params.seriesId) : null
 
   const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
+  const seriesList = useQuery({
+    queryKey: ['series.list'],
+    queryFn: () => call('series.list'),
+    enabled: preset,
+  })
 
   const [step, setStep] = useState<Step>(1)
   const [name, setName] = useState('')
@@ -70,15 +97,48 @@ export default function Wizard(): JSX.Element {
   const [slots, setSlots] = useState<SlotsByRole>({ ...DEFAULT_SLOTS })
   const [teams, setTeams] = useState<DraftRow[]>([blankTeam(0), blankTeam(1)])
 
-  // The most recent import, which is the season an auction is being prepared for
-  // — the same fallback the players view uses. Chosen, never assumed: the field
-  // shows it and can be changed.
-  const season = seasons.data?.find((s) => s.id === seasonId) ?? seasons.data?.at(-1) ?? null
+  const series = seriesId === null ? null : (seriesList.data?.find((s) => s.id === seriesId) ?? null)
+
+  /**
+   * Le stagioni che questa lega ha già, in un elenco solo.
+   *
+   * Lo stesso `taken` alimenta il filtro del menù e `nextSeasonFor`, quindi il
+   * preimpostato è per costruzione una delle voci in lista. Due prove separate
+   * di «già presa» divergerebbero, ed è già successo in questa repo.
+   */
+  const taken = series?.annate.map((a) => a.seasonId) ?? []
+  const offered = seasons.data?.filter((s) => !taken.includes(s.id)) ?? []
+
+  /**
+   * **Non «la più recente installata».**
+   *
+   * Sarebbe l'errore più naturale e produrrebbe, nel caso normale, esattamente
+   * lo stato che l'invariante 18 vieta: finito il 2026-27 il listone 2027-28 non
+   * è ancora uscito, quindi la più recente installata è *la stessa* dell'annata
+   * che stai continuando. `dataset.list` risponde in ordine crescente — il suo
+   * commento dice «callers take the last one as the most recent» — che è
+   * l'ordine che `nextSeasonFor` vuole.
+   */
+  const nextSeason =
+    series === null ? null : nextSeasonFor(seasons.data?.map((s) => s.id) ?? [], taken)
+
+  // Fuori dal preimpostato resta il comportamento di sempre: l'import più
+  // recente, scelto e non assunto, perché il campo lo mostra e si cambia.
+  const chosen = offered.find((s) => s.id === seasonId) ?? null
+  const fallback =
+    series === null
+      ? (offered.at(-1) ?? null)
+      : (offered.find((s) => s.id === nextSeason) ?? null)
+  const season = chosen ?? fallback
+
+  // Il nome dell'annata è quello della lega: la Home le raggruppa per nome, e
+  // due annate della stessa lega chiamate diversamente non si raggruppano.
+  const leagueName = series?.name ?? name
 
   const create = useMutation({
-    mutationFn: () =>
-      call('league.create', {
-        name: name.trim(),
+    mutationFn: async (): Promise<Created> => {
+      const league = await call('league.create', {
+        name: leagueName.trim(),
         seasonId: season?.id ?? '',
         mode,
         auctionFormat,
@@ -93,14 +153,61 @@ export default function Wizard(): JSX.Element {
           color: team.color,
           isMine: team.isMine,
         })),
-      }),
-    onSuccess: (league) => {
+      })
+      if (series === null) return { league, filed: true, refusal: null }
+      try {
+        await call('series.attach', { seriesId: series.id, leagueId: league.id })
+        return { league, filed: true, refusal: null }
+      } catch (e) {
+        return {
+          league,
+          filed: false,
+          refusal: e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE(),
+        }
+      }
+    },
+    onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ['league.list'] })
-      queryClient.setQueryData(['league.get', league.id], league)
-      setActive(league.id)
-      navigate(`/lega/${league.id}`)
+      void queryClient.invalidateQueries({ queryKey: ['series.list'] })
+      queryClient.setQueryData(['league.get', result.league.id], result.league)
+      setActive(result.league.id)
+      // Solo un rifiuto tiene il wizard a schermo, e ce lo tiene senza il
+      // bottone: l'annata esiste già, e un secondo clic ne scriverebbe un'altra.
+      if (result.filed) navigate(`/lega/${result.league.id}`)
     },
   })
+
+  // Ogni hook è sopra: le tre uscite che seguono non possono saltarne nessuno.
+  if (preset && seriesList.isError) {
+    return (
+      <Frame>
+        <p className="text-base text-blocking">
+          {seriesList.error instanceof IpcError
+            ? seriesList.error.message
+            : errorMessages.IPC_UNAVAILABLE()}
+        </p>
+      </Frame>
+    )
+  }
+
+  if (preset && series === null) {
+    if (seriesList.isPending) return <Frame>{null}</Frame>
+    return (
+      <Frame>
+        <p className="text-base text-fg-muted">{errorMessages.SERIES_MISSING()}</p>
+      </Frame>
+    )
+  }
+
+  // La stessa frase che il bottone di partenza dice prima di aprire: qui è
+  // quella che conta, perché a questa rotta ci si arriva anche per URL.
+  if (series !== null && nextSeason === null) {
+    return (
+      <Frame>
+        <p className="text-base text-fg-muted">{notices.NO_NEXT_SEASON({ name: series.name })}</p>
+      </Frame>
+    )
+  }
 
   const warnings = coherenceWarnings({
     teams: teams.length,
@@ -112,7 +219,7 @@ export default function Wizard(): JSX.Element {
 
   const named = teams.every((t) => t.name.trim() !== '')
   const canCreate =
-    name.trim() !== '' && season !== null && teams.length >= 2 && named && !create.isPending
+    leagueName.trim() !== '' && season !== null && teams.length >= 2 && named && !create.isPending
 
   function patchTeam(index: number, patch: Partial<TeamFields>): void {
     setTeams((rows) =>
@@ -128,8 +235,10 @@ export default function Wizard(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
-      <h1 className="font-display text-heading font-medium">Nuova lega</h1>
+    <Frame>
+      <h1 className="font-display text-heading font-medium">
+        {series === null ? 'Nuova lega' : 'Nuova annata'}
+      </h1>
 
       <ol className="mt-4 flex gap-1 text-base">
         {([1, 2, 3] as Step[]).map((n) => (
@@ -150,14 +259,23 @@ export default function Wizard(): JSX.Element {
       <div className="mt-6">
         {step === 1 && (
           <section className="grid gap-4 sm:grid-cols-2">
-            <Field label="nome della lega" className="sm:col-span-2">
-              <input
-                className="w-full rounded-md border border-line bg-surface px-2 py-1 text-base"
-                value={name}
-                placeholder="Lega degli amici"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </Field>
+            {series === null ? (
+              <Field label="nome della lega" className="sm:col-span-2">
+                <input
+                  className="w-full rounded-md border border-line bg-surface px-2 py-1 text-base"
+                  value={name}
+                  placeholder="Lega degli amici"
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label="lega" className="sm:col-span-2">
+                {/* Non modificabile, e non per prudenza: il nome è della lega e
+                    si cambia da lì. Un campo qui farebbe divergere i nomi delle
+                    due annate, che è esattamente ciò su cui la Home raggruppa. */}
+                <span className="block px-2 py-1 text-base">{series.name}</span>
+              </Field>
+            )}
 
             <Field label="stagione">
               <select
@@ -165,12 +283,19 @@ export default function Wizard(): JSX.Element {
                 value={season?.id ?? ''}
                 onChange={(e) => setSeasonId(e.target.value)}
               >
-                {seasons.data?.map((s) => (
+                {offered.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
                   </option>
                 ))}
               </select>
+              {series !== null && (
+                // Senza numero, e di proposito: contare le annate qui non
+                // aggiunge niente e l'accordo sì. La via corta è toglierlo.
+                <span className="mt-1 block text-micro text-fg-muted">
+                  Le stagioni che questa lega ha già non sono in elenco.
+                </span>
+              )}
             </Field>
 
             <Field label="modalità">
@@ -262,7 +387,7 @@ export default function Wizard(): JSX.Element {
               <h2 className="text-title font-medium">Riepilogo</h2>
               <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-base sm:grid-cols-[10rem_1fr]">
                 <dt className="label text-micro text-fg-muted">lega</dt>
-                <dd>{name.trim() || <span className="text-fg-muted">senza nome</span>}</dd>
+                <dd>{leagueName.trim() || <span className="text-fg-muted">senza nome</span>}</dd>
 
                 <dt className="label text-micro text-fg-muted">stagione</dt>
                 {/* The season reads `Serie A 2026/27` — `seasonLabel` in
@@ -319,6 +444,19 @@ export default function Wizard(): JSX.Element {
         </p>
       )}
 
+      {create.data?.filed === false && (
+        <p className="mt-4 text-base text-blocking">
+          {create.data.refusal}{' '}
+          {/* L'annata c'è: quello che manca è il legame con la lega, e si rifà
+              da lì. Il bottone sparisce invece di restare spento, perché un
+              secondo clic scriverebbe una seconda annata e non riproverebbe
+              l'aggancio. */}
+          <Link className="underline underline-offset-2" to={`/lega/${create.data.league.id}`}>
+            Apri l’annata
+          </Link>
+        </p>
+      )}
+
       <div className="mt-8 flex items-center gap-2 border-t border-line pt-4">
         <button
           className="rounded-md border border-line px-3 py-1.5 text-base text-fg-muted hover:text-fg disabled:opacity-40"
@@ -336,20 +474,22 @@ export default function Wizard(): JSX.Element {
             Avanti
           </button>
         ) : (
-          <button
-            className="rounded-md bg-surface-raised px-3 py-1.5 text-base text-fg hover:bg-line disabled:opacity-40"
-            disabled={!canCreate}
-            onClick={() => create.mutate()}
-          >
-            {create.isPending ? 'Creo…' : 'Crea lega'}
-          </button>
+          create.data?.filed !== false && (
+            <button
+              className="rounded-md bg-surface-raised px-3 py-1.5 text-base text-fg hover:bg-line disabled:opacity-40"
+              disabled={!canCreate}
+              onClick={() => create.mutate()}
+            >
+              {create.isPending ? 'Creo…' : series === null ? 'Crea lega' : 'Crea annata'}
+            </button>
+          )
         )}
 
         {step === 3 && !canCreate && !create.isPending && (
-          <span className="text-base text-fg-muted">{whatIsMissing(name, season, teams)}</span>
+          <span className="text-base text-fg-muted">{whatIsMissing(leagueName, season, teams)}</span>
         )}
       </div>
-    </div>
+    </Frame>
   )
 }
 
@@ -416,6 +556,10 @@ function Field({
       <span className="mt-1 block">{children}</span>
     </label>
   )
+}
+
+function Frame({ children }: { children: React.ReactNode }): JSX.Element {
+  return <div className="mx-auto max-w-3xl px-6 py-8">{children}</div>
 }
 
 function NumberField({
