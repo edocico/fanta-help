@@ -5,9 +5,12 @@ import AppShell from './components/AppShell'
 import AuctionView from './features/auction/AuctionView'
 import ReviewView from './features/review/ReviewView'
 import ReportView from './features/report/ReportView'
+import RebuysView from './features/comparison/RebuysView'
+import SpendingView from './features/comparison/SpendingView'
 import Onboarding from './features/data/Onboarding'
 import Home from './features/leagues/Home'
 import LeagueView from './features/leagues/LeagueView'
+import PairingView from './features/leagues/PairingView'
 import Wizard from './features/leagues/Wizard'
 import PlansView from './features/plans/PlansView'
 import PlayersView from './features/players/PlayersView'
@@ -46,11 +49,21 @@ export default function App(): JSX.Element {
               <Route path="/" element={<Home />} />
               {/* Before the parametric one for a reader; the router ranks it first anyway. */}
               <Route path="/lega/nuova" element={<Wizard />} />
+              {/* Lo stesso wizard con la lega già scelta: il parametro è l'id
+                  della serie (`league_series`), non quello di un'annata. Tre
+                  segmenti contro i due di `/lega/:id`, quindi le due rotte non
+                  si contendono niente. */}
+              <Route path="/lega/nuova/:seriesId" element={<Wizard />} />
               <Route path="/lega/:id" element={<LeagueView />} />
+              {/* Facoltativa e fuori dalla barra laterale: esiste solo per
+                  un'annata che ne ha una alle spalle. Vedi PairingView. */}
+              <Route path="/lega/:id/appaiamento" element={<PairingView />} />
               <Route path="/lega/:id/obiettivi" element={<TargetsView />} />
               <Route path="/lega/:id/piani" element={<PlansView />} />
               <Route path="/lega/:id/asta" element={<AuctionView />} />
               <Route path="/lega/:id/revisione" element={<ReviewView />} />
+              <Route path="/lega/:id/spesa" element={<SpendingView />} />
+              <Route path="/lega/:id/ricomprati" element={<RebuysView />} />
               <Route path="/lega/:id/resoconto" element={<ReportView />} />
               <Route path="/giocatori" element={<PlayersView />} />
               <Route path="/impostazioni" element={<SettingsView />}>

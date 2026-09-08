@@ -15,7 +15,9 @@ import {
   startShare,
   TIERS,
 } from '@shared/domain'
-import type { PlayerRow, SeasonStats, TargetRow } from '@shared/types'
+import { notices } from '@shared/errors'
+import type { PastPrice, PlayerRow, SeasonStats, TargetRow } from '@shared/types'
+import PastPrices from '@/components/PastPrices'
 import PriceField from '@/components/PriceField'
 import Abbr from '@/components/Abbr'
 import Figure from '@/components/Figure'
@@ -44,6 +46,7 @@ export default function PlayerDetail({
   hasFbref,
   onClose,
   objective,
+  past,
 }: {
   player: PlayerRow
   /** The season the table is showing: the indicators speak about that one. */
@@ -70,6 +73,19 @@ export default function PlayerDetail({
     /** Bumped on every refusal: it is the key that remounts the block. */
     resync: number
   } | null
+  /**
+   * Il confronto 3 per questo giocatore, o null quando non c'è una lega aperta
+   * — oppure quando la vista sta mostrando il listone di un'altra stagione.
+   *
+   * Null e non un blocco vuoto: è la regola del §4.4 che il blocco obiettivo qui
+   * sotto applica già, «le nasconde invece di mostrare quindici trattini». Di chi
+   * sarebbero questi prezzi?
+   *
+   * `annate` serve anche quando `rows` è vuoto, ed è la sola ragione per cui
+   * viaggia: distingue «questa lega non ha un passato» da «il passato c'è e
+   * nessuno l'ha mai preso».
+   */
+  past: { annate: readonly string[]; rows: readonly PastPrice[] } | null
 }): JSX.Element {
   const panel = useRef<HTMLDivElement>(null)
 
@@ -95,8 +111,18 @@ export default function PlayerDetail({
   }, [player.id])
 
   const seasons = useMemo(() => Object.keys(player.stats).sort(), [player.stats])
-  /** Past seasons: what "storico" means, and the window §8 names. */
-  const past = useMemo(() => seasons.filter((s) => s !== currentSeason), [seasons, currentSeason])
+  /**
+   * Past seasons: what "storico" means, and the window §8 names.
+   *
+   * Chiamata `pastSeasons` e non `past`: il nome corto è la prop del confronto
+   * 3 (Task 11), il prezzo pagato nelle annate precedenti di questa lega — un
+   * concetto diverso, e le due cose che condividerebbero il nome convivono
+   * proprio in questo file.
+   */
+  const pastSeasons = useMemo(
+    () => seasons.filter((s) => s !== currentSeason),
+    [seasons, currentSeason],
+  )
   const history = hasHistory(player.stats, currentSeason)
   const current = statsSeason ? player.stats[statsSeason] : undefined
 
@@ -188,8 +214,8 @@ export default function PlayerDetail({
          */
         <>
           <p className="px-5 py-8 text-base text-fg-muted">
-            {seasonWindow(past)
-              ? `Nessuna presenza nelle stagioni disponibili (${seasonWindow(past)}).`
+            {seasonWindow(pastSeasons)
+              ? `Nessuna presenza nelle stagioni disponibili (${seasonWindow(pastSeasons)}).`
               : 'Nessuna presenza nelle stagioni disponibili.'}
           </p>
           {/* Document 4 §4: "a un'asta di inizio settembre la forma attuale pesa
@@ -207,6 +233,23 @@ export default function PlayerDetail({
               </Section>
             )}
         </>
+      )}
+
+      {/*
+        Accanto al blocco obiettivo e non fra lo storico e gli indicatori: quelli
+        parlano del listone e valgono senza nessuna lega aperta, questi due
+        parlano della lega e spariscono insieme quando non ce n'è una.
+      */}
+      {past !== null && past.annate.length > 0 && (
+        <Section title="In questa lega">
+          {past.rows.length > 0 ? (
+            <PastPrices rows={past.rows} />
+          ) : (
+            <p className="text-base text-fg-muted">
+              {notices.NEVER_BOUGHT_BEFORE({ n: past.annate.length })}
+            </p>
+          )}
+        </Section>
       )}
 
       {objective && (

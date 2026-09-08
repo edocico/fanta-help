@@ -427,7 +427,7 @@ function Grid({
         cells.A.overflow.length >
         0 && (
         <p className="mt-3 text-base text-fg">
-          Alcuni giocatori sono oltre gli slot del loro ruolo: gli slot della lega sono stati
+          Alcuni giocatori sono oltre gli slot del loro ruolo: gli slot dell’annata sono stati
           abbassati dopo. Toglili o rialza gli slot.
         </p>
       )}

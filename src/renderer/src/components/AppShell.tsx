@@ -69,7 +69,7 @@ export default function AppShell(): JSX.Element {
           <NavLink
             to={`/lega/${openId}`}
             className="rounded-md border border-line px-2 py-1 text-base leading-none text-fg-muted hover:text-fg"
-            aria-label="torna alla lega"
+            aria-label="torna all’annata"
           >
             ←
           </NavLink>
@@ -96,6 +96,14 @@ export default function AppShell(): JSX.Element {
 }
 
 
+/**
+ * Two words on purpose, and the split is the vocabulary of the phase.
+ *
+ * The list holds *annate* — one row per `league`, drawn as
+ * «Fanta fotta · 2026-27» — so the picker and its placeholder say
+ * «annata». The `+` beside it opens the wizard, which creates a *lega*:
+ * that gesture keeps the container word.
+ */
 function LeaguePicker({ leagues }: { leagues: LeagueSummary[] }): JSX.Element {
   const navigate = useNavigate()
   const setActive = useLeagueStore((s) => s.setActiveLeague)
@@ -112,12 +120,17 @@ function LeaguePicker({ leagues }: { leagues: LeagueSummary[] }): JSX.Element {
           setActive(id)
           navigate(`/lega/${id}`)
         }}
-        aria-label="lega attiva"
+        aria-label="annata attiva"
       >
-        {leagues.length === 0 && <option value="">nessuna lega</option>}
+        {leagues.length === 0 && <option value="">nessuna annata</option>}
+        {/* Nome e annata, sempre. Dalla fase multi-annata due righe di
+            `league.list` possono avere lo stesso nome — sono due anni della
+            stessa lega — e senza l'anno il menu offrirebbe due voci identiche.
+            `seasonId` e non `seasonLabel`: la barra è larga `w-52` e il `select`
+            tronca, quindi «Serie A 2026/27» si mangerebbe il nome. */}
         {leagues.map((l) => (
           <option key={l.id} value={l.id}>
-            {l.name}
+            {l.name} · {l.seasonId}
           </option>
         ))}
       </select>

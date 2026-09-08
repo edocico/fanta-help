@@ -13,7 +13,7 @@ import {
 import { raise } from '@shared/errors'
 import type { LeagueDetail, LeagueSummary } from '@shared/types'
 import type { Db } from '../db/client'
-import { fantaTeam, league, leagueSlot, purchase, season } from '../db/schema'
+import { fantaTeam, league, leagueSlot, purchase, season, teamLineage } from '../db/schema'
 
 /**
  * Leagues and their teams, T11.
@@ -50,21 +50,30 @@ function slotsOf(on: Reader, leagueId: number): Record<ClassicRole, number> {
   return slots
 }
 
+/**
+ * The league's teams in turn order, each with its ancestor if it has one.
+ *
+ * A left join and not a second query: `team_lineage` has at most one row per
+ * team — `team_id` is its primary key — so the join cannot multiply rows, and a
+ * team with no ancestor is exactly the case the left join answers with null.
+ */
 function teamsOf(on: Reader, leagueId: number): LeagueDetail['teams'] {
   return on
-    .select()
+    .select({ team: fantaTeam, carriedFromTeamId: teamLineage.carriedFromTeamId })
     .from(fantaTeam)
+    .leftJoin(teamLineage, eq(teamLineage.teamId, fantaTeam.id))
     .where(eq(fantaTeam.leagueId, leagueId))
     .orderBy(fantaTeam.orderIndex)
     .all()
-    .map((t) => ({
-      id: t.id,
-      uuid: t.uuid,
-      name: t.name,
-      manager: t.manager,
-      color: t.color,
-      isMine: t.isMine === 1,
-      orderIndex: t.orderIndex,
+    .map((r) => ({
+      id: r.team.id,
+      uuid: r.team.uuid,
+      name: r.team.name,
+      manager: r.team.manager,
+      color: r.team.color,
+      isMine: r.team.isMine === 1,
+      orderIndex: r.team.orderIndex,
+      carriedFromTeamId: r.carriedFromTeamId,
     }))
 }
 

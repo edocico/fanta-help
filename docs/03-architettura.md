@@ -256,9 +256,9 @@ I codici sono la traduzione diretta della tabella dei casi limite del documento 
 | `TEAM_NAME_TAKEN` | C'è già una squadra che si chiama {name} |
 | `TOO_FEW_TEAMS` | Servono almeno due squadre. |
 | `TOO_MANY_MINE` | Una sola squadra può essere la tua. |
-| `LEAGUE_SEASON_MISSING` | La stagione {seasonId} non è installata. Importa il listone prima di creare la lega. |
-| `LEAGUE_HAS_PURCHASES` | Questa lega ha {n} acquisti: toglili dalla revisione prima di cancellarla. |
-| `LEAGUE_MISSING` / `TEAM_MISSING` | Questa lega / questa squadra non esiste più. |
+| `LEAGUE_SEASON_MISSING` | La stagione {seasonId} non è installata. Importa il listone prima di creare l’annata. |
+| `LEAGUE_HAS_PURCHASES` | Questa annata ha {n} acquisti: toglili dalla revisione prima di cancellarla. |
+| `LEAGUE_MISSING` / `TEAM_MISSING` | Questa annata / questa squadra non esiste più. |
 
 Le prime otto righe traducono la tabella dei casi limite del documento 2, che
 parla dell'asta. Le sette aggiunte in coda sono di T11 e arrivano da prima
@@ -272,7 +272,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-52, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+63, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
 (`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
 confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
 lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
@@ -284,7 +284,11 @@ listone.pick            listone.preview         listone.import
 folder.pick             folder.preview          folder.import
 league.list             league.get              league.create           league.update
 league.delete
+series.list             series.create           series.rename           series.delete
+series.attach           series.detach           series.priceHistory
+series.spending         series.rebuys
 team.create             team.update             team.delete             team.reorder
+team.pair               team.unpair
 player.list
 target.list             target.upsert           target.delete
 plan.list               plan.create             plan.delete
@@ -298,11 +302,19 @@ snapshot.exportJson     snapshot.exportXlsx
 update.check            update.download         update.install          update.state
 ```
 
+**I due canali dei confronti leggono da due posti diversi, ed è voluto.** `series.spending`
+parte dagli snapshot — la spec sceglie di confrontare solo le annate cristallizzate — mentre
+`series.rebuys` legge il database, perché «chi ce l'aveva l'anno scorso» è una domanda che si fa
+mentre l'asta è aperta. Le due intestazioni di colonna lo dicono con due parole diverse,
+«ancora aperta» e «in corso».
+
 **Cinque nomi previsti ma non ancora canali.** `app.settings.get` e `app.settings.set` sono la chiave API con la quota residua, promessa da T21. `availability.list`, `availability.refresh` e `availability.status` sono il servizio `availability` di T19 (documento 4 §7, qui al §5), che aggancia `player_external_id` e scrive in `player_availability`: oggi non esiste un file sotto `src/` che lo faccia. Non sono nell'elenco sopra perché quell'elenco è ciò che `contracts.ts` registra oggi, non il piano — ma sono lavoro dichiarato, non un buco.
 
 **Due correzioni da T12.** `plan.get` non esiste: `plan.list` torna i piani interi con le loro caselle, perché il confronto affiancato del documento 2 §4.7 ne vuole due insieme e un piano è al massimo una rosa. `plan.updateItem` invece è stato aggiunto: ri-prezzare una casella è il gesto per cui un piano esiste — «e se va a sessanta?» — e senza quel canale l'unico modo sarebbe svuotarla e rifarla.
 
 **Le transizioni di stato hanno canali propri.** `auction.start` e `auction.close` non sono un `league.setStatus` generico, perché ognuna porta effetti collaterali diversi: la prima blocca il regolamento e il reimport del listone, la seconda calcola le anomalie e apre la revisione. Un canale generico li nasconderebbe dietro un aggiornamento di campo.
+
+**Gli otto canali dei gesti della lega multi-annata vengono in coppie**, perché ogni gesto è rifattibile: `series.create`/`series.delete`, `series.attach`/`series.detach`, `team.pair`/`team.unpair`, più `series.rename` e `series.list` che non hanno inverso. I tre di lettura — `series.priceHistory`, `series.spending`, `series.rebuys` — non ne hanno perché non scrivono. `series.delete` e `series.detach` non sono innocui: entrambi possono lasciare in piedi fili fra annate che non appartengono più alla stessa lega, cioè rendere **falsa a posteriori** l'invariante 19. Li sciolgono nella stessa transazione, e li contano nella conferma.
 
 `auction.assign` e `auction.undo` restituiscono l'intero stato d'asta aggiornato, non solo la riga toccata. Costa qualche kilobyte e toglie di mezzo una categoria di bug da stato disallineato.
 

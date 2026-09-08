@@ -76,7 +76,7 @@ export const glossary = {
   'qt.': {
     full: 'Quotazione attuale',
     explains:
-      'Quanto vale oggi sul listone. Non è il prezzo da cui parte l’asta: quello è la puntata minima della lega.',
+      'Quanto vale oggi sul listone. Non è il prezzo da cui parte l’asta: quello è la puntata minima dell’annata.',
   },
   /* Disegnata solo nel pannello di dettaglio, e solo quando è diversa
      dall’attuale. È una chiave e non un qualificatore appiccicato a `qt.`
@@ -116,7 +116,7 @@ export const glossary = {
   'pr.': {
     full: 'Prezzo atteso',
     explains:
-      'Quanto dovrebbe costare, dividendo i crediti della lega fra i giocatori che entrano in rosa.',
+      'Quanto dovrebbe costare, dividendo i crediti dell’annata fra i giocatori che entrano in rosa.',
   },
   'tit.': {
     full: 'Titolarità',

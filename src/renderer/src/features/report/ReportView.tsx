@@ -407,7 +407,7 @@ function Report({
           </button>
         ) : (
           <p className="ml-auto text-sm text-fg-muted">
-            La lega è aperta in revisione: questo è il resoconto di com’era.
+            L’annata è aperta in revisione: questo è il resoconto di com’era.
           </p>
         )}
         {refusal !== null && <p className="w-full text-base text-blocking">{refusal}</p>}

@@ -44,3 +44,31 @@ export type AuctionLogEntry = Output<'auction.history'>[number]
 export type SnapshotSummary = Output<'snapshot.list'>[number]
 /** La stessa col file dentro: `snapshot.get` risponde null per una lega che non ne ha. */
 export type SnapshotDetail = NonNullable<Output<'snapshot.get'>>
+
+/**
+ * Una lega pluriennale e le sue annate, Fase 9.
+ *
+ * `LeagueSeries` è il contenitore — quello che a schermo si chiama «lega» — e
+ * `SeriesAnnata` una delle righe `league` che ci stanno dentro, cioè quello che
+ * a schermo si chiama «annata». La divergenza fra il nome in codice e la parola
+ * a schermo è deliberata e la spiega la spec §8: rinominare 414 righe di
+ * `leagueId` per un sinonimo costerebbe quanto lo split senza comprarne niente.
+ */
+export type LeagueSeries = Output<'series.list'>[number]
+export type SeriesAnnata = LeagueSeries['annate'][number]
+
+/** Il prezzo storico del confronto 3: le annate precedenti e cosa ci si è speso. */
+export type PriceHistory = Output<'series.priceHistory'>
+export type PastPrice = PriceHistory['prices'][number]
+
+/** La matrice della spesa per reparto, spec §7 confronto 1. */
+export type SeriesSpending = Output<'series.spending'>
+export type AnnataColumn = SeriesSpending['annate'][number]
+export type SpendingRow = SeriesSpending['rows'][number]
+export type SpendingCell = SpendingRow['cells'][number]
+/** Una squadra che non è estremo di nessun filo: la vista la nomina. */
+export type UnpairedTeam = SeriesSpending['unpaired'][number]
+
+/** I giocatori ricomprati, spec §7 confronto 2. */
+export type SeriesRebuys = Output<'series.rebuys'>
+export type RebuyLine = SeriesRebuys['rows'][number]

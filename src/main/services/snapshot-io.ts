@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, ne, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import type { Input, Output } from '@shared/contracts'
-import type { ClassicRole } from '@shared/domain'
+import { canCarryFrom, type ClassicRole } from '@shared/domain'
 import { appError, DomainError, raise } from '@shared/errors'
 import { snapshotFile, SNAPSHOT_FORMAT_VERSION, type SnapshotFile } from '@shared/snapshot'
 import type { CellValue } from '@shared/sheet'
@@ -9,7 +10,17 @@ import { workbookSheets } from '@shared/workbook'
 import type { Db } from '../db/client'
 import { log } from './log'
 import { readSnapshot } from './snapshot'
-import { fantaTeam, league, leagueSlot, leagueSnapshot, player, purchase, season } from '../db/schema'
+import {
+  fantaTeam,
+  league,
+  leagueSeries,
+  leagueSlot,
+  leagueSnapshot,
+  player,
+  purchase,
+  season,
+  teamLineage,
+} from '../db/schema'
 
 /**
  * Export e import di una sessione, documento 2 §4.11 e documento 1 §2.
@@ -49,7 +60,7 @@ export function fileNameFor(leagueName: string, version: number, extension: stri
       .replace(/[^A-Za-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .toLowerCase()
-      .slice(0, 40) || 'lega'
+      .slice(0, 40) || 'annata'
   return `${slug}-v${version}.${extension}`
 }
 
@@ -213,8 +224,13 @@ function inspect(
    * silenzio, e ricristallizzando uscirebbe un'impronta diversa da quella del
    * file — cioè il contrario di ciò per cui l'export esiste.
    *
-   * Non si vedeva provandolo: il database di sviluppo ha una stagione sola, e
-   * con una sola la query sbagliata dà la risposta giusta.
+   * E si vede provandolo, al contrario di quel che questa riga ha detto fino
+   * all'8 settembre 2026: il database di sviluppo ha **quattro** stagioni
+   * (2023-24 → 2026-27), 2186 righe `player` e 595 `identity_key` presenti in
+   * più di una — quindi senza il filtro la mappa qui sotto terrebbe davvero la
+   * riga dell'anno sbagliato. Si rimisura senza `sqlite3`, che qui non è
+   * installato: `node:sqlite` sulla copia di `~/.config/Fanta Help (dev)/`,
+   * portandosi dietro anche `-wal` e `-shm` o il file si dichiara corrotto.
    */
   const keys = [...new Set(file.purchases.map((p) => p.playerIdentityKey))]
   const roles = new Map<string, string>()
@@ -271,10 +287,238 @@ function inspect(
   }
 }
 
+/* ------------------------------------------------------- i fili fra annate */
+
+/**
+ * Un filo di appaiamento visto dalle due estremità, con l'annata di ciascuna.
+ *
+ * Per **uuid** e non per id, ed è tutto il punto: `importSnapshot` cancella la
+ * riga `league` e la ricrea, quindi le squadre della lega sostituita prendono
+ * id nuovi. `fanta_team.uuid` è uno dei quattro campi che lo snapshot porta
+ * (`snapshotTeam` in `shared/snapshot.ts`), è stabile fra le due macchine, ed è
+ * il solo ponte fra la squadra di prima e quella di dopo.
+ *
+ * Le due annate viaggiano insieme al filo perché l'invariante 19 le confronta,
+ * e rileggerle una per filo sarebbe una query dentro un ciclo per un dato che
+ * la join ha già in mano.
+ */
+type Thread = {
+  teamId: number
+  teamUuid: string
+  teamLeagueId: number
+  teamSeriesId: number | null
+  teamSeasonId: string
+  ancestorId: number
+  ancestorUuid: string
+  ancestorLeagueId: number
+  ancestorSeriesId: number | null
+  ancestorSeasonId: string
+  createdAt: number
+}
+
+// `team_lineage` è una tabella che punta due volte a `fanta_team`, e ognuna
+// delle due porta con sé la sua `league`: senza alias la stessa tabella
+// comparirebbe quattro volte nella FROM con lo stesso nome.
+const heir = alias(fantaTeam, 'heir')
+const forebear = alias(fantaTeam, 'forebear')
+const heirLeague = alias(league, 'heir_league')
+const forebearLeague = alias(league, 'forebear_league')
+
+/**
+ * I fili che toccano le squadre di questa annata, da un lato o dall'altro.
+ *
+ * Tutti e due i lati, e non solo quelli in entrata: `team_lineage` ha
+ * `ON DELETE cascade` su `team_id` **e** su `carried_from_team_id`, quindi
+ * cancellare questa lega si porta via anche il filo di un'annata successiva che
+ * a una sua squadra ci puntava. È la metà che si dimentica, perché la riga che
+ * sparisce non appartiene alla lega che stai sostituendo.
+ */
+function threadsTouching(db: Pick<Db, 'select'>, leagueId: number): Thread[] {
+  return db
+    .select({
+      teamId: heir.id,
+      teamUuid: heir.uuid,
+      teamLeagueId: heir.leagueId,
+      teamSeriesId: heirLeague.seriesId,
+      teamSeasonId: heirLeague.seasonId,
+      ancestorId: forebear.id,
+      ancestorUuid: forebear.uuid,
+      ancestorLeagueId: forebear.leagueId,
+      ancestorSeriesId: forebearLeague.seriesId,
+      ancestorSeasonId: forebearLeague.seasonId,
+      createdAt: teamLineage.createdAt,
+    })
+    .from(teamLineage)
+    .innerJoin(heir, eq(heir.id, teamLineage.teamId))
+    .innerJoin(forebear, eq(forebear.id, teamLineage.carriedFromTeamId))
+    .innerJoin(heirLeague, eq(heirLeague.id, heir.leagueId))
+    .innerJoin(forebearLeague, eq(forebearLeague.id, forebear.leagueId))
+    .where(or(eq(heir.leagueId, leagueId), eq(forebear.leagueId, leagueId)))
+    .all()
+}
+
+/**
+ * L'annata sostituita **come sarà dopo l'import**: l'unica cosa che i fili
+ * guardano.
+ *
+ * `leagueId` è il vecchio id nell'anteprima e il nuovo nell'import, e la
+ * differenza non cambia nessuna risposta: `canCarryFrom` lo usa solo per
+ * confrontare le due estremità **fra loro**, e ciascuna delle due letture è
+ * coerente con sé stessa. `oldLeagueId` invece resta quello di prima, perché
+ * serve a riconoscere quale estremità del filo sta nella lega che sparisce.
+ *
+ * `seasonId` viene dal **file**, non dalla riga locale: un file con lo stesso
+ * uuid può portare un'altra stagione, ed è proprio il caso in cui un filo
+ * legittimo smette di esserlo.
+ */
+type Rebuilt = {
+  leagueId: number
+  oldLeagueId: number
+  seriesId: number | null
+  seasonId: string
+  /** Gli uuid delle squadre che il file riporta: chi non c'è, non torna. */
+  uuids: Set<string>
+}
+
+function rebuilt(
+  replaced: { id: number; seriesId: number | null },
+  file: SnapshotFile,
+  newLeagueId: number,
+): Rebuilt {
+  return {
+    leagueId: newLeagueId,
+    oldLeagueId: replaced.id,
+    seriesId: replaced.seriesId,
+    seasonId: file.league.seasonId,
+    uuids: new Set(file.teams.map((t) => t.uuid)),
+  }
+}
+
+/**
+ * Il filo regge la sostituzione?
+ *
+ * Due modi di non reggere, contati insieme perché a schermo sono la stessa
+ * frase. Il primo: l'estremità che sta nella lega sostituita non è fra le
+ * squadre del file, quindi dopo l'import quella squadra non esiste più — è il
+ * caso della squadra sciolta o rinominata via export. Il secondo: la squadra
+ * torna, ma il file porta un'altra stagione per l'annata, e allora l'antenata
+ * può non essere più precedente. La seconda regola non è scritta qui: la decide
+ * `canCarryFrom` in `domain.ts`, che è l'invariante 19 e ha i suoi test.
+ */
+function threadHolds(thread: Thread, after: Rebuilt): boolean {
+  const side = (
+    leagueId: number,
+    uuid: string,
+    seriesId: number | null,
+    seasonId: string,
+  ): { leagueId: number; seriesId: number | null; seasonId: string } | null => {
+    if (leagueId !== after.oldLeagueId) return { leagueId, seriesId, seasonId }
+    if (!after.uuids.has(uuid)) return null
+    return { leagueId: after.leagueId, seriesId: after.seriesId, seasonId: after.seasonId }
+  }
+
+  const team = side(thread.teamLeagueId, thread.teamUuid, thread.teamSeriesId, thread.teamSeasonId)
+  const ancestor = side(
+    thread.ancestorLeagueId,
+    thread.ancestorUuid,
+    thread.ancestorSeriesId,
+    thread.ancestorSeasonId,
+  )
+  if (team === null || ancestor === null) return false
+  return canCarryFrom(team, ancestor).ok
+}
+
+/**
+ * I due numeri che l'anteprima stampa, con la stessa funzione che l'import
+ * esegue.
+ *
+ * Come `inspect` per i giocatori: due conti scritti separatamente sono due
+ * conti, e la schermata prometterebbe un numero che l'import poi non rispetta.
+ */
+function threadCount(
+  replaced: { id: number; seriesId: number | null; threads: readonly Thread[] },
+  file: SnapshotFile,
+  newLeagueId: number,
+): { pairings: number; pairingsBroken: number } {
+  const after = rebuilt(replaced, file, newLeagueId)
+  return {
+    pairings: replaced.threads.length,
+    pairingsBroken: replaced.threads.filter((t) => !threadHolds(t, after)).length,
+  }
+}
+
+/**
+ * L'annata che il file porta entra in una lega che ha già quella stagione?
+ *
+ * `idx_series_season` è UNIQUE su `(series_id, season_id)`, e il file può
+ * portare una stagione diversa da quella della riga che sostituisce: l'uuid è
+ * lo stesso, la stagione no. Non è un caso di scuola per il fatto che l'app non
+ * produce file simili — un import esiste per leggere file che non ha scritto
+ * lui, ed è la stessa ragione che ha fatto nascere `incoherent` qui sopra.
+ *
+ * Senza questa guardia il vincolo scatterebbe da **dentro** la transazione,
+ * come `UNIQUE constraint failed`, e arriverebbe al renderer come `UNKNOWN` —
+ * «Qualcosa non ha funzionato» — dopo che l'anteprima aveva dichiarato il file
+ * buono. È la convenzione «Errori» del CLAUDE.md parola per parola: se una
+ * tabella ha un UNIQUE, lo schema che la alimenta deve averlo.
+ *
+ * **Torna il rifiuto, non lo lancia**, e vale per tutti e due i suoi rami.
+ * La chiama anche `previewSnapshot`, che di mestiere *mostra* perché un file
+ * non entrerebbe e non fallisce mai: un `raise` qui ucciderebbe l'anteprima
+ * con un'eccezione proprio nel caso per cui il codice esiste. Il ramo
+ * `SERIES_MISSING` è quello stretto — la serie cancellata fra la lettura di
+ * `existing` e questa, che `ON DELETE set null` rende impossibile da lasciare
+ * scritta ma non da vedere a metà — e lanciarlo dall'anteprima sarebbe l'unico
+ * modo che quel caso ha di arrivare al renderer come `UNKNOWN`. Chi scrive
+ * — `importSnapshot` — lo rilancia lui come `DomainError`, che è già la sua
+ * forma per il rifiuto di `inspect`.
+ */
+function seriesConflict(
+  db: Pick<Db, 'select'>,
+  replaced: { id: number; seriesId: number | null },
+  file: SnapshotFile,
+): ReturnType<typeof appError> | null {
+  if (replaced.seriesId === null) return null
+
+  const clash = db
+    .select({ id: league.id })
+    .from(league)
+    .where(
+      and(
+        eq(league.seriesId, replaced.seriesId),
+        eq(league.seasonId, file.league.seasonId),
+        ne(league.id, replaced.id),
+      ),
+    )
+    .get()
+  if (!clash) return null
+
+  const series = db
+    .select({ name: leagueSeries.name })
+    .from(leagueSeries)
+    .where(eq(leagueSeries.id, replaced.seriesId))
+    .get()
+  if (!series) return appError('SERIES_MISSING')
+
+  return appError('SEASON_TAKEN_IN_SERIES', {
+    seasonId: file.league.seasonId,
+    name: series.name,
+  })
+}
+
 /** La lega locale che questo file sostituirebbe, se c'è. */
-function existing(db: Pick<Db, 'select'>, uuid: string) {
+type Replaced = {
+  id: number
+  name: string
+  seriesId: number | null
+  purchases: number
+  versions: number
+  threads: Thread[]
+}
+
+function existing(db: Pick<Db, 'select'>, uuid: string): Replaced | null {
   const row = db
-    .select({ id: league.id, name: league.name })
+    .select({ id: league.id, name: league.name, seriesId: league.seriesId })
     .from(league)
     .where(eq(league.uuid, uuid))
     .get()
@@ -286,7 +530,14 @@ function existing(db: Pick<Db, 'select'>, uuid: string) {
     .from(leagueSnapshot)
     .where(eq(leagueSnapshot.leagueId, row.id))
     .all().length
-  return { id: row.id, name: row.name, purchases, versions }
+  return {
+    id: row.id,
+    name: row.name,
+    seriesId: row.seriesId,
+    purchases,
+    versions,
+    threads: threadsTouching(db, row.id),
+  }
 }
 
 export async function previewSnapshot(
@@ -296,6 +547,19 @@ export async function previewSnapshot(
   const file = await readSnapshotFile(input.filePath)
   const { missing, refusal } = inspect(file, ctx.db)
   const replaced = existing(ctx.db, file.league.uuid)
+
+  // L'id nuovo qui non esiste — non si sta inserendo niente — e il vecchio dà
+  // le stesse risposte: `threadHolds` lo usa solo per confrontare le due
+  // estremità fra loro.
+  const replaces =
+    replaced === null
+      ? null
+      : {
+          name: replaced.name,
+          purchases: replaced.purchases,
+          versions: replaced.versions,
+          ...threadCount(replaced, file, replaced.id),
+        }
 
   return {
     file: input.filePath,
@@ -309,12 +573,12 @@ export async function previewSnapshot(
     purchases: file.purchases.length,
     missing: missing.slice(0, NAMES_SHOWN),
     missingTotal: missing.length,
-    replaces: replaced && {
-      name: replaced.name,
-      purchases: replaced.purchases,
-      versions: replaced.versions,
-    },
-    refusal,
+    replaces,
+    // I rifiuti di `inspect` per primi: parlano del file, e un file illeggibile
+    // rende irrilevante dove finirebbe. `seriesConflict` torna un rifiuto e non
+    // lo lancia mai, che è ciò che permette a questa riga di esistere: una
+    // anteprima risponde, anche quando la risposta è un no.
+    refusal: refusal ?? (replaced === null ? null : seriesConflict(ctx.db, replaced, file)),
   }
 }
 
@@ -330,6 +594,15 @@ export async function previewSnapshot(
  * Il backup viene prima, ed è quello con la rotazione a dieci che usa l'import
  * del listone: sostituire una lega cancella acquisti e versioni locali, e
  * l'unica rete sotto è quella.
+ *
+ * **La cancellazione tocca più di quello che questo file scrive.** La cascata
+ * porta via squadre, acquisti, obiettivi, piani e snapshot — e da quando esiste
+ * la lega pluriennale anche il `series_id` dell'annata e ogni riga di
+ * `team_lineage` che tocchi una sua squadra, in entrata *o* in uscita, perché
+ * `ON DELETE cascade` sta su tutti e due i lati. Quelle due cose il file non le
+ * porta: non sono nel formato, e il formato non cambia. Si leggono qui prima
+ * della cancellazione, per uuid, e si riscrivono dopo l'inserimento — quelle
+ * che ancora reggono. Le altre l'anteprima le ha già contate.
  */
 export async function importSnapshot(
   input: Input<'snapshot.import'>,
@@ -343,7 +616,30 @@ export async function importSnapshot(
 
   return ctx.db.transaction((tx) => {
     const replaced = existing(tx, file.league.uuid)
-    // La cascata porta via squadre, acquisti, obiettivi, piani e snapshot.
+
+    /**
+     * Rivalidata qui e non solo nell'anteprima.
+     *
+     * Fra le due c'è `ctx.backup()`, che è un `await`, e `ipcMain.handle` non
+     * serializza le invoke: una guardia separata dalla sua scrittura da
+     * un'attesa protegge il passato. È la convenzione «Scrittura» del
+     * CLAUDE.md, e qui il passato è una lega che nel frattempo può essere stata
+     * attaccata a una serie da un'altra finestra.
+     *
+     * `seriesConflict` torna il rifiuto perché l'anteprima lo mostra; qui, dove
+     * si scrive, va lanciato — è la stessa forma che la riga sopra dà al
+     * rifiuto di `inspect`.
+     */
+    if (replaced) {
+      const clash = seriesConflict(tx, replaced, file)
+      if (clash) throw new DomainError(clash)
+    }
+
+    // Letti **prima** della cancellazione: dopo non esistono più.
+    const threads = replaced ? replaced.threads : []
+    const seriesId = replaced ? replaced.seriesId : null
+    const oldLeagueId = replaced ? replaced.id : 0
+
     if (replaced) tx.delete(league).where(eq(league.id, replaced.id)).run()
 
     const now = Date.now()
@@ -353,6 +649,20 @@ export async function importSnapshot(
         uuid: file.league.uuid,
         name: file.league.name,
         seasonId: file.league.seasonId,
+        /**
+         * La serie torna dov'era, e nell'INSERT invece che in un UPDATE dopo.
+         *
+         * Siamo dentro la transazione, quindi le due strade sono la stessa cosa
+         * per chiunque guardi da fuori; una scrittura sola però non lascia una
+         * riga che per un istante non appartiene a nessuna lega, e non c'è un
+         * secondo statement che un domani qualcuno possa spostare fuori.
+         *
+         * `idx_series_season` non può scattare qui: la riga omonima è stata
+         * cancellata in questa stessa transazione, e l'altra annata della
+         * stessa serie sulla stessa stagione l'ha già rifiutata
+         * `seriesConflict` col proprio codice.
+         */
+        seriesId,
         mode: file.league.mode,
         auctionFormat: file.league.auctionFormat,
         budget: file.league.budget,
@@ -392,6 +702,29 @@ export async function importSnapshot(
         .returning({ id: fantaTeam.id })
         .get().id
       teamIds.set(team.uuid, id)
+    }
+
+    /**
+     * I fili ricuciti, dopo che le squadre hanno ripreso un id.
+     *
+     * `createdAt` è quello originale e non `now`: l'appaiamento è stato deciso
+     * quel giorno, e un import non è una decisione nuova.
+     */
+    let rewired = 0
+    for (const thread of threads) {
+      if (!threadHolds(thread, rebuilt({ id: oldLeagueId, seriesId }, file, leagueId))) continue
+      const teamId =
+        thread.teamLeagueId === oldLeagueId ? teamIds.get(thread.teamUuid) : thread.teamId
+      const carriedFromTeamId =
+        thread.ancestorLeagueId === oldLeagueId
+          ? teamIds.get(thread.ancestorUuid)
+          : thread.ancestorId
+      // Nessuno dei due può mancare: `threadHolds` ha già preteso che l'uuid
+      // dell'estremità sostituita sia fra le squadre del file, e ogni squadra
+      // del file è appena stata inserita qui sopra.
+      if (teamId === undefined || carriedFromTeamId === undefined) raise('SNAPSHOT_INVALID')
+      tx.insert(teamLineage).values({ teamId, carriedFromTeamId, createdAt: thread.createdAt }).run()
+      rewired += 1
     }
 
     let sequence = 0
@@ -447,6 +780,11 @@ export async function importSnapshot(
         contentHash: file.snapshot.contentHash,
         purchases: file.purchases.length,
         replaced: replaced !== null,
+        // Nel registro e non nel report: il renderer naviga via subito dopo, e
+        // «quanti appaiamenti ha sciolto quell'import di settembre» è una
+        // domanda che si fa mesi dopo, guardando la cronologia.
+        pairings: rewired,
+        pairingsBroken: threads.length - rewired,
       },
       // L'istanza che sta importando, non un uuid fabbricato qui: su un progetto
       // che esiste per spostare sessioni fra due macchine, «quale macchina ha

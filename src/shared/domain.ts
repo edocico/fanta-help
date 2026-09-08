@@ -1777,3 +1777,408 @@ export function callRound(input: {
 
   return { current, roles, mineId }
 }
+
+/* --------------------------------------- the multi-annata league, spec §5 */
+
+/**
+ * Whether a team may declare itself the continuation of another, and if not,
+ * which of the four reasons applies.
+ *
+ * A discriminated union rather than a boolean because the four refusals are four
+ * different sentences: `errors.ts` maps them onto `CARRY_SAME_LEAGUE`,
+ * `CARRY_NO_SERIES`, `CARRY_OTHER_SERIES` and `CARRY_NOT_EARLIER`, and a caller
+ * that could only say "no" would have to guess which.
+ */
+export type CarryCheck =
+  | { ok: true }
+  | { ok: false; reason: 'same-league' | 'no-series' | 'other-series' | 'not-earlier' }
+
+/**
+ * Invariant 19, the pure half: the ancestor of a team belongs to an **earlier
+ * annata of the same league**.
+ *
+ * SQLite cannot express this — a `CHECK` admits no subquery — so it lives in
+ * code, which means it can go silent. What the caller supplies is two rows'
+ * worth of facts, read from `fanta_team` joined to `league`; the reading stays in
+ * `services/lineage.ts` and happens **inside** the transaction, because a guard
+ * separated from its write by an `await` protects the past.
+ *
+ * The order of the guards is part of the contract, not an accident:
+ *
+ * - `same-league` first, so two teams of the same annata are told they are the
+ *   same annata rather than sent off to create a series they do not need.
+ * - `no-series` before the comparison, because `null !== null` is **false**: two
+ *   leagues that belong to no series at all would otherwise pass the series
+ *   check and be treated as relatives. That is the one wrong answer here that
+ *   would be a wrong answer in the permissive direction.
+ * - `>=` and not `>` on the seasons: two annate of one league can never share a
+ *   season (invariant 18, `idx_series_season`), and if one day they did — a
+ *   series recomposed by hand — an ancestor from the same season is still not an
+ *   ancestor.
+ *
+ * Season ids are compared as strings on purpose: `season_id` is fixed-width
+ * `YYYY-YY` (document 4 §3), so lexicographic order **is** chronological order,
+ * and `seasonWindow` above already relies on the same property.
+ */
+export function canCarryFrom(
+  team: { leagueId: number; seriesId: number | null; seasonId: string },
+  ancestor: { leagueId: number; seriesId: number | null; seasonId: string },
+): CarryCheck {
+  if (team.leagueId === ancestor.leagueId) return { ok: false, reason: 'same-league' }
+  if (team.seriesId === null || ancestor.seriesId === null) return { ok: false, reason: 'no-series' }
+  if (team.seriesId !== ancestor.seriesId) return { ok: false, reason: 'other-series' }
+  if (ancestor.seasonId >= team.seasonId) return { ok: false, reason: 'not-earlier' }
+  return { ok: true }
+}
+
+/**
+ * The season "Continua l'anno prossimo" preselects: the most recent installed
+ * listone this league does **not** already have, or `null` when there is none.
+ *
+ * Not "the most recent installed", which is the natural mistake and produces, in
+ * the normal case, exactly the state invariant 18 forbids: when a 2026-27
+ * auction ends the 2027-28 listone is not out yet, so the most recent installed
+ * season is the very one being continued. A unique-index violation would reach
+ * the renderer as `UNKNOWN`; `null` reaches it as `NO_NEXT_SEASON`, which says
+ * what to do — import the listone first.
+ *
+ * It can hand back a season **earlier** than the one being continued, and that is
+ * deliberate: `series.attach` puts an existing annata into a league, so filling a
+ * hole backwards is a legitimate gesture. The only thing forbidden is repeating a
+ * season the league already has.
+ *
+ * `installed` is expected ascending and is not sorted here. That is the contract
+ * `dataset.list` already keeps — its own comment says "callers take the last one
+ * as the most recent", and four call sites do — and a defensive `sort()` no test
+ * could ever see fail would be a line that means nothing.
+ */
+export function nextSeasonFor(installed: readonly string[], taken: readonly string[]): string | null {
+  for (let i = installed.length - 1; i >= 0; i -= 1) {
+    const season = installed[i]
+    if (!taken.includes(season)) return season
+  }
+  return null
+}
+
+/* ------------------------------------------------------------ home groups */
+
+/**
+ * One row of the Home: either a league outside any series, or a league with
+ * its annate.
+ *
+ * `leagueIds` sits inside the group rather than a list of objects because the
+ * Home already has `league.list` in hand: duplicating a league's columns here
+ * would mean two copies of the same row that can drift apart between one query
+ * and the next.
+ */
+export type HomeGroup =
+  | { kind: 'league'; leagueId: number }
+  | { kind: 'series'; seriesId: number; name: string; leagueIds: number[] }
+
+/**
+ * The Home's list, grouped by league.
+ *
+ * Four rules, and each is a choice:
+ *
+ * 1. **A league outside any series stays a single row**, at the position
+ *    `league.list` gives it — that is, last-touched order. That is the spec
+ *    §6 promise: "identical to today".
+ * 2. **A group appears at the position of its most recently touched annata**,
+ *    i.e. the minimum index among its annate. So the league someone is
+ *    working on stays on top the way its one annata used to before this
+ *    phase.
+ * 3. **A group with no annate appears first**, ahead of every row. Not
+ *    aesthetics: it is the one state where the user has something to do and
+ *    no row reminding them of it, and at the bottom of the list they would
+ *    only see it by scrolling. The negative `at` values are distinct from
+ *    each other, so they preserve `series.list`'s own order.
+ * 4. **Inside a group the annate run from most recent to oldest**, ordered on
+ *    `seasonId`. The string comparison is enough and is not a lucky
+ *    coincidence: the shape is fixed to `\d{4}-\d{2}` by `league.create`, so
+ *    '2027-28' > '2026-27' lexicographically for every pair the app can ever
+ *    write.
+ *
+ * An annata naming a league absent from `leagues` gets **dropped, and the
+ * group survives**: the two queries settle at two different moments, and for
+ * one frame after a `league.delete` the series still names the vanished
+ * annata. Dropping the whole group would flash away a league that still
+ * exists.
+ */
+export function groupHome(
+  leagues: readonly { id: number }[],
+  series: readonly {
+    id: number
+    name: string
+    annate: readonly { leagueId: number; seasonId: string }[]
+  }[],
+): HomeGroup[] {
+  const position = new Map<number, number>()
+  leagues.forEach((l, i) => position.set(l.id, i))
+
+  const placed: { at: number; group: HomeGroup }[] = []
+  const grouped = new Set<number>()
+
+  series.forEach((s, i) => {
+    const annate = s.annate
+      .filter((a) => position.has(a.leagueId))
+      .slice()
+      .sort((a, b) => (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0))
+
+    for (const a of annate) grouped.add(a.leagueId)
+
+    placed.push({
+      at:
+        annate.length === 0
+          ? i - series.length // always negative, so ahead of every `leagues` index
+          : Math.min(...annate.map((a) => position.get(a.leagueId)!)),
+      group: {
+        kind: 'series',
+        seriesId: s.id,
+        name: s.name,
+        leagueIds: annate.map((a) => a.leagueId),
+      },
+    })
+  })
+
+  for (const l of leagues) {
+    if (grouped.has(l.id)) continue
+    placed.push({ at: position.get(l.id)!, group: { kind: 'league', leagueId: l.id } })
+  }
+
+  return placed.sort((a, b) => a.at - b.at).map((p) => p.group)
+}
+
+/**
+ * How many threads dissolve when an annata leaves its league — or when the
+ * whole league is deleted, which is the same count without the restriction.
+ *
+ * `touching` is the annata that is leaving, or `null` for "the whole league".
+ * A thread is a row of `team_lineage`, i.e. **a team with an ancestor**, and
+ * deletion happens by `team_id`, which is its primary key: so counting teams
+ * whose `carriedFromTeamId` is not null counts exactly the rows that will
+ * disappear, with no duplicates to discard.
+ *
+ * A thread touches an annata from two sides, and **the incoming one is the
+ * half people forget**: the 2026-27 team descended from a 2025-26 one also
+ * disappears when 2025-26 leaves, where it is not even written down. It is
+ * the same pair of sides `lineageOf` queries with an `or`, and a count that
+ * only looked at one would say "nothing to dissolve" on a league full of
+ * threads.
+ *
+ * The arithmetic lives here and not in the component because it ends up
+ * inside `DETACH_ANNATA` and `DELETE_SERIES`, which change sentence at zero
+ * and at one: a wrong number there is not just a wrong number, it is a
+ * confirmation that misdescribes what it is about to delete.
+ */
+export function dissolvedPairings(
+  annate: readonly {
+    leagueId: number
+    teams: readonly { id: number; carriedFromTeamId: number | null }[]
+  }[],
+  touching: number | null,
+): number {
+  const inside = new Set<number>()
+  if (touching !== null) {
+    for (const a of annate) {
+      if (a.leagueId !== touching) continue
+      for (const t of a.teams) inside.add(t.id)
+    }
+  }
+
+  let n = 0
+  for (const a of annate) {
+    for (const t of a.teams) {
+      if (t.carriedFromTeamId === null) continue
+      // Outgoing: the team sits in the annata that is leaving. Incoming: its
+      // ancestor does. `touching === null` is the whole league, and then
+      // every thread leaves regardless.
+      if (touching === null || a.leagueId === touching || inside.has(t.carriedFromTeamId)) n += 1
+    }
+  }
+  return n
+}
+
+/* -------------------------------------------------------- past prices, spec §7 */
+
+/**
+ * Rows grouped by player, from the most recent season to the oldest.
+ *
+ * Generic over the row instead of a named type: the row that actually shows
+ * up here is `PastPrice`, which `shared/types.ts` derives from the contract,
+ * and re-declaring its shape in this file would be the second definition
+ * rule 3 forbids. The structural constraint only asks for the two fields this
+ * function decides on.
+ *
+ * Season ids are compared as strings, and that is correct because they are
+ * written `YYYY-YY` at fixed width: it is the same comparison `player.list`
+ * already makes in `handlers.ts` to pick the last concluded season
+ * (`statsSeasons.filter((id) => id < input.seasonId)`). Not a lucky
+ * coincidence, a dependency: the day the id's format changes, this ordering
+ * changes with it.
+ *
+ * A copy, never a `sort` in place: callers pass rows that come from TanStack
+ * Query's cache, and reordering those would mean reordering someone else's
+ * data under another component.
+ */
+export function byPlayerNewestFirst<T extends { playerId: number; seasonId: string }>(
+  rows: readonly T[],
+): Map<number, T[]> {
+  const out = new Map<number, T[]>()
+  for (const row of rows) {
+    const forPlayer = out.get(row.playerId)
+    if (forPlayer) forPlayer.push(row)
+    else out.set(row.playerId, [row])
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0))
+  }
+  return out
+}
+
+/* ------------------------------------------- the multi-annata league, spec §7 */
+
+/**
+ * One row of `team_lineage`, read as a pair: this team comes from that one.
+ */
+export type LineageEdge = { teamId: number; carriedFromTeamId: number }
+
+/**
+ * The team threads of a multi-annata league, each one from oldest to most
+ * recent.
+ *
+ * `teamIds` arrives **already ordered by annata and then by call-round turn**:
+ * that order decides the order of the threads, and without it two reads of
+ * the same database would give two different tables.
+ *
+ * Two things this function does that are not needless defences:
+ *
+ * - **It drops a thread edge that points outside `teamIds`.** The service
+ *   reads `team_lineage` rows by `team_id`, not by both ends: an annata
+ *   detached from the league leaves standing rows whose ancestor is no longer
+ *   part of the series, and stitching it into the thread would drag into the
+ *   table a team that no longer belongs to this league.
+ * - **It never loops forever on a cycle.** The schema does not forbid one:
+ *   `team_id` is the primary key and `carried_from_team_id` is unique, and the
+ *   pair A→B, B→A satisfies both. Invariant 19 is what forbids it, and it
+ *   lives in the service — which means it can go silent. A cycle here turns
+ *   into a thread that closes on itself, not a hang of the application.
+ */
+export function lineageThreads(
+  teamIds: readonly number[],
+  edges: readonly LineageEdge[],
+): number[][] {
+  const known = new Set(teamIds)
+  const child = new Map<number, number>()
+  const ancestor = new Map<number, number>()
+  for (const edge of edges) {
+    if (!known.has(edge.teamId) || !known.has(edge.carriedFromTeamId)) continue
+    child.set(edge.carriedFromTeamId, edge.teamId)
+    ancestor.set(edge.teamId, edge.carriedFromTeamId)
+  }
+
+  const seen = new Set<number>()
+  const walk = (start: number): number[] => {
+    const thread: number[] = []
+    let at: number | undefined = start
+    while (at !== undefined && !seen.has(at)) {
+      seen.add(at)
+      thread.push(at)
+      at = child.get(at)
+    }
+    return thread
+  }
+
+  const threads: number[][] = []
+  // Roots first: whoever has no ancestor is the start of a thread.
+  for (const start of teamIds) {
+    if (ancestor.has(start) || seen.has(start)) continue
+    threads.push(walk(start))
+  }
+  // Then what is left over, which by construction sits on a cycle: `walk`
+  // stops at the first one already seen, so the cycle comes out as one thread.
+  for (const rest of teamIds) {
+    if (seen.has(rest)) continue
+    threads.push(walk(rest))
+  }
+  return threads
+}
+
+/**
+ * One purchase of one annata, carrying everything comparison 2 prints.
+ *
+ * `teamName` travels next to `teamId` instead of being resolved afterwards:
+ * the join already has it in hand, and looking it up a second time would mean
+ * a second chance to fail to find it.
+ */
+export type SeriesBuy = {
+  seasonId: string
+  identityKey: string
+  name: string
+  teamId: number
+  teamName: string
+  price: number
+  slotRole: ClassicRole
+}
+
+export type RebuyGroup = {
+  identityKey: string
+  /** The most recent annata's name: the listone rewrites it year over year. */
+  name: string
+  annateCount: number
+  /** Aligned to `seasonIds`, in the same order. */
+  cells: (SeriesBuy | null)[]
+}
+
+/**
+ * Players bought in at least two annate, spec §7 comparison 2.
+ *
+ * One cell per annata, and **at most one purchase per cell**: `player` is
+ * unique on `(season_id, source_id)` and `identity_key` is `fc-<source_id>`,
+ * so within a season a key names at most one player; `idx_purchase_player` is
+ * UNIQUE on `(league_id, player_id)` and an annata is a league. There is no
+ * branch for the duplicate because there is no duplicate.
+ *
+ * A purchase whose season is not among the columns gets dropped, and it does
+ * happen for real: an annata detached from the league while the view was
+ * open.
+ *
+ * The order is by annata count, then by name, then by key — the last one is
+ * the tie-break that makes the same league read twice the same table.
+ */
+export function groupRebuys(
+  buys: readonly SeriesBuy[],
+  seasonIds: readonly string[],
+): RebuyGroup[] {
+  const column = new Map(seasonIds.map((id, i) => [id, i]))
+  const rows = new Map<string, (SeriesBuy | null)[]>()
+
+  for (const buy of buys) {
+    const at = column.get(buy.seasonId)
+    if (at === undefined) continue
+    let cells = rows.get(buy.identityKey)
+    if (!cells) {
+      cells = seasonIds.map(() => null)
+      rows.set(buy.identityKey, cells)
+    }
+    cells[at] = buy
+  }
+
+  const out: RebuyGroup[] = []
+  for (const [identityKey, cells] of rows) {
+    const present = cells.filter((c): c is SeriesBuy => c !== null)
+    if (present.length < 2) continue
+    out.push({
+      identityKey,
+      name: present[present.length - 1].name,
+      annateCount: present.length,
+      cells,
+    })
+  }
+
+  return out.sort(
+    (a, b) =>
+      b.annateCount - a.annateCount ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
+      (a.identityKey < b.identityKey ? -1 : a.identityKey > b.identityKey ? 1 : 0),
+  )
+}

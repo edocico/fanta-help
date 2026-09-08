@@ -14,7 +14,13 @@ import { useAuctionStore } from '@/stores/auction'
 import { useLeagueStore } from '@/stores/league'
 import { haystack } from '@/features/players/search'
 import AssignPanel, { type AssignInput } from '@/features/auction/AssignPanel'
-import { CLASSIC_ROLES, normalizeName, rosterAnomalies, type ClassicRole } from '@shared/domain'
+import {
+  byPlayerNewestFirst,
+  CLASSIC_ROLES,
+  normalizeName,
+  rosterAnomalies,
+  type ClassicRole,
+} from '@shared/domain'
 import { anomalies, anomalyMessage, errorMessages, notices, purchases } from '@shared/errors'
 import type { AuctionState } from '@shared/types'
 import Controls, { type Focus } from './Controls'
@@ -117,6 +123,23 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
     queryKey: ['player.list', { seasonId: state.league.seasonId }],
     queryFn: () => call('player.list', { seasonId: state.league.seasonId }),
   })
+
+  /**
+   * Lo stesso dato dell'asta, e per lo stesso pannello: qui la revisione
+   * «Aggiungi un acquisto» è la sola strada per rimettere a posto un prezzo
+   * sbagliato, ed è il momento in cui sapere quanto costava l'anno prima serve
+   * di più che durante l'asta. La chiave della cache è la stessa, quindi
+   * passando dall'asta alla revisione della stessa lega non c'è un secondo
+   * viaggio. Il commento in `AuctionView.tsx` porta i numeri misurati.
+   */
+  const priceHistory = useQuery({
+    queryKey: ['series.priceHistory', state.league.id],
+    queryFn: () => call('series.priceHistory', { leagueId: state.league.id }),
+  })
+  const pastPrices = useMemo(
+    () => byPlayerNewestFirst(priceHistory.data?.prices ?? []),
+    [priceHistory.data],
+  )
 
   const [refusal, setRefusal] = useState<string | null>(null)
   const [addRefusal, setAddRefusal] = useState<string | null>(null)
@@ -443,6 +466,7 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
               state={state}
               players={players.data?.players ?? []}
               playersError={players.isError ? errorMessages.IPC_UNAVAILABLE() : null}
+              pastPrices={pastPrices}
               refusal={addRefusal}
               focusToken={0}
               onEdit={() => setAddRefusal(null)}

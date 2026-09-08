@@ -92,6 +92,48 @@ export function teams(n: number): string {
   return n === 1 ? '1 squadra' : `${n} squadre`
 }
 
+/**
+ * Quante squadre la cancellazione di un'annata porta via, in una frase intera.
+ *
+ * Non un frammento accanto a un ternario sul solo sostantivo — `{n}
+ * {n === 1 ? 'squadra' : 'squadre'}` davanti a un verbo fisso «Vanno via» —
+ * che è esattamente il difetto già preso per l'aggettivo e per il verbo: qui
+ * il verbo precede il numero, quindi il ramo singolare deve concordare anche
+ * lui («Va via», non «Vanno via»), non solo il sostantivo che gli sta accanto.
+ *
+ * Lo zero è raggiungibile e non un caso di cortesia: `deleteTeam`
+ * (`main/services/league.ts`) non impone nessun minimo di squadre —
+ * `TOO_FEW_TEAMS` vive solo in `league.create` e in `auction.start` — quindi
+ * un'annata in `setup`/`pre_auction` può arrivare a zero squadre prima di
+ * essere cancellata, ed è esattamente lo stato in cui `LeagueView` mostra
+ * questo riquadro (`slotsFilled === 0`).
+ */
+export function teamsLeaving(n: number): string {
+  return n === 0
+    ? 'Non c’è nessuna squadra da portare via.'
+    : n === 1
+      ? 'Va via 1 squadra.'
+      : `Vanno via ${n} squadre.`
+}
+
+/**
+ * «nessuna annata» / «1 annata» / «N annate».
+ *
+ * L'identificatore è in inglese come vuole la convenzione, e non può chiamarsi
+ * `seasons`: in quest'app «stagione» è il listone (`season`, `2026-27`), mentre
+ * a schermo un anno di lega si chiama **annata** — la divergenza è quella del §8
+ * della spec, deliberata.
+ *
+ * Lo zero non è difensivo, ma non arriva da dove sembra: `series.detach` non
+ * lascia mai un contenitore vuoto, perché `dropIfEmpty` se lo porta via. Arriva
+ * da `series.create` senza `adopt`, che fa un contenitore vuoto perché
+ * qualcuno l'ha chiesto. L'uno è il caso normale il giorno che si comincia —
+ * «1 annate» sarebbe la prima cosa che si legge aprendo l'app.
+ */
+export function leagueYears(n: number): string {
+  return n === 0 ? 'nessuna annata' : n === 1 ? '1 annata' : `${n} annate`
+}
+
 export function versions(n: number): string {
   // Lo zero è raggiungibile, contro il primo sospetto: una lega con lo stesso
   // uuid può non essere mai stata cristallizzata *qui* — un backup ripristinato,
@@ -102,6 +144,52 @@ export function versions(n: number): string {
 
 export function anomalies(n: number): string {
   return n === 0 ? 'nessuna anomalia' : n === 1 ? '1 anomalia' : `${n} anomalie`
+}
+
+/**
+ * Chi non compare nei confronti, e perché — spec §6: «l'assenza di dati e
+ * l'assenza di lavoro si confondono», quindi la vista lo dice invece di
+ * lasciare una riga di zeri a dirlo per lei.
+ *
+ * Prende i nomi e non il conteggio: al singolare la frase nomina la squadra, che
+ * è più utile di «1 squadra», e lo zero è una frase intera perché la riga si
+ * stampa sempre — è la didascalia del confronto, non un avviso.
+ */
+export function unpairedTeams(names: readonly string[]): string {
+  if (names.length === 0) return 'Tutte le squadre hanno un filo fra le annate.'
+  if (names.length === 1) {
+    return `${names[0]} non è appaiata: non compare nel confronto.`
+  }
+  return `${names.length} squadre non sono appaiate e non compaiono nel confronto: ${names.join(', ')}.`
+}
+
+/**
+ * Le annate che la spesa per reparto non può mostrare, spec §7.
+ *
+ * `snapshotReport` parte da uno **snapshot**: un'annata non cristallizzata non
+ * ne ha uno, e la sua colonna resta vuota. La spec sceglie di dirlo invece di
+ * costruire lo stesso contenuto dal database, e questa è la frase che lo dice.
+ */
+export function openAnnate(labels: readonly string[]): string {
+  if (labels.length === 0) return 'Tutte le annate sono cristallizzate.'
+  if (labels.length === 1) {
+    return `${labels[0]} è ancora aperta: la sua colonna resta vuota, perché la spesa per reparto si legge dal resoconto cristallizzato.`
+  }
+  return `${labels.join(', ')} sono ancora aperte: le loro colonne restano vuote, perché la spesa per reparto si legge dal resoconto cristallizzato.`
+}
+
+/**
+ * «1 appaiamento» / «N appaiamenti».
+ *
+ * Qui accanto a `teams` e `versions` perché è la stessa famiglia di frasi: un
+ * conteggio che finisce dentro una conferma. Nessun ramo per lo zero, e non per
+ * distrazione — «nessun appaiamento da sciogliere» non è lo stesso sostantivo
+ * con un numero diverso davanti, è **un'altra frase**, e chi la compone la
+ * sceglie prima di arrivare qui. È la stessa scelta che `teamsWithFreeSlots` e
+ * `MORE_RESULTS` motivano nei loro docblock.
+ */
+export function pairings(n: number): string {
+  return n === 1 ? '1 appaiamento' : `${n} appaiamenti`
 }
 
 export const errorMessages = {
@@ -118,9 +206,14 @@ export const errorMessages = {
   // esiste (il regolamento resta modificabile fino all'apertura), e «ha già 0
   // portieri» non è una frase. Il ramo plurale è quello del documento 2 §7,
   // parola per parola: «Real Fanta ha già 8 difensori».
+  // The zero branch takes `one`, not `many`, and drops the article with it:
+  // `ROLE_LABELS.A` is `attaccanti`, so «per i {many}» printed «per i attaccanti»
+  // — measured on all four roles. Italian does not elide `i`, and this house
+  // fixes that by moving the article somewhere it agrees on its own; here the
+  // short way is to have none. `da portiere` / `da attaccante` both read.
   ROLE_SLOTS_FULL: (p: { team: string; n: number; one: string; many: string }) =>
     p.n === 0
-      ? `La lega non ha slot per i ${p.many}.`
+      ? `L’annata non ha slot da ${p.one}.`
       : p.n === 1
         ? `${p.team} ha già un ${p.one}`
         : `${p.team} ha già ${p.n} ${p.many}`,
@@ -193,15 +286,34 @@ export const errorMessages = {
   // gli acquisti che la cascata porterebbe via.
   LEAGUE_HAS_PURCHASES: (p: { n: number }) =>
     p.n === 1
-      ? 'Questa lega ha un acquisto registrato: toglilo dalla revisione prima di cancellarla.'
-      : `Questa lega ha ${p.n} acquisti: toglili dalla revisione prima di cancellarla.`,
+      ? 'Questa annata ha un acquisto registrato: toglilo dalla revisione prima di cancellarla.'
+      : `Questa annata ha ${p.n} acquisti: toglili dalla revisione prima di cancellarla.`,
   // Come sopra, per l'indice parziale idx_one_mine.
   TOO_MANY_MINE: () => 'Una sola squadra può essere la tua.',
   LEAGUE_SEASON_MISSING: (p: { seasonId: string }) =>
-    `La stagione ${p.seasonId} non è installata. Importa il listone prima di creare la lega.`,
+    `La stagione ${p.seasonId} non è installata. Importa il listone prima di creare l’annata.`,
   // Una rotta rimasta aperta su qualcosa che nel frattempo è stato cancellato.
-  LEAGUE_MISSING: () => 'Questa lega non esiste più.',
+  LEAGUE_MISSING: () => 'Questa annata non esiste più.',
   TEAM_MISSING: () => 'Questa squadra non esiste più.',
+
+  /* l'appaiamento fra annate — invarianti 19 e 20 */
+  // Quattro codici per le quattro `reason` di `canCarryFrom`, uno a uno: un
+  // rifiuto solo, «non puoi appaiare queste due», direbbe alla stessa persona
+  // quattro cose diverse — che ha scelto due squadre della stessa annata, che
+  // l'annata non sta in nessuna lega, che sta in un'altra, o che ha preso
+  // l'antenata dal futuro. Sono quattro gesti da correggere in quattro modi.
+  CARRY_SAME_LEAGUE: () =>
+    'Le due squadre sono della stessa annata: l’antenata sta in un’annata precedente.',
+  CARRY_NO_SERIES: () =>
+    'Quest’annata non fa parte di nessuna lega: mettila in una lega prima di appaiare le squadre.',
+  CARRY_OTHER_SERIES: () => 'Le due annate non sono della stessa lega.',
+  CARRY_NOT_EARLIER: () => 'L’antenata dev’essere di un’annata precedente.',
+  // Copre `idx_lineage_ancestor`, che dice che una squadra è antenata di al più
+  // una squadra. Senza questo codice il vincolo scatterebbe da dentro la
+  // transazione e arriverebbe al renderer come UNKNOWN, cioè «Qualcosa non ha
+  // funzionato» al posto del nome che risolve il dubbio in un colpo.
+  CARRY_ANCESTOR_TAKEN: (p: { name: string }) =>
+    `${p.name} discende già da questa squadra: disfa quell’appaiamento prima.`,
 
   /* obiettivi e piani — T12 */
   // L'invariante 7 fuori dagli acquisti: né un obiettivo né una casella di un
@@ -209,7 +321,7 @@ export const errorMessages = {
   // niente lo impedisce — `target.player_id` e `plan_item.player_id` guardano
   // `player`, non la stagione della lega — quindi lo impone il servizio.
   PLAYER_WRONG_SEASON: (p: { season: string }) =>
-    `Questo giocatore non è nel listone ${p.season} della lega`,
+    `Questo giocatore non è nel listone ${p.season} dell’annata`,
   // Chiave primaria (plan_id, player_id): senza questo codice il secondo
   // inserimento arriverebbe come UNKNOWN.
   PLAN_ITEM_EXISTS: (p: { name: string }) => `${p.name} è già in questo piano`,
@@ -217,11 +329,12 @@ export const errorMessages = {
   // una in più. Un piano può *trovarsi* con giocatori oltre gli slot — succede
   // abbassando gli slot dopo averlo costruito, che l'invariante 16 permette in
   // `pre_auction` — ma non può crearli.
+  // Same zero branch, same reason as ROLE_SLOTS_FULL above: `one`, no article.
   PLAN_ROLE_FULL: (p: { n: number; one: string; many: string }) =>
     // Tre rami perché il ruolo a zero slot esiste davvero: la lega può decidere
     // di non averne, e «il piano ha già 0 portieri» non è una frase.
     p.n === 0
-      ? `La lega non ha slot per i ${p.many}.`
+      ? `L’annata non ha slot da ${p.one}.`
       : p.n === 1
         ? `Il piano ha già un ${p.one}: libera la casella o alza gli slot.`
         : `Il piano ha già ${p.n} ${p.many}: liberane una casella o alza gli slot.`,
@@ -249,7 +362,7 @@ export const errorMessages = {
   // Ci si arriva da un'interfaccia rimasta indietro: il bottone vive solo nella
   // revisione. La frase dice dov'è, non che la richiesta era invalida.
   NOT_IN_REVIEW: () => 'Il resoconto si cristallizza dalla revisione.',
-  NOT_CRYSTALLISED: () => 'Questa lega non è cristallizzata: non c’è niente da riaprire.',
+  NOT_CRYSTALLISED: () => 'Questa annata non è cristallizzata: non c’è niente da riaprire.',
 
   /* export e import di una sessione — T18 */
   // Una rotta rimasta aperta su una lega che non è mai stata cristallizzata, o
@@ -357,6 +470,30 @@ export const errorMessages = {
     'Questa cartella non si apre: forse è stata spostata o rinominata da quando l’hai scelta. Riscegli la cartella.',
   FOLDER_NO_LISTONE: () =>
     'In questa cartella non c’è nessun file di quotazioni: le statistiche da sole non fanno un listone, serve almeno un Quotazioni_*.xlsx. Se hai in mano l’output della pipeline, cioè una cartella con manifest.json, quella si importa con «Importa il dataset».',
+
+  /* la lega pluriennale — Fase 9, invarianti 18 e 19 */
+  /**
+   * Il contenitore non c'è: una rotta o una schermata rimasta aperta su una lega
+   * che nel frattempo è stata cancellata. Come `LEAGUE_MISSING`, constata e basta.
+   *
+   * Senza «pluriennale»: nel vocabolario del §8 della spec il contenitore è
+   * semplicemente «la lega», e l'aggettivo sarebbe un doppione. `LEAGUE_MISSING`
+   * dice «Questa annata non esiste più.»: le due frasi si distinguono per la
+   * sola parola che conta.
+   */
+  SERIES_MISSING: () => 'Questa lega non esiste più.',
+  /**
+   * Invariante 18: una lega ha al più un'annata per stagione.
+   *
+   * `idx_series_season` la fa rispettare da sé, ed è proprio per questo che il
+   * codice esiste: un `UNIQUE constraint failed` da dentro una transazione
+   * arriva al renderer come `UNKNOWN`, dopo che l'interfaccia aveva detto di sì.
+   * È la regola che il documento 3 §3 scrive per `TEAM_NAME_TAKEN` e
+   * `TOO_MANY_MINE` — «un vincolo dello schema senza un codice accanto è un
+   * messaggio che sparisce».
+   */
+  SEASON_TAKEN_IN_SERIES: (p: { seasonId: string; name: string }) =>
+    `${p.name} ha già l’annata ${p.seasonId}. Togli quella dalla lega, o scegli un’altra annata.`,
 } as const
 
 export type ErrorCode = keyof typeof errorMessages
@@ -523,6 +660,40 @@ export const notices = {
    */
   REPLACING_LEAGUE: (p: { name: string; purchases: number; versions: number }) =>
     `${p.name} è già qui e viene sostituita. Cosa se ne va: ${purchases(p.purchases)}, ${versions(p.versions)} di questa macchina. Prima viene fatto un backup del database.`,
+  /**
+   * Gli appaiamenti che la sostituzione tocca, spec della fase 9 §6.
+   *
+   * Tre rami e non due: «restano tutti» è un'informazione e non un silenzio.
+   * Chi sostituisce un'annata dentro una lega pluriennale vuole sapere che i
+   * fili verso le altre annate non se ne vanno — e se il ramo non ci fosse,
+   * l'assenza di frase sarebbe indistinguibile dall'assenza di appaiamenti.
+   *
+   * **Nessun articolo davanti a una cifra.** «Gli 3 appaiamenti» è sbagliato e
+   * «i 8 appaiamenti» pure: l'articolo concorda con come si *pronuncia* il
+   * numero — tre, otto, undici — e nessuna tabella di parole lo risolve. Il
+   * rimedio è quello che il CLAUDE.md prescrive per «i attaccanti»: spostare
+   * l'articolo dove concorda da sé. Qui la cifra sta dopo il verbo, o dentro
+   * «tutti e N gli appaiamenti», dove l'articolo tocca il sostantivo.
+   *
+   * Il verbo concorda a sua volta: «si scioglie» a uno, «si sciolgono» sopra.
+   * È la metà che questa casa dimentica — il ramo singolare esiste per il
+   * sostantivo e la concordanza è scritta accanto.
+   *
+   * Nessun ramo per lo zero: chi la chiama non la stampa quando non c'è nessun
+   * filo, e un ramo che nessun dato raggiunge è una riga che finge di esserci.
+   */
+  PAIRINGS_AT_RISK: (p: { total: number; broken: number }) =>
+    p.broken === 0
+      ? p.total === 1
+        ? 'L’appaiamento con un’altra annata resta.'
+        : `Restano tutti e ${p.total} gli appaiamenti con le altre annate.`
+      : p.broken === p.total
+        ? p.total === 1
+          ? 'Si scioglie l’appaiamento con un’altra annata: rifallo dopo l’import.'
+          : `Si sciolgono tutti e ${p.total} gli appaiamenti con le altre annate: rifalli dopo l’import.`
+        : p.broken === 1
+          ? `Si scioglie 1 appaiamento su ${p.total}: rifallo dopo l’import.`
+          : `Si sciolgono ${p.broken} appaiamenti su ${p.total}: rifalli dopo l’import.`,
   /** Il campo squadra prima che ci sia scritto qualcosa. */
   PICK_A_TEAM: () => 'Scegli la squadra: le prime lettere, o il suo numero.',
   /**
@@ -562,10 +733,151 @@ export const notices = {
    * `ROLE_LABELS`, che direbbe «nessun portieri».
    */
   ROLE_EXHAUSTED: (p: { role: string }) => `Nessun ${p.role} libero: li hai presi tutti.`,
+  /**
+   * Le annate precedenti ci sono, e in nessuna qualcuno l'ha comprato.
+   *
+   * Qui e non nel componente per la ragione che `ANOMALIES_OPEN` due schermate
+   * più su racconta per esteso: è una frase che **conta**, e scritta in linea la
+   * concordanza si perde. «Nessuno l'ha preso nelle 1 annate precedenti» è il
+   * difetto per esteso; «nell'annata precedente» è il ramo che lo evita, e
+   * l'articolo elide da sé perché la parola è la stessa in tutti e due i rami.
+   *
+   * Nessun ramo per lo zero: senza annate precedenti il blocco non si disegna
+   * affatto — non c'è niente di cui dire che è vuoto — e un ramo che nessun dato
+   * può raggiungere è una riga che finge di esserci.
+   */
+  NEVER_BOUGHT_BEFORE: (p: { n: number }) =>
+    p.n === 1
+      ? 'Nessuno l’ha preso nell’annata precedente.'
+      : `Nessuno l’ha preso nelle ${p.n} annate precedenti.`,
   MORE_RESULTS: (p: { n: number }) =>
     p.n === 1
       ? 'un altro giocatore: scrivi qualche lettera in più'
       : `altri ${p.n}: scrivi qualche lettera in più`,
+  /**
+   * Cosa si scioglie togliendo un'annata dalla sua lega, spec §6 e §9.
+   *
+   * Il servizio scioglie i fili invece di rifiutare — è la scelta della spec —
+   * quindi la sola difesa che resta è dirlo prima. Tre rami interi e non un
+   * frammento condiviso: «1 appaiamento si sciolgono» è il difetto di
+   * concordanza che questa casa ha già preso tre volte, e succede quando il
+   * ramo singolare copre il sostantivo e il verbo gli sta accanto, fuori.
+   */
+  DETACH_ANNATA: (p: { season: string; name: string; pairings: number }) =>
+    p.pairings === 0
+      ? `L’annata ${p.season} esce da ${p.name}. Non c’è niente da sciogliere: le sue squadre non sono appaiate.`
+      : p.pairings === 1
+        ? `L’annata ${p.season} esce da ${p.name} e si scioglie ${pairings(1)} fra le sue squadre e quelle delle altre annate. Continuare?`
+        : `L’annata ${p.season} esce da ${p.name} e si sciolgono ${pairings(p.pairings)} fra le sue squadre e quelle delle altre annate. Continuare?`,
+  /**
+   * Cancellare la lega non cancella le annate, spec §9.
+   *
+   * `league.series_id` è `ON DELETE set null`: le annate restano dov'erano, con
+   * i loro acquisti e i loro resoconti, e perdono solo il raggruppamento. La
+   * frase deve dirlo, o «cancella» si legge come la cancellazione di tutto.
+   *
+   * Cinque rami perché due conteggi si incrociano — e uno degli incroci non
+   * esiste: con una sola annata dentro non ci può essere nessun filo, perché un
+   * filo ha due estremità in due annate della **stessa** lega. Per questo il
+   * ramo `annate === 1` non nomina nessun appaiamento: non è una scorciatoia,
+   * è un caso che i dati non producono.
+   */
+  DELETE_SERIES: (p: { name: string; annate: number; pairings: number }) =>
+    p.annate === 0
+      ? `${p.name} non ha nessuna annata dentro: sparisce solo il raggruppamento.`
+      : p.annate === 1
+        ? `${p.name} sparisce come lega e la sua unica annata resta, da sola.`
+        : p.pairings === 0
+          ? `${p.name} sparisce come lega e le sue ${p.annate} annate restano, separate.`
+          : p.pairings === 1
+            ? `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si scioglie ${pairings(1)} fra le loro squadre. Continuare?`
+            : `${p.name} sparisce come lega, le sue ${p.annate} annate restano separate e si sciolgono ${pairings(p.pairings)} fra le loro squadre. Continuare?`,
+  /**
+   * «Continua l'anno prossimo» quando non c'è più un listone da continuare.
+   *
+   * Qui e non in `errorMessages`, per la regola che il docblock di `notices`
+   * dà venti righe più su: nessun servizio la solleva, quindi metterla fra i
+   * codici sarebbe «un ramo irraggiungibile nel file che promette che ogni
+   * codice è un rifiuto vero». La regola vera è `SEASON_TAKEN_IN_SERIES`, che
+   * `series.attach` lancia quando la stagione è già presa; questa constata un
+   * rifiuto dell'interfaccia — non c'è nessuna stagione da offrire — e ha due
+   * lettori, il bottone della vista Lega e il wizard raggiunto per URL, che è
+   * esattamente la ragione per cui la frase non si scrive nei componenti.
+   *
+   * Il parametro è il solo nome della lega: la stagione che manca non ha un
+   * nome da dire, perché è proprio quella che non c'è. Non conta niente e non
+   * ha rami — «per ogni listone installato» resta vero anche quando il listone
+   * installato è uno solo, e un numero qui non aggiungerebbe nulla.
+   */
+  NO_NEXT_SEASON: (p: { name: string }) =>
+    `${p.name} ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.`,
+  /**
+   * Quante squadre dell'annata aspettano ancora una decisione, in cima alla
+   * schermata di appaiamento.
+   *
+   * Lo zero non è un ramo di cortesia: è **l'unico** stato in cui le squadre
+   * passate rimaste fuori smettono di essere «nessuno ha ancora deciso» e
+   * diventano «si ritira», quindi questa frase è anche quella che spiega perché
+   * l'elenco più sotto ha cambiato nome. Vedi `pairingScreen`.
+   *
+   * Il verbo concorda con la cifra e non solo il sostantivo: «1 squadra
+   * aspettano» è esattamente il difetto che il CLAUDE.md dice già uscito tre
+   * volte, un passo più in là — là era l'aggettivo, qua è il verbo.
+   */
+  PAIRING_UNPAIRED: (p: { n: number }) =>
+    p.n === 0
+      ? 'Ogni squadra ha la sua antenata.'
+      : p.n === 1
+        ? '1 squadra aspetta ancora una decisione.'
+        : `${p.n} squadre aspettano ancora una decisione.`,
+  /**
+   * Il «filo di lunghezza uno»: una squadra di un'annata precedente che nessuno
+   * continua, quando non resta più niente da decidere.
+   *
+   * Nessun ramo per lo zero, come per `ANOMALIES_OPEN`: chi la chiama mostra la
+   * sezione solo quando l'elenco ha qualcosa dentro, e un ramo che nessun dato
+   * raggiunge è una riga che finge di esserci.
+   *
+   * Il possessivo concorda con la cifra insieme al verbo — «le sue annate»
+   * contro «le loro» — ed è la metà che si dimentica, perché sta due parole
+   * dopo il sostantivo che il ramo singolare stava già sistemando.
+   */
+  PAIRING_RETIRING: (p: { n: number }) =>
+    p.n === 1
+      ? '1 squadra si ritira: le sue annate passate restano nei confronti.'
+      : `${p.n} squadre si ritirano: le loro annate passate restano nei confronti.`,
+  /**
+   * Le stesse squadre di `PAIRING_RETIRING`, ma finché una squadra di
+   * quest'annata è ancora senza antenata: possono ancora essere scelte, quindi
+   * dire che si ritirano sarebbe spacciare per una decisione il fatto che
+   * nessuno ha ancora deciso. È la differenza che la spec §6 chiede di non far
+   * confondere: l'assenza di dati e l'assenza di lavoro.
+   *
+   * Nessun ramo per lo zero, per la ragione di qui sopra.
+   */
+  PAIRING_UNDECIDED: (p: { n: number }) =>
+    p.n === 1
+      ? '1 squadra delle annate precedenti non è ancora stata continuata, e nessuno ha detto che si ritira.'
+      : `${p.n} squadre delle annate precedenti non sono ancora state continuate, e nessuno ha detto che si ritirano.`,
+  /**
+   * Lo stato vuoto della schermata: un invito ad agire, documento 2 §8.
+   *
+   * Raggiungibile anche se il varco nella scheda della lega compare solo quando
+   * un'annata precedente c'è: un segnalibro, o il tasto indietro dopo un
+   * `series.detach` che ha appena tolto l'unica annata alle spalle.
+   *
+   * Raggiungibile anche — ed è il caso comune, non un angolo raro — quando
+   * l'annata non sta in nessuna lega: `App.tsx` non guarda `series_id` prima di
+   * rendere questa rotta, e `earlierAnnate` risponde `[]` a `series === null`
+   * tanto quanto a zero annate compatibili (misurato: `seriesOf` di un'annata
+   * orfana torna `null`, ed `earlierAnnate(null, …)` torna `[]`). Per questo la
+   * frase non nomina «la lega», che in quel caso non esiste ancora: cita il
+   * gesto verbatim, com'è scritto sul suo bottone (`LeagueView.tsx`), come fa
+   * il resto della fase con «Metti in una lega» e con questo stesso bottone
+   * altrove (`Home.tsx`, `SeriesActions.tsx`).
+   */
+  PAIRING_FIRST_YEAR: () =>
+    'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
 } as const
 
 function capitalize(sentence: string): string {

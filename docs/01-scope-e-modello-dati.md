@@ -97,13 +97,15 @@ season
               │
               └─(identity_key)─── player_season_stat
 
-league
- ├── league_slot
- ├── fanta_team ──── purchase ────► player
- ├── target ────────────────────► player
- ├── plan ──── plan_item ────────► player
- ├── auction_log
- └── league_snapshot
+league_series                       (la lega: «Fanta fotta», che dura più anni)
+ └── league                          (un'annata: una stagione, un budget, uno stato)
+      ├── league_slot
+      ├── fanta_team ──── purchase ────► player
+      │     └─(team_lineage)───► fanta_team di un'annata precedente
+      ├── target ────────────────────► player
+      ├── plan ──── plan_item ────────► player
+      ├── auction_log
+      └── league_snapshot
 ```
 
 ### Identità stabili
@@ -136,13 +138,17 @@ La corrispondenza si risolve **offline**, nello script che genera il dataset, e 
 
 **PlayerAvailability** — cache dello stato di infortunio o squalifica, con la data del recupero. Non è un dato di riferimento e non è un dato utente: è una fotografia con una scadenza.
 
-**League** — budget, puntata minima, modalità, formato asta, modificatore di difesa, pesi del punteggio, stato.
+**LeagueSeries** — la lega che dura più anni: nome e UUID, nient'altro. Non ha budget, non ha stato, non ha una stagione: tutto quello cambia ogni anno e resta sull'annata. Esiste per una ragione sola, tenere insieme le annate di «Fanta fotta».
+
+**League** — budget, puntata minima, modalità, formato asta, modificatore di difesa, pesi del punteggio, stato. `series_id` è la lega a cui questa annata appartiene, ed è **nullable**: una lega che vive un anno solo resta legittima e non migra. **A schermo questa riga si chiama «annata», non «lega»**: la parola «lega» sullo schermo è il contenitore, `league_series`. Il nome in codice non è stato cambiato perché `leagueId` compare su 414 righe in 37 file di `src` (`grep -rE "\bleagueId\b" src --include='*.ts' --include='*.tsx'`, misurato l'8 settembre 2026), e rinominarle per un sinonimo sarebbe il costo dello split senza il suo guadagno.
 
 **LeagueSlot** — quanti giocatori per ruolo.
 
 Nota su Mantra: la composizione della rosa resta governata dai ruoli Classic, che il listone fornisce sempre. I ruoli Mantra servono per valutazione e filtri, non per contare gli slot. Questo evita di dover decidere a mano se un `E` conti come difensore o centrocampista: lo decide già la colonna Classic.
 
 **FantaTeam** — una squadra partecipante. `is_mine` marca la tua, `order_index` definisce il turno.
+
+**TeamLineage** — il filo fra una squadra e la stessa squadra dell'anno prima. È una tabella e non una colonna su `fanta_team`, perché l'invariante 13 vieta le scritture su `fanta_team` a lega cristallizzata e l'appaiamento si deve poter fare **anche ad asta finita**: con una tabella sua le due cose convivono e la 13 resta vera parola per parola. `carried_from_team_id` può puntare a una qualsiasi annata precedente della stessa lega, non solo a quella immediatamente prima — una squadra che si ritira e più tardi rientra si aggancia al suo ultimo anno.
 
 **Purchase** — chi ha comprato chi, a quanto, in che slot. `sequence` dà l'ordine per l'undo.
 
@@ -346,11 +352,20 @@ CREATE TABLE app_instance (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE league_series (
+  id         INTEGER PRIMARY KEY,
+  uuid       TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE league (
   id               INTEGER PRIMARY KEY,
   uuid             TEXT NOT NULL UNIQUE,
   name             TEXT NOT NULL,
   season_id        TEXT NOT NULL REFERENCES season(id),
+  series_id        INTEGER REFERENCES league_series(id) ON DELETE SET NULL,
   mode             TEXT NOT NULL CHECK (mode IN ('classic','mantra')),
   auction_format   TEXT NOT NULL CHECK (auction_format IN ('call','draft')),
   budget           INTEGER NOT NULL DEFAULT 500,
@@ -365,6 +380,12 @@ CREATE TABLE league (
   created_at       INTEGER NOT NULL,
   updated_at       INTEGER NOT NULL
 );
+
+-- una lega ha al più un'annata per stagione. L'indice è nudo, senza
+-- WHERE series_id IS NOT NULL: in SQLite i NULL sono già distinti dentro un
+-- indice unico, quindi il WHERE sarebbe inerte — e un indice parziale non
+-- soddisfa una clausola ON CONFLICT, che questa repo usa.
+CREATE UNIQUE INDEX idx_series_season ON league (series_id, season_id);
 
 CREATE TABLE league_slot (
   league_id INTEGER NOT NULL REFERENCES league(id) ON DELETE CASCADE,
@@ -389,6 +410,16 @@ CREATE TABLE fanta_team (
 -- una sola squadra può essere la tua, per lega
 CREATE UNIQUE INDEX idx_one_mine
   ON fanta_team (league_id) WHERE is_mine = 1;
+
+CREATE TABLE team_lineage (
+  team_id             INTEGER PRIMARY KEY REFERENCES fanta_team(id) ON DELETE CASCADE,
+  carried_from_team_id INTEGER NOT NULL   REFERENCES fanta_team(id) ON DELETE CASCADE,
+  created_at          INTEGER NOT NULL
+);
+
+-- una squadra ha al più un'antenata (la chiave primaria) ed è antenata di al
+-- più una squadra (questo indice)
+CREATE UNIQUE INDEX idx_lineage_ancestor ON team_lineage (carried_from_team_id);
 
 CREATE TABLE purchase (
   id            INTEGER PRIMARY KEY,
@@ -463,6 +494,8 @@ CREATE TABLE plan_item (
 
 `PRAGMA foreign_keys = ON` va impostato a ogni apertura: SQLite lo tiene disattivato di default e senza, metà dei vincoli qui sopra non esiste.
 
+**Quello che questo schema non può dire.** Che l'antenata di una squadra appartenga a un'annata *precedente della stessa lega*: sarebbe una sottoquery dentro un `CHECK`, e SQLite non le ammette. Lo impone il servizio, dentro la transazione — è l'invariante 19.
+
 ### Due trappole nello schema
 
 **Il riordino delle squadre.** `UNIQUE (league_id, order_index)` è immediato in SQLite, non differibile. Scambiare due squadre con due `UPDATE` successivi fallisce sul primo. Il servizio deve riscrivere tutti gli indici in una transazione passando per valori temporanei negativi. Va scritto, altrimenti si "risolve" togliendo il vincolo.
@@ -492,6 +525,9 @@ Regole che il livello dati deve garantire, non l'interfaccia. Implementate nei s
 15. `content_hash` si calcola su una serializzazione canonica: chiavi ordinate, acquisti ordinati per `uuid`, numeri senza zeri decimali superflui. Due snapshot con lo stesso contenuto devono produrre lo stesso hash su macchine diverse.
 16. `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono modificabili solo in `setup` e `pre_auction`. Da `auction` in poi sono di sola lettura, revisione compresa.
 17. L'import di un dataset è bloccato se **una lega di quella stagione** è in `auction` o `review`.
+18. Una lega ha **al più un'annata per stagione**. *(indice unico `idx_series_season`)*
+19. **L'antenata di una squadra appartiene a un'annata precedente, della stessa lega.** Nulla nello schema può esprimerlo, quindi lo impone il servizio dentro la transazione — e va **rivalidata anche da `series.detach` e `series.delete`**, che possono renderla falsa a posteriori su righe già scritte, staccando dalla lega l'annata a cui i fili puntavano. I due gesti sciolgono i fili rimasti orfani nella stessa transazione, e li contano nella conferma.
+20. Una squadra ha al più **una** antenata *(chiave primaria di `team_lineage`)* ed è antenata di al più **una** squadra *(indice `idx_lineage_ancestor`)*.
 
 La 13 nomina tre tabelle e non ne sottintende altre: `target` e `plan` restano scrivibili anche a lega cristallizzata. Non è una svista — obiettivi e piani sono gli appunti di chi si preparava, non il risultato, e lo snapshot del §7 contiene soltanto `league`, `teams` e `purchases`, quindi modificarli non può contraddire nessun resoconto firmato.
 
@@ -507,6 +543,8 @@ non tocca. Restringerla non l'ha indebolita, l'ha riportata a ciò che dichiara.
 **L'import di una sessione è l'eccezione dichiarata alla 13 e alla 14.** Riprendere una sessione da un file sostituisce la lega con lo stesso `uuid`: la cancella intera — acquisti, squadre e snapshot locali — e ne riscrive una identica al file, già `closed`, con la versione e l'impronta che il file porta. Non è una scrittura *dentro* una lega cristallizzata, è quella lega che smette di esserci. Le due invarianti proteggono un resoconto firmato dal cambiare sotto gli occhi di chi lo sta leggendo; un import è un gesto che nomina per esteso cosa toglie e fa un backup del database prima di toglierlo.
 
 La 10 è quella che si dimentica sempre e che rompe il database a metà mercato. La 11 è quella che rende usabile la revisione: un'app che rifiuta la scrittura mentre stai correggendo un errore ti costringe a correggerlo altrove.
+
+**La 19 è l'unica delle tre che vive nel codice, ed è quindi l'unica che può tacere.** Il guardrail di casa la manderebbe tutta in `domain.ts`, ma il suo termine di paragone è una riga del database — a quale annata appartiene questa squadra. È spezzata in due: la parte pura, «date due annate con la loro lega e la loro stagione, questo aggancio è lecito?», è `canCarryFrom` in `src/shared/domain.ts` e si prova con Vitest; la lettura che la alimenta resta nel servizio e si prova con `/prova-servizio`, nei due versi. La 18 e la 20 sono indici, e un indice non è provabile da Vitest: si provano allo stesso modo, verificando che il servizio converta il `UNIQUE constraint failed` nel **proprio** rifiuto — uno che sfugge arriva al renderer come `UNKNOWN`.
 
 ---
 

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Abbr from '@/components/Abbr'
 import Figure from '@/components/Figure'
+import PastPrices from '@/components/PastPrices'
 import { haystack, search as fuzzy } from '@/features/players/search'
 import { isMod, isTypingTarget } from '@/lib/keys'
 import { useAuctionStore } from '@/stores/auction'
 import { checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'
 import { errorMessages, notices, violationMessage } from '@shared/errors'
-import type { AuctionState, AuctionTeam, PlayerRow } from '@shared/types'
+import type { AuctionState, AuctionTeam, PastPrice, PlayerRow } from '@shared/types'
 
 /**
  * The assignment panel of document 2 §4.8, and the flow of §5 — which is the one
@@ -42,6 +43,7 @@ export default function AssignPanel({
   state,
   players,
   playersError,
+  pastPrices,
   refusal,
   focusToken,
   onEdit,
@@ -51,6 +53,21 @@ export default function AssignPanel({
   players: readonly PlayerRow[]
   /** The listone failed to load: the search cannot mean anything until it does. */
   playersError: string | null
+  /**
+   * Quanto è costato nelle annate precedenti di questa lega, per id di
+   * giocatore. Vuota quando la lega non ne ha — che è il caso normale finché
+   * qualcuno non la mette in una lega pluriennale.
+   *
+   * Una mappa già pronta e non una query qui dentro: il §1 non lascia
+   * rallentare questa schermata, e la vista la carica una volta al montaggio.
+   *
+   * Obbligatoria e non opzionale, benché **i siti di montaggio siano due** —
+   * l'asta e la revisione. Un valore predefinito qui vorrebbe dire che il sito
+   * che se ne dimentica non fallisce: mostrerebbe un pannello muto, che è
+   * indistinguibile da una lega senza passato. Il compilatore è l'unico che se
+   * ne accorge, e solo se glielo si lascia fare.
+   */
+  pastPrices: ReadonlyMap<number, readonly PastPrice[]>
   /** What the main process refused, if the last attempt was refused. */
   refusal: string | null
   /** Bumped when something outside the panel wants the search box focused. */
@@ -101,6 +118,9 @@ export default function AssignPanel({
   // Computed once rather than three times inside the JSX below, so the line, its
   // tooltip and the condition that shows it cannot drift apart.
   const chosenSpelled = chosen === null ? null : spelledOut(chosen.name, chosen.fullName)
+  // Letta una volta e non tre nel JSX, come `chosenSpelled` qui sopra: la
+  // condizione che mostra il blocco e il blocco devono leggere la stessa cosa.
+  const past = chosen === null ? [] : pastPrices.get(chosen.id) ?? []
 
   /**
    * Who already owns whom, and for how much — the left-hand side of the first
@@ -462,6 +482,23 @@ export default function AssignPanel({
           </p>
           {chosen.delisted && (
             <p className="text-sm text-fg-muted">{notices.DELISTED()}</p>
+          )}
+          {/*
+            Il confronto 3, nel posto in cui serve: sopra il campo prezzo, che è
+            dove si sta per decidere quanto offrire.
+
+            Solo il caso positivo. La riga «nessuno l'ha mai preso» esiste
+            (`notices.NEVER_BOUGHT_BEFORE`) e la stampa il dettaglio giocatore,
+            che è una schermata ferma: qui comparirebbe sotto la grande
+            maggioranza dei nomi — il tetto degli omonimi è il 74,6% del listone,
+            la copertura vera degli *acquisti* è molto più bassa — e sarebbe
+            rumore su tre ore di battute, senza dire niente su cui agire.
+          */}
+          {past.length > 0 && (
+            <div className="pt-1">
+              <span className="label text-micro text-fg-muted">in questa lega</span>
+              <PastPrices rows={past} />
+            </div>
           )}
           {/*
             The injury notice of §4.8 — "Infortunato · rientro previsto a novembre

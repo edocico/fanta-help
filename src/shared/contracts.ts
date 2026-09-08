@@ -128,6 +128,27 @@ const playerRow = z.object({
 })
 
 /**
+ * Un acquisto di un'annata precedente della **stessa lega**, riferito al
+ * giocatore com'è oggi.
+ *
+ * `playerId` è l'id nel listone **della lega chiamante**, non quello dell'annata
+ * in cui l'acquisto è avvenuto: l'attraversamento delle stagioni lo fa il main
+ * (`services/price-history.ts`), e il renderer riceve un id che sa già
+ * confrontare con quelli di `player.list`. Mandare la chiave d'identità invece
+ * dell'id vorrebbe dire insegnare al renderer un concetto che oggi non conosce,
+ * e la regola 1 dice che il database vive solo nel main.
+ *
+ * Niente `seasonLabel`: la riga a schermo dice «2025-26 → 120 a Gambe Grosse»,
+ * cioè l'id, e un campo che nessuno rende è indistinguibile da un campo rotto.
+ */
+const pastPrice = z.object({
+  playerId: z.number().int(),
+  seasonId: z.string(),
+  price: z.number().int(),
+  teamName: z.string(),
+})
+
+/**
  * What an import did, per document 4 §6. `upToDate` is the answer to step 2 —
  * `latest` already installed — and when it is true every count below is zero and
  * no backup was taken.
@@ -389,6 +410,19 @@ const teamRow = z.object({
   isMine: z.boolean(),
   /** The turn, per document 1 §3. Contiguous from 0, and unique in the league. */
   orderIndex: z.number().int(),
+  /**
+   * The team this one carries on from, in an earlier season of the same league —
+   * `team_lineage`, invariants 19 and 20. Null when nobody has paired it yet.
+   *
+   * Here rather than on a channel of its own because `team.pair` answers with a
+   * `leagueDetail` like every other mutation of T11: without this field the
+   * answer would be byte-identical before and after the pairing, and the screen
+   * that just made one would have nothing to redraw.
+   *
+   * Not on `teamDraft`: the wizard writes teams that do not exist yet, and an
+   * ancestor is chosen later — document 2, "un passo in più, dopo".
+   */
+  carriedFromTeamId: z.number().int().nullable(),
 })
 
 /**
@@ -419,6 +453,72 @@ const leagueSummary = z.object({
   updatedAt: z.number().int(),
 })
 
+/* le forme dei due confronti fra annate — spec §7 */
+
+/**
+ * Una colonna della matrice: un'annata della lega.
+ *
+ * `version` è la cristallizzazione da cui vengono le cifre, e **null vuol dire
+ * annata mai cristallizzata**. Non è ridondante con `status`: una lega riaperta
+ * è tornata in `review` e ha comunque uno snapshot da cui leggere, e resta una
+ * colonna piena — è `version` a dire da dove viene il numero, che è la domanda a
+ * cui la colonna deve rispondere.
+ */
+const annataColumn = z.object({
+  leagueId: z.number().int(),
+  seasonId: z.string(),
+  seasonLabel: z.string(),
+  status: LEAGUE_STATUS,
+  version: z.number().int().positive().nullable(),
+})
+
+const unpairedTeam = z.object({
+  teamId: z.number().int(),
+  leagueId: z.number().int(),
+  seasonLabel: z.string(),
+  teamName: z.string(),
+})
+
+/**
+ * Una cella della spesa per reparto, e tre casi che non sono lo stesso.
+ *
+ * `absent` è «il filo non aveva una squadra in quell'annata» — la squadra
+ * ritirata della spec §6, le cui annate passate restano in tabella. `open` è
+ * «l'annata non è cristallizzata»: la squadra c'è, le cifre no, e **non sono
+ * zero**. Un'unione discriminata e non un nullable perché null li
+ * confonderebbe, che è precisamente ciò che la spec §6 vieta.
+ */
+const spendingCell = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('spent'),
+    teamId: z.number().int(),
+    teamName: z.string(),
+    spent: z.number().int(),
+    byRole: z.object({
+      P: z.number().int(),
+      D: z.number().int(),
+      C: z.number().int(),
+      A: z.number().int(),
+    }),
+  }),
+  z.object({ kind: z.literal('open'), teamId: z.number().int(), teamName: z.string() }),
+  z.object({ kind: z.literal('absent') }),
+])
+
+const rebuyCell = z.object({
+  teamId: z.number().int(),
+  teamName: z.string(),
+  /**
+   * L'indice del filo in `series.spending`, o null se quella squadra non è
+   * appaiata. Serve a una cosa sola: dire se a ricomprarlo è stata **la stessa**
+   * squadra. L'acquirente viene nominato comunque — tacerlo perché non è
+   * appaiato sarebbe una bugia, non una omissione.
+   */
+  threadIndex: z.number().int().nullable(),
+  price: z.number().int(),
+  slotRole: z.enum(CLASSIC_ROLES),
+})
+
 /**
  * A league with everything the league views need, teams included.
  *
@@ -435,6 +535,37 @@ const leagueDetail = leagueSummary.extend({
   slots,
   teams: z.array(teamRow),
   createdAt: z.number().int(),
+})
+
+/**
+ * Una lega pluriennale: il contenitore, e le annate che ci stanno dentro.
+ *
+ * `annate` è in italiano dentro un file che vuole gli identificatori in inglese,
+ * ed è una deroga voluta: la parola inglese sarebbe `season`, che in
+ * quest'applicazione significa già un'altra cosa — il listone, `season.id`,
+ * `2026-27`. La spec §8 chiude la questione così: il contenitore è la «lega», il
+ * figlio è l'«annata», e la tabella resta `league_series` in inglese perché non
+ * compare mai a schermo. Un `seasons` qui accanto a `seasonId` sarebbe la
+ * confusione che quel paragrafo esiste per evitare.
+ *
+ * Le annate arrivano in ordine di stagione crescente, non di `updated_at`: sono
+ * una cronologia, e ordinarle per l'ultima volta che sono state toccate le
+ * mescolerebbe ogni volta che si apre la vecchia per guardarci dentro.
+ */
+const seriesSummary = z.object({
+  id: z.number().int(),
+  uuid: z.string(),
+  name: z.string(),
+  annate: z.array(
+    z.object({
+      leagueId: z.number().int(),
+      seasonId: z.string(),
+      seasonLabel: z.string(),
+      status: LEAGUE_STATUS,
+      teamCount: z.number().int(),
+    }),
+  ),
+  updatedAt: z.number().int(),
 })
 
 /**
@@ -684,6 +815,24 @@ const snapshotImportPreview = z.object({
       name: z.string(),
       purchases: z.number().int(),
       versions: z.number().int(),
+      /**
+       * Gli appaiamenti fra squadre che toccano questa annata — quelli che
+       * arrivano dalle annate prima e quelli che partono verso le annate dopo —
+       * e quanti di quelli la sostituzione non riesce a ricucire.
+       *
+       * Sono l'unica cosa che l'import toglie **fuori** dalla lega sostituita:
+       * l'altra estremità del filo sta in una squadra di un'altra annata, che
+       * il file non nomina e che l'import non tocca. `importSnapshot` cancella
+       * la riga `league` e la ricrea, e `team_lineage` cascata da tutti e due i
+       * lati: senza questi due numeri l'anteprima direbbe cosa se ne va dalla
+       * lega sostituita e tacerebbe su cosa se ne va dalle altre.
+       *
+       * `pairings` è il totale toccato, `pairingsBroken` quanti se ne vanno per
+       * sempre. Il caso normale è `pairingsBroken === 0`: le squadre tornano
+       * con lo stesso uuid e i fili si ricuciono.
+       */
+      pairings: z.number().int(),
+      pairingsBroken: z.number().int(),
     })
     .nullable(),
   refusal: appErrorShape.nullable(),
@@ -974,6 +1123,63 @@ export const contracts = {
     output: z.void(),
   },
 
+  /* ------------------------------------------------ la lega pluriennale */
+
+  /** Le leghe pluriennali, l'ultima toccata per prima, come `league.list`. */
+  'series.list': {
+    input: z.void(),
+    output: z.array(seriesSummary),
+  },
+
+  /**
+   * Il contenitore, e — con `adopt` — l'annata che ci finisce dentro subito.
+   *
+   * `adopt` è il gesto «questa lega diventa pluriennale» della spec §6: chi ha
+   * una lega sola e vuole continuarla l'anno prossimo non deve prima creare un
+   * contenitore vuoto e poi ricordarsi di metterci dentro quello che ha già. Le
+   * due scritture stanno in una transazione sola, perché un contenitore vuoto
+   * lasciato in giro da un secondo passo che non è avvenuto è una riga della
+   * Home che non vuol dire niente.
+   */
+  'series.create': {
+    input: z.object({
+      name: z.string().trim().min(1).max(60),
+      adopt: z.number().int().optional(),
+    }),
+    output: seriesSummary,
+  },
+
+  'series.rename': {
+    input: z.object({ id: z.number().int(), name: z.string().trim().min(1).max(60) }),
+    output: seriesSummary,
+  },
+
+  /**
+   * Toglie il raggruppamento e **non** le annate: `league.series_id` è
+   * `ON DELETE set null`. Quello che sparisce davvero sono i fili fra le
+   * squadre, che senza una lega comune non possono più esistere — il servizio li
+   * scioglie nella stessa transazione, invariante 19.
+   */
+  'series.delete': {
+    input: z.object({ id: z.number().int() }),
+    output: z.void(),
+  },
+
+  'series.attach': {
+    input: z.object({ seriesId: z.number().int(), leagueId: z.number().int() }),
+    output: seriesSummary,
+  },
+
+  /**
+   * Null quando non è rimasta nessuna lega da mostrare: o l'annata non stava in
+   * nessuna — e allora il gesto era già avvenuto — o era l'ultima, e il
+   * contenitore rimasto vuoto se ne va con lei.
+   */
+  'series.detach': {
+    input: z.object({ leagueId: z.number().int() }),
+    output: seriesSummary.nullable(),
+  },
+
   'team.create': {
     input: z.object({
       leagueId: z.number().int(),
@@ -1013,6 +1219,28 @@ export const contracts = {
    */
   'team.reorder': {
     input: z.object({ leagueId: z.number().int(), teamIds: z.array(z.number().int()) }),
+    output: leagueDetail,
+  },
+
+  /**
+   * Says that this team carries on from that one, in an earlier season of the
+   * same league — invariant 19. Repeatable: pairing a team that already has an
+   * ancestor moves the thread, it does not refuse, because document 2 promises
+   * the pairing screen is "rifattibile".
+   *
+   * Answers with the whole league like every other mutation here, and works on a
+   * `closed` one: invariant 13 names `purchase`, `fanta_team` and `league_slot`,
+   * and this writes none of the three. That is the entire reason `team_lineage`
+   * is a table of its own instead of a column on `fanta_team`.
+   */
+  'team.pair': {
+    input: z.object({ teamId: z.number().int(), carriedFromTeamId: z.number().int() }),
+    output: leagueDetail,
+  },
+
+  /** The inverse. On a team that has no ancestor it is a no-op, not a refusal. */
+  'team.unpair': {
+    input: z.object({ teamId: z.number().int() }),
     output: leagueDetail,
   },
 
@@ -1282,6 +1510,59 @@ export const contracts = {
     output: snapshotImportReport,
   },
 
+  /* i confronti fra annate — spec §7 */
+
+  /**
+   * Confronto 1: una riga per filo di squadra, una colonna per annata, P/D/C/A
+   * e totale.
+   *
+   * Parte da uno **snapshot** e non dal database, e la spec §7 lo sceglie
+   * apposta: «confrontare un'asta a metà con una finita è un paragone che
+   * inganna». Le annate mai cristallizzate hanno `version: null` e celle `open`,
+   * e la vista lo scrive con `openAnnate`.
+   */
+  'series.spending': {
+    input: z.object({ seriesId: z.number().int() }),
+    output: z.object({
+      seriesName: z.string(),
+      annate: z.array(annataColumn),
+      rows: z.array(
+        z.object({
+          /** Il nome della squadra nell'annata più recente del filo. */
+          label: z.string(),
+          teamIds: z.array(z.number().int()),
+          cells: z.array(spendingCell),
+        }),
+      ),
+      unpaired: z.array(unpairedTeam),
+    }),
+  },
+
+  /**
+   * Confronto 2: i giocatori comprati in almeno due annate della stessa lega.
+   *
+   * Legge il **database** attraverso il giunto, non gli snapshot: qui l'annata
+   * in corso ha senso — «chi ce l'aveva l'anno scorso» è una domanda che si fa
+   * mentre l'asta è aperta — e la colonna aperta si nomina «in corso» invece di
+   * restare vuota. È la differenza voluta col canale qui sopra.
+   */
+  'series.rebuys': {
+    input: z.object({ seriesId: z.number().int() }),
+    output: z.object({
+      seriesName: z.string(),
+      annate: z.array(annataColumn),
+      rows: z.array(
+        z.object({
+          identityKey: z.string(),
+          name: z.string(),
+          annateCount: z.number().int(),
+          cells: z.array(rebuyCell.nullable()),
+        }),
+      ),
+      unpaired: z.array(unpairedTeam),
+    }),
+  },
+
   'player.list': {
     input: z.object({ seasonId: z.string() }),
     output: z.object({
@@ -1298,6 +1579,34 @@ export const contracts = {
        */
       defaultStatsSeason: z.string().nullable(),
       players: z.array(playerRow),
+    }),
+  },
+
+  /**
+   * Il confronto 3 della spec: «in questa lega: 2026-27 → 120 a Gambe Grosse».
+   *
+   * Una chiamata sola per tutta la lega, non una per giocatore, ed è la stessa
+   * ragione che `player.list` scrive per sé: questo dato si legge **dentro il
+   * pannello d'asta**, dove il documento 2 §1 non lascia rallentare niente, e un
+   * viaggio per battuta non può rispondere a quella richiesta. Il tetto della
+   * risposta è (annate precedenti × squadre × slot) righe da quattro campi —
+   * qualche centinaio per annata, cioè decine di kilobyte.
+   *
+   * `annate` è l'elenco degli id di stagione delle annate precedenti di questa
+   * lega, dalla più recente. Serve **da solo**, e non è ricavabile da `prices`:
+   * distingue «questa lega non ha un passato» — e allora il blocco non si
+   * disegna — da «il passato c'è e nessuno l'ha mai preso», che è una frase da
+   * dire. `prices` vuoto e `annate` vuoto sono due stati diversi.
+   *
+   * Vuoto e non un rifiuto quando la lega non sta in nessuna lega pluriennale:
+   * una lega che vive un anno solo resta legittima (§4 della spec), e chiedere
+   * il suo passato è una domanda sensata con una risposta corta.
+   */
+  'series.priceHistory': {
+    input: z.object({ leagueId: z.number().int() }),
+    output: z.object({
+      annate: z.array(z.string()),
+      prices: z.array(pastPrice),
     }),
   },
 

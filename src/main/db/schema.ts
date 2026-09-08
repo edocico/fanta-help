@@ -239,6 +239,24 @@ export const appInstance = sqliteTable(
   (t) => [check('app_instance_single_row', sql`${t.id} = 1`)],
 )
 
+/**
+ * The multi-year container: "Fanta fotta" is a series, and the `league` rows
+ * under it are its years. Document 1 §3, added by the Fase 9 spec.
+ *
+ * The names diverge on purpose and this comment is the only place that says so:
+ * on screen the container is called *la lega* and each `league` row *un'annata*,
+ * because "stagione" is already taken by the listone (`season`) and "serie"
+ * collides with Serie A, which this app names constantly. Renaming 414 lines of
+ * `leagueId` for a synonym would cost as much as the split this spec rejected.
+ */
+export const leagueSeries = sqliteTable('league_series', {
+  id: integer('id').primaryKey(),
+  uuid: text('uuid').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
 export const league = sqliteTable(
   'league',
   {
@@ -271,6 +289,12 @@ export const league = sqliteTable(
     ),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    // Nullable by design, not by laziness: a league that lives a single year is
+    // legitimate, and the leagues that already exist do not migrate — 0004 adds
+    // the column and runs no UPDATE on the user's data.
+    seriesId: integer('series_id').references(() => leagueSeries.id, {
+      onDelete: 'set null',
+    }),
   },
   (t) => [
     check('league_mode', sql`${t.mode} in ('classic','mantra')`),
@@ -280,6 +304,11 @@ export const league = sqliteTable(
       'league_status',
       sql`${t.status} in ('setup','pre_auction','auction','review','closed')`,
     ),
+    // Invariant 18: a series holds at most one year per season. Bare, with no
+    // `WHERE series_id IS NOT NULL`: SQLite already treats NULLs as distinct
+    // inside a unique index, so the clause would be inert — and worse, a partial
+    // index does not satisfy an ON CONFLICT clause, which this repo uses.
+    uniqueIndex('idx_series_season').on(t.seriesId, t.seasonId),
   ],
 )
 
@@ -321,6 +350,37 @@ export const fantaTeam = sqliteTable(
     // only one team per league can be yours
     uniqueIndex('idx_one_mine').on(t.leagueId).where(sql`${t.isMine} = 1`),
   ],
+)
+
+/**
+ * The thread between one year's team and the same team the year before, and it
+ * is a table rather than a column on `fanta_team` for one reason: invariant 13
+ * forbids any write to `purchase`, `fanta_team` and `league_slot` once a league
+ * is `closed`, and pairing has to stay possible after the auction is over. The
+ * invariant names three tables and document 1 says it implies no others.
+ *
+ * `team_id` is the primary key — a team has at most one ancestor — and
+ * `idx_lineage_ancestor` says the opposite direction: a team is the ancestor of
+ * at most one team (invariant 20). `carried_from_team_id` may point at any
+ * earlier year, not only the one immediately before: a team that withdraws and
+ * comes back later hooks straight onto its last season.
+ *
+ * What the database cannot say, and therefore lives in the service (invariant
+ * 19): that the ancestor belongs to an *earlier year of the same league*.
+ * SQLite allows no subquery inside a CHECK.
+ */
+export const teamLineage = sqliteTable(
+  'team_lineage',
+  {
+    teamId: integer('team_id')
+      .primaryKey()
+      .references(() => fantaTeam.id, { onDelete: 'cascade' }),
+    carriedFromTeamId: integer('carried_from_team_id')
+      .notNull()
+      .references(() => fantaTeam.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('idx_lineage_ancestor').on(t.carriedFromTeamId)],
 )
 
 export const purchase = sqliteTable(

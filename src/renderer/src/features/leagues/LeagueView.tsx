@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
 import {
@@ -8,15 +8,17 @@ import {
   coherenceWarnings,
   frozen,
   move,
+  nextSeasonFor,
   ROLE_LABELS,
   rulesEditable,
   TEAM_COLORS,
   teamListEditable,
   totalSlots,
 } from '@shared/domain'
-import { errorMessages, notices, warningMessage } from '@shared/errors'
+import { errorMessages, leagueYears, notices, teamsLeaving, warningMessage } from '@shared/errors'
 import type { Input } from '@shared/contracts'
 import type { LeagueDetail } from '@shared/types'
+import { earlierAnnate, seriesOf } from './pairing'
 import TeamRows, { type TeamFields } from './TeamRows'
 import { FORMAT_LABELS, INSTANCE_ROLE_LABELS, MODE_LABELS, STATUS_LABELS } from './labels'
 
@@ -78,6 +80,17 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
   const navigate = useNavigate()
   const setActive = useLeagueStore((s) => s.setActiveLeague)
   const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
+  const series = useQuery({ queryKey: ['series.list'], queryFn: () => call('series.list') })
+  // La stessa lettura che `useSeriesOf` di `features/comparison/useSeriesOf.ts`
+  // fa per le due viste dei confronti: qui la query e la funzione pura ci sono
+  // già, e duplicarle in un secondo hook aprirebbe una seconda query sotto la
+  // stessa chiave invece di riusare quella che questo componente ha già.
+  const mySeries = seriesOf(series.data ?? [], league.id)
+  // La stessa funzione che la schermata di appaiamento usa per costruire le
+  // candidate: il varco compare esattamente quando dietro c'è qualcosa da
+  // scegliere. Con due prove di «annata precedente» scritte separatamente, un
+  // link acceso su una schermata vuota sarebbe una promessa a vuoto.
+  const earlier = earlierAnnate(mySeries, league)
 
   /**
    * Every mutation of T11 answers with the whole league, so the cache is written
@@ -164,7 +177,17 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
       {refusal && <p className="mt-4 text-base text-blocking">{refusal}</p>}
 
       <section className="mt-8">
-        <h2 className="text-title font-medium">Squadre</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 className="text-title font-medium">Squadre</h2>
+          {earlier.length > 0 && (
+            <Link
+              to={`/lega/${league.id}/appaiamento`}
+              className="text-base text-fg-muted underline underline-offset-2 hover:text-fg"
+            >
+              Appaia le squadre
+            </Link>
+          )}
+        </div>
 
         {league.teams.length === 0 ? (
           // Document 2 §8, parola per parola.
@@ -345,9 +368,36 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
         )}
       </section>
 
+      {/* I due confronti della spec §7. Compaiono solo da due annate in su:
+          con una sola non c'è niente da confrontare, e un ingresso che porta a
+          una frase di scuse è peggio di nessun ingresso. */}
+      {mySeries !== null && mySeries.annate.length > 1 && (
+        <section className="mt-10">
+          <h2 className="text-title font-medium">Confronto fra annate</h2>
+          <p className="mt-2 text-base text-fg-muted">
+            {mySeries.name} · {leagueYears(mySeries.annate.length)}
+          </p>
+          <nav className="mt-3 flex flex-wrap gap-3">
+            <Link
+              className="rounded-md border border-line bg-surface-raised px-3 py-1 text-base"
+              to={`/lega/${league.id}/spesa`}
+            >
+              Spesa per reparto
+            </Link>
+            <Link
+              className="rounded-md border border-line bg-surface-raised px-3 py-1 text-base"
+              to={`/lega/${league.id}/ricomprati`}
+            >
+              Giocatori ricomprati
+            </Link>
+          </nav>
+        </section>
+      )}
+
       <section className="mt-10 border-t border-line pt-4">
         <p className="text-base text-fg-muted">
           {NEXT_STEP[league.status]}
+          <ContinueNextYear league={league} />
           {/* Cortesia, non la regola: il servizio rifiuta comunque una lega con
               acquisti dentro, e in `closed` rifiuta e basta. */}
           {!readOnly && league.slotsFilled === 0 && (
@@ -383,6 +433,86 @@ const NEXT_STEP: Record<LeagueDetail['status'], string> = {
 }
 
 /**
+ * «Continua l'anno prossimo»: da un'annata si apre quella dopo.
+ *
+ * Due passi in uno. Se questa lega non ha ancora un contenitore lo crea al volo
+ * — `series.create` con `adopt`, che nella stessa transazione ci mette dentro
+ * l'annata da cui sei partito — e poi apre il wizard di sempre con la lega già
+ * scelta. L'annata nuova nasce **vuota**: l'utente ha chiesto che si erediti
+ * «solo il contenitore», quindi squadre e regolamento si ridigitano.
+ *
+ * Nessuno stato lo nasconde. Le invarianti 13 e 16 congelano l'annata da cui
+ * parti; quella che stai per creare è una riga nuova e non le riguarda.
+ *
+ * Il separatore sta dentro, non fuori: mentre le due letture caricano il
+ * componente non rende niente, e un ` · ` scritto dal genitore resterebbe lì
+ * appeso a nulla.
+ */
+function ContinueNextYear({ league }: { league: LeagueDetail }): JSX.Element | null {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [refused, setRefused] = useState<string | null>(null)
+
+  const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
+  const series = useQuery({ queryKey: ['series.list'], queryFn: () => call('series.list') })
+
+  const mine = seriesOf(series.data ?? [], league.id)
+
+  const open = useMutation({
+    mutationFn: async (): Promise<number> => {
+      if (mine !== null) return mine.id
+      return (await call('series.create', { name: league.name, adopt: league.id })).id
+    },
+    onSuccess: (seriesId) => {
+      void queryClient.invalidateQueries({ queryKey: ['series.list'] })
+      navigate(`/lega/nuova/${seriesId}`)
+    },
+    onError: (e) => setRefused(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE()),
+  })
+
+  if (!seasons.data || !series.data) return null
+
+  /**
+   * **Non «la più recente installata».** Sarebbe l'errore più naturale e
+   * produrrebbe, nel caso normale, proprio lo stato che l'invariante 18 vieta:
+   * finito il 2026-27 il listone 2027-28 non è ancora uscito, quindi la più
+   * recente installata è *la stessa* che stai continuando.
+   *
+   * `dataset.list` risponde in ordine crescente, che è l'ordine che
+   * `nextSeasonFor` vuole. Senza contenitore l'unica annata presa è questa.
+   */
+  const next = nextSeasonFor(
+    seasons.data.map((s) => s.id),
+    mine !== null ? mine.annate.map((a) => a.seasonId) : [league.seasonId],
+  )
+
+  return (
+    <>
+      {' · '}
+      {refused === null ? (
+        <button
+          className="underline underline-offset-2 hover:text-fg disabled:opacity-40"
+          disabled={open.isPending}
+          onClick={() =>
+            // Quando non c'è una stagione libera il gesto non apre il wizard: lo
+            // dice. Cortesia, non la regola — chi arriva alla rotta per URL
+            // trova la stessa frase, e `series.attach` rifiuta comunque una
+            // stagione che questa lega ha già.
+            next === null
+              ? setRefused(notices.NO_NEXT_SEASON({ name: mine?.name ?? league.name }))
+              : open.mutate()
+          }
+        >
+          {open.isPending ? 'Apro…' : 'Continua l’anno prossimo'}
+        </button>
+      ) : (
+        <span className="text-blocking">{refused}</span>
+      )}
+    </>
+  )
+}
+
+/**
  * Two clicks, and the first one says what goes with it.
  *
  * Offered only while the league has no purchases in it — the service refuses the
@@ -403,14 +533,14 @@ function DeleteLeague({
   if (!asked) {
     return (
       <button className="underline underline-offset-2 hover:text-blocking" onClick={() => setAsked(true)}>
-        Cancella la lega
+        Cancella l’annata
       </button>
     )
   }
 
   return (
     <span>
-      Vanno via {league.teamCount} {league.teamCount === 1 ? 'squadra' : 'squadre'}.{' '}
+      {teamsLeaving(league.teamCount)}{' '}
       <button
         className="underline underline-offset-2 text-blocking disabled:opacity-40"
         disabled={pending}

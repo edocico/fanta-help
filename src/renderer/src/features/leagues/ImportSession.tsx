@@ -123,6 +123,34 @@ export function useImportSession(): { button: JSX.Element; panel: JSX.Element | 
             <p className="pt-3 text-base text-fg-muted">{notices.REPLACING_LEAGUE(preview.replaces)}</p>
           )}
 
+          {preview.replaces !== null && preview.replaces.pairings > 0 && (
+            /**
+             * La seconda cosa che se ne va, e sta **fuori** dalla lega
+             * sostituita: il filo parte da una squadra di un'altra annata, che
+             * il file non nomina e che l'import non tocca. È l'unica riga di
+             * questa anteprima che parli di qualcosa che nel file non c'è.
+             *
+             * `pt-1` e non `pt-3`: è la continuazione della frase sopra, non un
+             * fatto nuovo. E il colore cambia solo quando qualcosa si scioglie
+             * davvero — `text-fg` sta un gradino sopra il muted della riga
+             * precedente, e non è `text-blocking` perché non blocca niente: il
+             * bottone resta acceso, il gesto è legittimo, e la persona deve
+             * solo sapere cosa dovrà rifare.
+             */
+            <p
+              className={
+                preview.replaces.pairingsBroken > 0
+                  ? 'pt-1 text-base text-fg'
+                  : 'pt-1 text-base text-fg-muted'
+              }
+            >
+              {notices.PAIRINGS_AT_RISK({
+                total: preview.replaces.pairings,
+                broken: preview.replaces.pairingsBroken,
+              })}
+            </p>
+          )}
+
           {preview.refusal !== null && (
             <p className="pt-3 text-base text-blocking">{preview.refusal.message}</p>
           )}
@@ -135,7 +163,7 @@ export function useImportSession(): { button: JSX.Element; panel: JSX.Element | 
               disabled={busy || preview.refusal !== null}
               onClick={() => void confirm()}
             >
-              {busy ? 'Importo…' : preview.replaces !== null ? 'Sostituisci la lega' : 'Importa'}
+              {busy ? 'Importo…' : preview.replaces !== null ? 'Sostituisci l’annata' : 'Importa'}
             </button>
             <button
               className="rounded-md border border-line px-3 py-1.5 text-base text-fg-muted hover:text-fg"

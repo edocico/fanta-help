@@ -98,14 +98,15 @@ Tutto il resto attorno resta silenzioso.
 Avvio
  └─ Onboarding dati ──► Home
 
-Home (elenco leghe)
- ├─ Nuova lega ──► Wizard (3 passi) ──► Lega
- └─ Apri lega ─────────────────────────► Lega
+Home (elenco delle leghe, raggruppate)
+ ├─ Nuova lega ──────► Wizard (3 passi) ──► Annata
+ ├─ Apri un'annata ──────────────────────► Annata
+ └─ Continua l'anno prossimo ──► Wizard (lega già scelta) ──► Annata
 
 Giocatori                     ← accessibile sempre, indipendente dalla lega
  └─ Dettaglio giocatore (pannello laterale)
 
-Lega
+Lega (le sezioni della barra laterale)
  ├─ Squadre           (partecipanti, ordine, colori)
  ├─ Obiettivi         (target per fascia)
  ├─ Piani             (rose simulate)
@@ -113,12 +114,21 @@ Lega
  ├─ Revisione         (a asta finita: correzione libera, poi cristallizzazione)
  └─ Resoconto         (a lega cristallizzata: sola lettura, export)
 
+Dalla scheda della lega, non dalla barra laterale — e solo da due annate in su:
+ ├─ Appaiamento          /lega/:id/appaiamento
+ ├─ Spesa per reparto    /lega/:id/spesa
+ └─ Giocatori ricomprati /lega/:id/ricomprati
+
 Impostazioni
  ├─ Dati              (versione listone, aggiorna, tre import: cartella, XLSX, dataset)
  ├─ Aggiornamenti     (versione app, controlla, scarica, installa)
  ├─ Aspetto           (tema)
  └─ Backup            (esporta/importa tutto)
 ```
+
+Le tre viste della lega multi-annata non stanno nella barra laterale. Le sezioni di `AppShell` sono le stanze che **ogni** lega ha; queste esistono solo per un'annata che ne ha un'altra alle spalle, e una voce spenta per tutte le altre prometterebbe una stanza che per la maggior parte delle leghe non c'è. Il varco è nella scheda della lega, dove la condizione si può leggere: compare quando dietro c'è qualcosa da aprire, e altrimenti non c'è.
+
+Il selettore di lega in alto nomina **l'annata**, non la lega: `Fanta fotta · 2026-27`. Elencare i soli nomi metterebbe due voci identiche appena una lega ha due annate, ed è il cambiamento minimo che rende usabile tutto il resto.
 
 Navigazione: barra laterale stretta a sinistra con le sezioni della lega attiva, selettore lega in alto. Durante l'asta la barra si ritrae e la vista occupa tutto.
 
@@ -147,6 +157,16 @@ Quando un import riesce, il titolo e le altre strade spariscono e resta solo il 
 ### 4.2 Home
 
 Elenco delle leghe come righe, non card. Per ognuna: nome, stagione, modalità, numero di squadre, stato, e una barra di avanzamento degli slot assegnati se l'asta è in corso.
+
+**Raggruppato per lega.** Una lega che dura più annate è un'intestazione — nome e quante annate — seguita da una riga per annata, dalla più recente alla più vecchia, e in quelle righe la prima colonna porta l'anno invece del nome, che sta già sopra. Un'annata che non appartiene a nessuna lega pluriennale resta una riga singola, identica a prima. Una lega ancora senza annate compare per prima: è l'unico stato in cui c'è qualcosa da fare e nessuna riga che lo ricordi.
+
+**Una riga porta dove c'è qualcosa da leggere.** Un'annata cristallizzata apre il Resoconto e non Squadre: è il quarto confronto — arrivare alle rose di un'annata passata — e non costa niente, perché ogni annata chiusa si apriva già.
+
+Da un'annata parte **«Continua l'anno prossimo»**. Se la lega non ha ancora un contenitore lo crea al volo adottando l'annata corrente come prima, poi apre il wizard con la lega già scelta.
+
+> **La stagione preimpostata non è «la più recente installata».** Sarebbe l'errore più naturale e produrrebbe, nel caso normale, esattamente lo stato che l'invariante 18 vieta: finito il 2026-27 il listone 2027-28 non è ancora uscito, quindi la più recente installata è **la stessa** dell'annata che stai continuando. La regola è: la stagione installata più recente **che questa lega non ha ancora**. Se non ce n'è nessuna il gesto non apre il wizard e lo dice. Una violazione d'indice diventa una frase.
+
+**Ogni riga ha un menu, e il menu disfa.** Sull'annata: toglierla dalla sua lega, o metterla in una. Sull'intestazione: rinominare la lega, o cancellarla — che toglie il raggruppamento e lascia le annate dov'erano. Le due che sciolgono dei fili fra le squadre lo dicono prima e li contano.
 
 Stato vuoto: "Nessuna lega. Creane una per iniziare a preparare l'asta." e il bottone.
 
@@ -375,6 +395,36 @@ Il controllo parte da solo all'avvio, con qualche secondo di ritardo per non ral
 
 Quando c'è un aggiornamento pronto, nella barra laterale compare un pallino accanto a Impostazioni. Nient'altro: niente banner in cima, niente finestra che si apre da sola, niente puntino rosso lampeggiante. Un'app che ti interrompe per dirti che esiste una versione nuova è un'app che ti interrompe.
 
+### 4.13 Appaiamento delle squadre
+
+Facoltativa, rifattibile, e raggiungibile **anche a lega cristallizzata**: è il passo in più che il modello chiede, perché l'annata nuova nasce vuota e nessuno può dedurre dal nome chi è chi. Ci si arriva dalla scheda della lega — il varco compare solo se l'annata ne ha almeno un'altra alle spalle — e non dalla barra laterale, per la ragione scritta al §3.
+
+Una riga per squadra dell'annata corrente. Accanto, un selettore con le squadre delle annate precedenti della stessa lega, quelle non ancora prese. Scelta e disfatta stanno sulla stessa riga.
+
+Tre cose che questa schermata deve tenere distinte, e che si confonderebbero da sole:
+
+- **Appaiata** — ha un'antenata, e il confronto la mostra su una riga sola con la sua storia.
+- **Non appaiata** — nessuno ha ancora espresso un giudizio. È lavoro da fare, e si disegna come tale.
+- **Nuova, o ritirata** — un giudizio già espresso. Una squadra che entra quest'anno non ha antenata perché non ce l'ha; una che si ritira è **un filo che finisce**, non una squadra non appaiata, e nei confronti resta con le colonne degli anni in cui non c'era lasciate vuote. È il caso che l'utente ha nominato per primo.
+
+L'assenza di dati e l'assenza di lavoro non si disegnano allo stesso modo, o la schermata non si può finire di compilare.
+
+Non riusa `TeamRows`: quel componente serve già due montaggi (wizard in memoria, vista Lega via IPC) e porta con sé le sue regole — `locked`/`frozen` da `league.status`, e i canali `team.create` / `team.reorder`. L'appaiamento non è modifica di squadre, e deve funzionare proprio dove `frozen` è vero.
+
+### 4.14 Confronto fra annate
+
+Due viste distinte, raggiunte dalla scheda della lega, e nessuna delle due esiste per un'annata sola.
+
+**Spesa per reparto.** Una riga per filo di squadra, una colonna per annata, P/D/C/A e totale. Le colonne degli anni in cui quella squadra non c'era restano vuote.
+
+**Giocatori ricomprati.** Un giocatore per riga, e per ogni annata chi l'ha preso e a quanto. Solo chi compare in almeno due annate.
+
+> **Le due viste leggono da due posti diversi, e lo dicono a schermo.** La spesa per reparto si costruisce dagli **snapshot**, quindi copre solo le annate cristallizzate: le altre hanno la colonna vuota e una riga sopra la tabella che le nomina e spiega perché. I giocatori ricomprati leggono invece il database, quindi coprono anche l'annata in corso, e la sua intestazione dice «in corso» invece di «ancora aperta» — perché «chi ce l'aveva l'anno scorso» è una domanda che si fa **mentre** l'asta è aperta, che è il momento in cui serve. La divergenza è voluta: non si allinea, si legge.
+
+Il terzo confronto non è una vista. **Il prezzo storico** — «in questa lega: 2026-27 → 120 a Gambe Grosse» — compare nel pannello d'asta e nel dettaglio giocatore, ed è il più utile dei tre perché è l'unico che parla *mentre* si sta facendo l'asta. Il quarto — rileggere le rose di un'annata passata — è già gratis: ogni annata chiusa si apre, e il §4.2 ci porta dalla riga della Home.
+
+**I confronti 2 e 3 risolvono un giocatore per `identity_key` attraversando le stagioni**, ed è la funzionalità, non un difetto: è il primo posto dell'app in cui l'attraversamento è voluto. Ovunque altrove una ricerca per chiave esterna deve filtrare anche per stagione.
+
 ---
 
 ## 5. Il flusso di assegnazione
@@ -456,16 +506,25 @@ Ogni riga è un comportamento da implementare, non un suggerimento.
 | Modifica su lega cristallizzata | Bloccata, con la via d'uscita | "Il resoconto è cristallizzato. Riaprilo per modificarlo." |
 | Riapertura di un resoconto | Permessa, con avviso | "La prossima cristallizzazione creerà la versione 2. La versione 1 resta consultabile." |
 | Modifica del regolamento a asta avviata | Bloccata | "Il regolamento si blocca quando parte l'asta." |
-| Obiettivo o casella di un piano su un giocatore di un'altra stagione | Bloccato | "Questo giocatore non è nel listone Serie A 2026/27 della lega" |
+| Obiettivo o casella di un piano su un giocatore di un'altra stagione | Bloccato | "Questo giocatore non è nel listone Serie A 2026/27 dell’annata" |
 | Stesso giocatore due volte nello stesso piano | Bloccato | "Svilar è già in questo piano" |
 | Casella di un piano in un ruolo con gli slot pieni | Bloccata | "Il piano ha già 8 difensori: liberane una casella o alza gli slot." |
 | Squadra con un nome già usato nella lega | Bloccata, il campo torna com'era | "C'è già una squadra che si chiama Bomber FC" |
 | Squadra aggiunta, tolta o riordinata a asta avviata | Bloccata | "Le squadre si aggiungono, si tolgono e si riordinano prima dell'asta." |
 | Lega creata con meno di due squadre | Bloccata | "Servono almeno due squadre." |
-| Lega creata su una stagione non installata | Bloccata | "La stagione 2026-27 non è installata. Importa il listone prima di creare la lega." |
-| Cancellazione di una lega con acquisti registrati | Bloccata | "Questa lega ha 12 acquisti: toglili dalla revisione prima di cancellarla." |
+| Lega creata su una stagione non installata | Bloccata | "La stagione 2026-27 non è installata. Importa il listone prima di creare l’annata." |
+| Cancellazione di un’annata con acquisti registrati | Bloccata | "Questa annata ha 12 acquisti: toglili dalla revisione prima di cancellarla." |
 | Installazione aggiornamento con asta in corso | Bloccata | "Installare richiede il riavvio. Chiudi l'asta prima di aggiornare." |
 | Controllo aggiornamenti senza rete | Silenzioso all'avvio, esplicito se richiesto a mano | "Non riesco a controllare gli aggiornamenti." |
+| «Continua l'anno prossimo» senza un listone che la lega non abbia già | Il gesto non apre il wizard, lo dice | "Fanta fotta ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare." |
+| Annata creata su una stagione che la lega ha già | Bloccata | "Fanta fotta ha già l’annata 2027-28. Togli quella dalla lega, o scegli un’altra annata." |
+| Appaiamento a una squadra della stessa annata | Bloccato | "Le due squadre sono della stessa annata: l’antenata sta in un’annata precedente." |
+| Appaiamento da un'annata che non sta in nessuna lega | Bloccato | "Quest’annata non fa parte di nessuna lega: mettila in una lega prima di appaiare le squadre." |
+| Appaiamento a una squadra di un'altra lega | Bloccato | "Le due annate non sono della stessa lega." |
+| Appaiamento a una squadra di un'annata successiva | Bloccato | "L’antenata dev’essere di un’annata precedente." |
+| Appaiamento a una squadra già antenata di un'altra | Bloccato | "Gambe Grosse discende già da questa squadra: disfa quell’appaiamento prima." |
+| Togliere un'annata dalla lega, con dei fili appesi | Permesso, con conferma che li conta | "L’annata 2026-27 esce da Fanta fotta e si sciolgono 3 appaiamenti fra le sue squadre e quelle delle altre annate. Continuare?" · al singolare "…e si scioglie 1 appaiamento fra le sue squadre e quelle delle altre annate. Continuare?" · a zero "L’annata 2026-27 esce da Fanta fotta. Non c’è niente da sciogliere: le sue squadre non sono appaiate.", senza conferma |
+| Cancellare una lega con più annate e dei fili appesi | Permesso, con conferma che li conta | "Fanta fotta sparisce come lega, le sue 2 annate restano separate e si sciolgono 3 appaiamenti fra le loro squadre. Continuare?" · al singolare "…e si scioglie 1 appaiamento fra le loro squadre. Continuare?" · a zero fili "…le sue 2 annate restano, separate.", senza conferma · a una sola annata dentro la frase non nomina appaiamenti, perché un filo ha due estremità in due annate della stessa lega e con una sola non ne può esistere |
 
 Sull'ultima riga della tabella vale la pena essere espliciti: ogni acquisto è una transazione singola committata subito. Non esiste uno stato "in corso" da perdere, quindi non serve nessun salvataggio automatico e nessun recupero sessione.
 
@@ -482,6 +541,17 @@ Un'app usata una sera all'anno passa molto tempo vuota. Ogni schermata vuota dic
 | Piani | "Nessun piano. Costruisci una rosa ipotetica per capire quanto ti serve per reparto." |
 | Squadre | "Aggiungi le squadre che partecipano all'asta." |
 | Cronologia | "Nessuna operazione ancora." |
+| Lega senza annate | "Nessuna annata. Dal menu di un'annata, scegli «Metti in una lega»." |
+| Lega con una sola annata | "Il confronto comincia dalla seconda annata — la apre «Continua l'anno prossimo»." |
+| Appaiamento, prima annata della lega | "Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre." |
+| Confronto, lega con una sola annata | "Questa lega ha 1 annata: il confronto comincia dalla seconda." |
+| Confronto, spesa per reparto senza appaiamenti | "Nessuna squadra è appaiata. Appaia le squadre per vedere chi ha speso cosa da un anno all’altro." |
+| Confronto, nessun giocatore ricomprato | "Nessun giocatore è stato comprato in più di un’annata. Il confronto si riempie da sé man mano che le aste si ripetono." |
+| Confronto, annata fuori da una lega | "Questa annata non fa parte di nessuna lega." con un link «Apri l’annata» che torna alla sua scheda |
+
+Le due righe della lega non portano il numero perché ce l'ha già l'intestazione sopra di loro, che conta fino a uno e a zero: «nessuna annata», «1 annata», «3 annate». Ripeterlo nella riga sotto sarebbe una balbuzie. E la seconda delle due non è uno stato *vuoto* — un'annata c'è: è il secondo termine del confronto che manca, e sono due cose diverse da dire.
+
+Manca di proposito una riga per «la lega ha più annate ma nessuna è cristallizzata». Non è uno stato vuoto: la tabella della spesa per reparto **c'è**, con le sue colonne, e le annate ancora aperte hanno celle proprie e una riga di testo sopra che le nomina. Darle uno stato vuoto manderebbe a cercare il guasto dalla parte sbagliata — sembrerebbe che manchino le annate, e invece manca solo la cristallizzazione.
 
 Una sola eccezione, ed è deliberata: lo **storico assente** di un giocatore. Lì non c'è nessuna azione da proporre, perché non ha giocato, e un invito inventato sarebbe peggio del silenzio. Quella riga constata: *"Nessuna presenza nelle stagioni disponibili (2023-24 → 2025-26)."* La finestra si nomina, e le stagioni si leggono da quelle presenti in `player_season_stat` invece di essere scritte a mano. Non si dice "esordiente": sarebbe spesso falso, perché molti di quei giocatori arrivano dall'estero o dalla Serie B.
 
