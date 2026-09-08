@@ -728,6 +728,24 @@ const snapshotImportPreview = z.object({
       name: z.string(),
       purchases: z.number().int(),
       versions: z.number().int(),
+      /**
+       * Gli appaiamenti fra squadre che toccano questa annata — quelli che
+       * arrivano dalle annate prima e quelli che partono verso le annate dopo —
+       * e quanti di quelli la sostituzione non riesce a ricucire.
+       *
+       * Sono l'unica cosa che l'import toglie **fuori** dalla lega sostituita:
+       * l'altra estremità del filo sta in una squadra di un'altra annata, che
+       * il file non nomina e che l'import non tocca. `importSnapshot` cancella
+       * la riga `league` e la ricrea, e `team_lineage` cascata da tutti e due i
+       * lati: senza questi due numeri l'anteprima direbbe cosa se ne va dalla
+       * lega sostituita e tacerebbe su cosa se ne va dalle altre.
+       *
+       * `pairings` è il totale toccato, `pairingsBroken` quanti se ne vanno per
+       * sempre. Il caso normale è `pairingsBroken === 0`: le squadre tornano
+       * con lo stesso uuid e i fili si ricuciono.
+       */
+      pairings: z.number().int(),
+      pairingsBroken: z.number().int(),
     })
     .nullable(),
   refusal: appErrorShape.nullable(),

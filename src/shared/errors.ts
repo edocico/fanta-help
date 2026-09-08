@@ -582,6 +582,40 @@ export const notices = {
    */
   REPLACING_LEAGUE: (p: { name: string; purchases: number; versions: number }) =>
     `${p.name} è già qui e viene sostituita. Cosa se ne va: ${purchases(p.purchases)}, ${versions(p.versions)} di questa macchina. Prima viene fatto un backup del database.`,
+  /**
+   * Gli appaiamenti che la sostituzione tocca, spec della fase 9 §6.
+   *
+   * Tre rami e non due: «restano tutti» è un'informazione e non un silenzio.
+   * Chi sostituisce un'annata dentro una lega pluriennale vuole sapere che i
+   * fili verso le altre annate non se ne vanno — e se il ramo non ci fosse,
+   * l'assenza di frase sarebbe indistinguibile dall'assenza di appaiamenti.
+   *
+   * **Nessun articolo davanti a una cifra.** «Gli 3 appaiamenti» è sbagliato e
+   * «i 8 appaiamenti» pure: l'articolo concorda con come si *pronuncia* il
+   * numero — tre, otto, undici — e nessuna tabella di parole lo risolve. Il
+   * rimedio è quello che il CLAUDE.md prescrive per «i attaccanti»: spostare
+   * l'articolo dove concorda da sé. Qui la cifra sta dopo il verbo, o dentro
+   * «tutti e N gli appaiamenti», dove l'articolo tocca il sostantivo.
+   *
+   * Il verbo concorda a sua volta: «si scioglie» a uno, «si sciolgono» sopra.
+   * È la metà che questa casa dimentica — il ramo singolare esiste per il
+   * sostantivo e la concordanza è scritta accanto.
+   *
+   * Nessun ramo per lo zero: chi la chiama non la stampa quando non c'è nessun
+   * filo, e un ramo che nessun dato raggiunge è una riga che finge di esserci.
+   */
+  PAIRINGS_AT_RISK: (p: { total: number; broken: number }) =>
+    p.broken === 0
+      ? p.total === 1
+        ? 'L’appaiamento con un’altra annata resta.'
+        : `Restano tutti e ${p.total} gli appaiamenti con le altre annate.`
+      : p.broken === p.total
+        ? p.total === 1
+          ? 'Si scioglie l’appaiamento con un’altra annata: rifallo dopo l’import.'
+          : `Si sciolgono tutti e ${p.total} gli appaiamenti con le altre annate: rifalli dopo l’import.`
+        : p.broken === 1
+          ? `Si scioglie 1 appaiamento su ${p.total}: rifallo dopo l’import.`
+          : `Si sciolgono ${p.broken} appaiamenti su ${p.total}: rifalli dopo l’import.`,
   /** Il campo squadra prima che ci sia scritto qualcosa. */
   PICK_A_TEAM: () => 'Scegli la squadra: le prime lettere, o il suo numero.',
   /**
