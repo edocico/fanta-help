@@ -8,6 +8,7 @@ import ReportView from './features/report/ReportView'
 import Onboarding from './features/data/Onboarding'
 import Home from './features/leagues/Home'
 import LeagueView from './features/leagues/LeagueView'
+import PairingView from './features/leagues/PairingView'
 import Wizard from './features/leagues/Wizard'
 import PlansView from './features/plans/PlansView'
 import PlayersView from './features/players/PlayersView'
@@ -52,6 +53,9 @@ export default function App(): JSX.Element {
                   si contendono niente. */}
               <Route path="/lega/nuova/:seriesId" element={<Wizard />} />
               <Route path="/lega/:id" element={<LeagueView />} />
+              {/* Facoltativa e fuori dalla barra laterale: esiste solo per
+                  un'annata che ne ha una alle spalle. Vedi PairingView. */}
+              <Route path="/lega/:id/appaiamento" element={<PairingView />} />
               <Route path="/lega/:id/obiettivi" element={<TargetsView />} />
               <Route path="/lega/:id/piani" element={<PlansView />} />
               <Route path="/lega/:id/asta" element={<AuctionView />} />

@@ -734,6 +734,63 @@ export const notices = {
    */
   NO_NEXT_SEASON: (p: { name: string }) =>
     `${p.name} ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.`,
+  /**
+   * Quante squadre dell'annata aspettano ancora una decisione, in cima alla
+   * schermata di appaiamento.
+   *
+   * Lo zero non è un ramo di cortesia: è **l'unico** stato in cui le squadre
+   * passate rimaste fuori smettono di essere «nessuno ha ancora deciso» e
+   * diventano «si ritira», quindi questa frase è anche quella che spiega perché
+   * l'elenco più sotto ha cambiato nome. Vedi `pairingScreen`.
+   *
+   * Il verbo concorda con la cifra e non solo il sostantivo: «1 squadra
+   * aspettano» è esattamente il difetto che il CLAUDE.md dice già uscito tre
+   * volte, un passo più in là — là era l'aggettivo, qua è il verbo.
+   */
+  PAIRING_UNPAIRED: (p: { n: number }) =>
+    p.n === 0
+      ? 'Ogni squadra ha la sua antenata.'
+      : p.n === 1
+        ? '1 squadra aspetta ancora una decisione.'
+        : `${p.n} squadre aspettano ancora una decisione.`,
+  /**
+   * Il «filo di lunghezza uno»: una squadra di un'annata precedente che nessuno
+   * continua, quando non resta più niente da decidere.
+   *
+   * Nessun ramo per lo zero, come per `ANOMALIES_OPEN`: chi la chiama mostra la
+   * sezione solo quando l'elenco ha qualcosa dentro, e un ramo che nessun dato
+   * raggiunge è una riga che finge di esserci.
+   *
+   * Il possessivo concorda con la cifra insieme al verbo — «le sue annate»
+   * contro «le loro» — ed è la metà che si dimentica, perché sta due parole
+   * dopo il sostantivo che il ramo singolare stava già sistemando.
+   */
+  PAIRING_RETIRING: (p: { n: number }) =>
+    p.n === 1
+      ? '1 squadra si ritira: le sue annate passate restano nei confronti.'
+      : `${p.n} squadre si ritirano: le loro annate passate restano nei confronti.`,
+  /**
+   * Le stesse squadre di `PAIRING_RETIRING`, ma finché una squadra di
+   * quest'annata è ancora senza antenata: possono ancora essere scelte, quindi
+   * dire che si ritirano sarebbe spacciare per una decisione il fatto che
+   * nessuno ha ancora deciso. È la differenza che la spec §6 chiede di non far
+   * confondere: l'assenza di dati e l'assenza di lavoro.
+   *
+   * Nessun ramo per lo zero, per la ragione di qui sopra.
+   */
+  PAIRING_UNDECIDED: (p: { n: number }) =>
+    p.n === 1
+      ? '1 squadra delle annate precedenti non è ancora stata continuata, e nessuno ha detto che si ritira.'
+      : `${p.n} squadre delle annate precedenti non sono ancora state continuate, e nessuno ha detto che si ritirano.`,
+  /**
+   * Lo stato vuoto della schermata: un invito ad agire, documento 2 §8.
+   *
+   * Raggiungibile anche se il varco nella scheda della lega compare solo quando
+   * un'annata precedente c'è: un segnalibro, o il tasto indietro dopo un
+   * `series.detach` che ha appena tolto l'unica annata alle spalle.
+   */
+  PAIRING_FIRST_YEAR: () =>
+    'Questa è la prima annata della lega: continua la lega l’anno prossimo e qui potrai appaiare le squadre.',
 } as const
 
 function capitalize(sentence: string): string {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
 import {
@@ -18,6 +18,7 @@ import {
 import { errorMessages, notices, warningMessage } from '@shared/errors'
 import type { Input } from '@shared/contracts'
 import type { LeagueDetail } from '@shared/types'
+import { earlierAnnate, seriesOf } from './pairing'
 import TeamRows, { type TeamFields } from './TeamRows'
 import { FORMAT_LABELS, INSTANCE_ROLE_LABELS, MODE_LABELS, STATUS_LABELS } from './labels'
 
@@ -79,6 +80,12 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
   const navigate = useNavigate()
   const setActive = useLeagueStore((s) => s.setActiveLeague)
   const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
+  const series = useQuery({ queryKey: ['series.list'], queryFn: () => call('series.list') })
+  // La stessa funzione che la schermata di appaiamento usa per costruire le
+  // candidate: il varco compare esattamente quando dietro c'è qualcosa da
+  // scegliere. Con due prove di «annata precedente» scritte separatamente, un
+  // link acceso su una schermata vuota sarebbe una promessa a vuoto.
+  const earlier = earlierAnnate(seriesOf(series.data ?? [], league.id), league)
 
   /**
    * Every mutation of T11 answers with the whole league, so the cache is written
@@ -165,7 +172,17 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
       {refusal && <p className="mt-4 text-base text-blocking">{refusal}</p>}
 
       <section className="mt-8">
-        <h2 className="text-title font-medium">Squadre</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 className="text-title font-medium">Squadre</h2>
+          {earlier.length > 0 && (
+            <Link
+              to={`/lega/${league.id}/appaiamento`}
+              className="text-base text-fg-muted underline underline-offset-2 hover:text-fg"
+            >
+              Appaia le squadre
+            </Link>
+          )}
+        </div>
 
         {league.teams.length === 0 ? (
           // Document 2 §8, parola per parola.
@@ -408,11 +425,7 @@ function ContinueNextYear({ league }: { league: LeagueDetail }): JSX.Element | n
   const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
   const series = useQuery({ queryKey: ['series.list'], queryFn: () => call('series.list') })
 
-  // In linea perché `features/leagues/pairing.ts` non esiste ancora: lo crea il
-  // Task 10, con `seriesOf(list, leagueId)` che fa esattamente questo. È l'unica
-  // occorrenza di questa ricerca nel file, e il Task 10 — che tocca già questo
-  // file per il varco all'appaiamento — la sostituisce con la funzione vera.
-  const mine = series.data?.find((s) => s.annate.some((a) => a.leagueId === league.id)) ?? null
+  const mine = seriesOf(series.data ?? [], league.id)
 
   const open = useMutation({
     mutationFn: async (): Promise<number> => {
