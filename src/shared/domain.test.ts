@@ -3,6 +3,7 @@ import { anomalyMessage, calls, leagueYears } from './errors'
 import {
   backupsToPrune,
   bonusIndex,
+  byPlayerNewestFirst,
   callRound,
   canCarryFrom,
   canStartAuction,
@@ -2507,5 +2508,43 @@ describe('leagueYears', () => {
     expect(leagueYears(0)).toBe('nessuna annata')
     expect(leagueYears(1)).toBe('1 annata')
     expect(leagueYears(2)).toBe('2 annate')
+  })
+})
+
+describe('byPlayerNewestFirst', () => {
+  /**
+   * Valori d'oro e non un confronto fra due uscite della stessa funzione: il
+   * CLAUDE.md lo elenca fra i cinque modi in cui `/muta` mente — un'uguaglianza
+   * prova che la funzione è deterministica, non *quale* forma produce, e la
+   * forma qui è il contratto (la copy legge la prima riga come «l'anno scorso»).
+   */
+  const righe = [
+    { playerId: 7, seasonId: '2024-25', price: 88, teamName: 'Notte Fonda' },
+    { playerId: 9, seasonId: '2025-26', price: 12, teamName: 'Gambe Grosse' },
+    { playerId: 7, seasonId: '2026-27', price: 120, teamName: 'Gambe Grosse' },
+    { playerId: 7, seasonId: '2025-26', price: 101, teamName: 'Anonima Sequestri' },
+  ]
+
+  it('raggruppa per giocatore e mette davanti la stagione più recente', () => {
+    const out = byPlayerNewestFirst(righe)
+    expect([...out.keys()]).toEqual([7, 9])
+    expect(out.get(7)).toEqual([
+      { playerId: 7, seasonId: '2026-27', price: 120, teamName: 'Gambe Grosse' },
+      { playerId: 7, seasonId: '2025-26', price: 101, teamName: 'Anonima Sequestri' },
+      { playerId: 7, seasonId: '2024-25', price: 88, teamName: 'Notte Fonda' },
+    ])
+    expect(out.get(9)).toEqual([
+      { playerId: 9, seasonId: '2025-26', price: 12, teamName: 'Gambe Grosse' },
+    ])
+  })
+
+  it('non tocca l’array in ingresso', () => {
+    const prima = righe.map((r) => r.seasonId)
+    byPlayerNewestFirst(righe)
+    expect(righe.map((r) => r.seasonId)).toEqual(prima)
+  })
+
+  it('su nessuna riga risponde con una mappa vuota', () => {
+    expect(byPlayerNewestFirst([]).size).toBe(0)
   })
 })

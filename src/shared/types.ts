@@ -56,3 +56,7 @@ export type SnapshotDetail = NonNullable<Output<'snapshot.get'>>
  */
 export type LeagueSeries = Output<'series.list'>[number]
 export type SeriesAnnata = LeagueSeries['annate'][number]
+
+/** Il prezzo storico del confronto 3: le annate precedenti e cosa ci si è speso. */
+export type PriceHistory = Output<'series.priceHistory'>
+export type PastPrice = PriceHistory['prices'][number]

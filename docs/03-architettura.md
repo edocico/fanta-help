@@ -272,7 +272,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-58, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+61, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
 (`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
 confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
 lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
@@ -285,8 +285,9 @@ folder.pick             folder.preview          folder.import
 league.list             league.get              league.create           league.update
 league.delete
 series.list             series.create           series.rename           series.delete
-series.attach           series.detach
+series.attach           series.detach           series.priceHistory
 team.create             team.update             team.delete             team.reorder
+team.pair               team.unpair
 player.list
 target.list             target.upsert           target.delete
 plan.list               plan.create             plan.delete

@@ -673,6 +673,23 @@ export const notices = {
    * `ROLE_LABELS`, che direbbe «nessun portieri».
    */
   ROLE_EXHAUSTED: (p: { role: string }) => `Nessun ${p.role} libero: li hai presi tutti.`,
+  /**
+   * Le annate precedenti ci sono, e in nessuna qualcuno l'ha comprato.
+   *
+   * Qui e non nel componente per la ragione che `ANOMALIES_OPEN` due schermate
+   * più su racconta per esteso: è una frase che **conta**, e scritta in linea la
+   * concordanza si perde. «Nessuno l'ha preso nelle 1 annate precedenti» è il
+   * difetto per esteso; «nell'annata precedente» è il ramo che lo evita, e
+   * l'articolo elide da sé perché la parola è la stessa in tutti e due i rami.
+   *
+   * Nessun ramo per lo zero: senza annate precedenti il blocco non si disegna
+   * affatto — non c'è niente di cui dire che è vuoto — e un ramo che nessun dato
+   * può raggiungere è una riga che finge di esserci.
+   */
+  NEVER_BOUGHT_BEFORE: (p: { n: number }) =>
+    p.n === 1
+      ? 'Nessuno l’ha preso nell’annata precedente.'
+      : `Nessuno l’ha preso nelle ${p.n} annate precedenti.`,
   MORE_RESULTS: (p: { n: number }) =>
     p.n === 1
       ? 'un altro giocatore: scrivi qualche lettera in più'

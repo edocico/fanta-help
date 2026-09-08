@@ -1993,3 +1993,39 @@ export function dissolvedPairings(
   }
   return n
 }
+
+/* -------------------------------------------------------- past prices, spec §7 */
+
+/**
+ * Righe raggruppate per giocatore, dalla stagione più recente alla più vecchia.
+ *
+ * Generica sulla riga e non su un tipo nominato: la riga che serve qui è
+ * `PastPrice`, che `shared/types.ts` deriva dal contratto, e ridichiararne la
+ * forma in questo file sarebbe la seconda definizione che la regola 3 vieta.
+ * Il vincolo strutturale chiede solo i due campi su cui questa funzione decide.
+ *
+ * Gli id di stagione si confrontano come stringhe, ed è corretto perché sono
+ * scritti `AAAA-AA` a larghezza fissa: è lo stesso confronto che `player.list`
+ * fa già in `handlers.ts` per scegliere l'ultima stagione conclusa
+ * (`statsSeasons.filter((id) => id < input.seasonId)`). Non è un caso fortunato,
+ * è una dipendenza: il giorno che il formato dell'id cambia, cambia anche questo
+ * ordinamento.
+ *
+ * Copia, mai un `sort` sul posto: chi chiama passa righe che arrivano dalla
+ * cache di TanStack Query, e riordinare quelle vorrebbe dire riordinare i dati
+ * di qualcun altro sotto un altro componente.
+ */
+export function byPlayerNewestFirst<T extends { playerId: number; seasonId: string }>(
+  rows: readonly T[],
+): Map<number, T[]> {
+  const out = new Map<number, T[]>()
+  for (const row of rows) {
+    const forPlayer = out.get(row.playerId)
+    if (forPlayer) forPlayer.push(row)
+    else out.set(row.playerId, [row])
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0))
+  }
+  return out
+}

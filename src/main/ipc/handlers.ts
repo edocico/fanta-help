@@ -59,6 +59,7 @@ import {
   updatePlanItem,
   upsertTarget,
 } from '../services/prep'
+import { priceHistory } from '../services/price-history'
 import { player, playerMantraRole, playerSeasonStat, season, serieATeam } from '../db/schema'
 
 /**
@@ -397,4 +398,6 @@ export const handlers: HandlerMap = {
       })),
     }
   },
+
+  'series.priceHistory': (input, ctx) => priceHistory(input, ctx.db),
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
@@ -8,7 +8,7 @@ import { useLeagueStore } from '@/stores/league'
 import { useProjectionStore } from '@/stores/projection'
 import Figure from '@/components/Figure'
 import Toast from '@/components/Toast'
-import { canStartAuction, canTransition } from '@shared/domain'
+import { byPlayerNewestFirst, canStartAuction, canTransition } from '@shared/domain'
 import { credits, errorMessages, notices } from '@shared/errors'
 import type { AuctionState } from '@shared/types'
 import { FORMAT_LABELS, MODE_LABELS } from '@/features/leagues/labels'
@@ -179,6 +179,40 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
     queryKey: ['player.list', { seasonId: state.league.seasonId }],
     queryFn: () => call('player.list', { seasonId: state.league.seasonId }),
   })
+
+  /**
+   * I prezzi delle annate precedenti, una volta sola per montaggio.
+   *
+   * `staleTime: Infinity` sta nei default del client (`lib/query.ts`), quindi
+   * dopo la prima risposta nessuna battuta della ricerca costa un viaggio: è la
+   * stessa ragione per cui il listone intero arriva in una chiamata. E il dato
+   * non può cambiare mentre l'asta è aperta — le annate precedenti sono chiuse o
+   * in revisione, e nessuna schermata di questa vista le tocca.
+   *
+   * Chiamata senza condizioni: una lega fuori da una lega pluriennale risponde
+   * `{ annate: [], prices: [] }`, che costa una lettura di una riga. Metterci un
+   * `enabled` vorrebbe dire far conoscere a questa vista il `series_id`, che
+   * `AuctionState` non porta.
+   *
+   * Misurato sul fissato pluriennale del Task 4 (2 annate, 1 precedente, 27
+   * righe di prezzo superstiti dei 30 acquisti del 2025-26): mediana 1.1 ms su
+   * 20 chiamate (min 1.0, max 1.5), lette con `performance.now()` intorno a
+   * `window.api.invoke('series.priceHistory', …)`. Le 0 chiamate per battuta
+   * della ricerca sono verificate con `console.count` dentro `call()`
+   * (`lib/ipc.ts`) — non con un contatore armato su `window.api.invoke`, che il
+   * `contextBridge` espone in sola lettura e l'assegnazione fallisce in
+   * silenzio. Il costo cresce con gli acquisti delle annate precedenti, non con
+   * la lunghezza del listone: da rimisurare quando una lega arriva a quattro o
+   * cinque annate.
+   */
+  const priceHistory = useQuery({
+    queryKey: ['series.priceHistory', state.league.id],
+    queryFn: () => call('series.priceHistory', { leagueId: state.league.id }),
+  })
+  const pastPrices = useMemo(
+    () => byPlayerNewestFirst(priceHistory.data?.prices ?? []),
+    [priceHistory.data],
+  )
 
   const [refusal, setRefusal] = useState<string | null>(null)
   const [last, setLast] = useState<Registered | null>(null)
@@ -438,6 +472,7 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
                     : errorMessages.IPC_UNAVAILABLE()
                   : null
               }
+              pastPrices={pastPrices}
               refusal={refusal}
               focusToken={focusToken}
               onEdit={clearRefusal}

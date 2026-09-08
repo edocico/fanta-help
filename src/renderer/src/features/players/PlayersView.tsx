@@ -37,6 +37,7 @@ import PlayerDetail from './PlayerDetail'
 import type { Objectives } from '@/features/targets/objectives'
 import {
   bonusIndex,
+  byPlayerNewestFirst,
   concededPerMatch,
   CLASSIC_ROLES,
   normalizeName,
@@ -235,6 +236,30 @@ export default function PlayersView(): JSX.Element {
    * then the open league's season, then the most recent import.
    */
   const seasonId = chosenSeason ?? leagueQuery.data?.seasonId ?? seasons.at(-1)?.id ?? null
+
+  const priceHistoryQuery = useQuery({
+    queryKey: ['series.priceHistory', activeLeagueId],
+    queryFn: () => call('series.priceHistory', { leagueId: activeLeagueId as number }),
+    enabled: activeLeagueId !== null,
+  })
+
+  /**
+   * Il confronto 3, e il controllo di stagione che lo rende lecito.
+   *
+   * `series.priceHistory` risponde con `playerId` **del listone della lega**, e
+   * questa vista può mostrarne un altro: il §9 mette `chosenSeason` davanti a
+   * tutto, quindi con la lega sul 2026-27 e il selettore sul 2024-25 gli id
+   * sarebbero due numerazioni diverse. Confrontarli aggancerebbe il prezzo al
+   * giocatore sbagliato — la trappola dell'`identity_key` dal lato del
+   * `player.id`, e senza fallire niente. Quando le stagioni non coincidono il
+   * blocco non c'è.
+   */
+  const priceHistory = useMemo(() => {
+    const data = priceHistoryQuery.data
+    const leagueSeason = leagueQuery.data?.seasonId ?? null
+    if (!data || leagueSeason === null || leagueSeason !== seasonId) return null
+    return { annate: data.annate, byPlayer: byPlayerNewestFirst(data.prices) }
+  }, [priceHistoryQuery.data, leagueQuery.data, seasonId])
 
   const listQuery = useQuery({
     // Channel and input, as document 3 §4 spells the convention.
@@ -675,6 +700,14 @@ export default function PlayersView(): JSX.Element {
                   objectives,
                   budget: leagueQuery.data?.budget ?? null,
                   resync: starResync,
+                }
+          }
+          past={
+            priceHistory === null
+              ? null
+              : {
+                  annate: priceHistory.annate,
+                  rows: priceHistory.byPlayer.get(selected.id) ?? [],
                 }
           }
         />

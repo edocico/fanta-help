@@ -128,6 +128,27 @@ const playerRow = z.object({
 })
 
 /**
+ * Un acquisto di un'annata precedente della **stessa lega**, riferito al
+ * giocatore com'è oggi.
+ *
+ * `playerId` è l'id nel listone **della lega chiamante**, non quello dell'annata
+ * in cui l'acquisto è avvenuto: l'attraversamento delle stagioni lo fa il main
+ * (`services/price-history.ts`), e il renderer riceve un id che sa già
+ * confrontare con quelli di `player.list`. Mandare la chiave d'identità invece
+ * dell'id vorrebbe dire insegnare al renderer un concetto che oggi non conosce,
+ * e la regola 1 dice che il database vive solo nel main.
+ *
+ * Niente `seasonLabel`: la riga a schermo dice «2025-26 → 120 a Gambe Grosse»,
+ * cioè l'id, e un campo che nessuno rende è indistinguibile da un campo rotto.
+ */
+const pastPrice = z.object({
+  playerId: z.number().int(),
+  seasonId: z.string(),
+  price: z.number().int(),
+  teamName: z.string(),
+})
+
+/**
  * What an import did, per document 4 §6. `upToDate` is the answer to step 2 —
  * `latest` already installed — and when it is true every count below is zero and
  * no backup was taken.
@@ -1439,6 +1460,34 @@ export const contracts = {
        */
       defaultStatsSeason: z.string().nullable(),
       players: z.array(playerRow),
+    }),
+  },
+
+  /**
+   * Il confronto 3 della spec: «in questa lega: 2026-27 → 120 a Gambe Grosse».
+   *
+   * Una chiamata sola per tutta la lega, non una per giocatore, ed è la stessa
+   * ragione che `player.list` scrive per sé: questo dato si legge **dentro il
+   * pannello d'asta**, dove il documento 2 §1 non lascia rallentare niente, e un
+   * viaggio per battuta non può rispondere a quella richiesta. Il tetto della
+   * risposta è (annate precedenti × squadre × slot) righe da quattro campi —
+   * qualche centinaio per annata, cioè decine di kilobyte.
+   *
+   * `annate` è l'elenco degli id di stagione delle annate precedenti di questa
+   * lega, dalla più recente. Serve **da solo**, e non è ricavabile da `prices`:
+   * distingue «questa lega non ha un passato» — e allora il blocco non si
+   * disegna — da «il passato c'è e nessuno l'ha mai preso», che è una frase da
+   * dire. `prices` vuoto e `annate` vuoto sono due stati diversi.
+   *
+   * Vuoto e non un rifiuto quando la lega non sta in nessuna lega pluriennale:
+   * una lega che vive un anno solo resta legittima (§4 della spec), e chiedere
+   * il suo passato è una domanda sensata con una risposta corta.
+   */
+  'series.priceHistory': {
+    input: z.object({ leagueId: z.number().int() }),
+    output: z.object({
+      annate: z.array(z.string()),
+      prices: z.array(pastPrice),
     }),
   },
 
