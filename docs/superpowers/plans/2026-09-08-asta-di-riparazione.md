@@ -24,8 +24,10 @@ Tailwind v4 + shadcn/ui · Zustand + TanStack Query nel renderer · Vitest · el
 
 **Spec:** [`docs/superpowers/specs/2026-09-08-asta-di-riparazione-design.md`](../specs/2026-09-08-asta-di-riparazione-design.md)
 
-**Base:** `main` a `3ec049d` (0.4.0, la Fase 9 fusa), **464 test verdi**, 63 canali, 68 codici
-d'errore, 20 invarianti nel documento 1, ultima migrazione `0004`.
+**Base:** `main` a `17dbbfa` (0.4.0, la Fase 9 fusa), **464 test verdi**, 63 canali, 68 codici
+d'errore, 20 invarianti nel documento 1, ultima migrazione `0004`. I commit fra `3ec049d` e questo
+non toccano `src/`: verificato con `git diff --stat 3ec049d 17dbbfa -- src/`, che e' vuoto — quindi
+ogni misura presa su `3ec049d` o su `24fc400` vale ancora, ed e' il motivo per cui i task li citano.
 
 ---
 
@@ -61,6 +63,13 @@ emette prima di crederci.
 
 **Un `enum` di Drizzle non emette SQL.** Tipizza in TypeScript e basta: senza un `check()` accanto
 il vincolo esiste solo nel compilatore e il database accetta qualunque cosa.
+
+**I totali dei test si leggono in forma relativa.** Al Passo 1 di ogni task,
+`npm test 2>&1 | grep -E '^ *Tests '` e si **segna il numero N**; al passo di chiusura il totale
+deve dire **N + k**, e mai meno di N. Un numero assoluto preso dal `main` intatto è sbagliato da
+questo task in poi, perché i task prima hanno aggiunto i propri: la base misurata, 464 test su 19
+file a `24fc400`, serve al solo Task 1. Un totale **più basso** di N non è una prova andata bene, è
+una prova non eseguita: vuol dire che un file non compila e Vitest l'ha scartato.
 
 **Test.** I test girano su Node e **non possono toccare il database**: la logica pura va in
 `src/shared/domain.ts` e si prova con Vitest, i servizi si provano con `/prova-servizio` — sempre
@@ -102,26 +111,34 @@ e due di quelli canali non sono.
 
 ## Struttura dei file
 
+Generata dai blocchi **Files:** dei quattordici task, non ricordata: quando l'ordine cambia, questa
+tabella e' la prima cosa che invecchia, e nella prima stesura mandava sistematicamente al task
+sbagliato. Cinquantasei file in tutto; qui i ventidue che portano il lavoro.
+
 | File | Responsabilità | Task |
 |---|---|---|
-| `src/shared/domain.ts` | `refundOf`, `sunkOf`, `creditsOf`, `bidBounds`, `REPAIR_TRANSITIONS`, la quinta `Violation` | 1, 2 |
-| `drizzle/0005_repair_window.sql` | La migrazione additiva: due tabelle, una colonna, quattro indici, dieci CHECK | 3 |
-| `drizzle/meta/_journal.json` | La voce della 0005, con `when` maggiore dell'ultima | 3 |
-| `src/main/db/schema.ts` | Le definizioni Drizzle di `repairWindow` e `playerRelease`, e `player.arrivedAt` | 3 |
-| `tools/fixtures/riparazione.ts` | **Nuovo.** Dieci squadre, rose piene, prezzi larghi, una versione cristallizzata | 4 |
-| `src/main/services/repair.ts` | **Nuovo.** La finestra e lo svincolo | 5, 6 |
-| `src/main/services/auction.ts` | I crediti al netto del bruciato, la popolazione, il pavimento, l'annulla | 7, 8, 9 |
-| `src/shared/snapshot.ts` | `snapshotRepair`, la quarta chiave di `canonicalize`, `formatVersion` 2 | 11 |
-| `src/main/services/snapshot-io.ts` | La riparazione attraversa export e import | 12 |
-| `src/main/services/price-history.ts` | Acquisti **∪** svincoli, o il prezzo di agosto sparisce | 7 |
-| `src/main/services/comparison.ts` | `spent + sunk`, e la versione dichiarata in intestazione | 7 |
-| `src/main/services/listone-import.ts` · `dataset-import.ts` | `arrived_at` nei `values` e il ciclo dei rientrati | 10 |
-| `src/shared/contracts.ts` · `src/main/ipc/handlers.ts` · `src/shared/types.ts` | I nove canali | 5, 6 |
-| `src/shared/errors.ts` | I tredici codici, e le parole | 2, 5, 6, 13 |
-| `src/renderer/src/features/repair/RepairView.tsx` | **Nuovo.** La schermata degli svincoli | 13 |
-| `src/renderer/src/features/auction/AssignPanel.tsx` | La banda, la provenienza, il segnaposto del pavimento | 8, 14 |
-| `src/renderer/src/features/report/ReportView.tsx` | Tre numeri che sommano al budget, e il blocco degli svincoli | 14 |
-| `docs/01` · `docs/02` · `docs/03` · `docs/05` · `docs/06` · `CLAUDE.md` | I documenti | 14 |
+| `src/shared/domain.ts` | `refundOf`, `sunkOf`, `creditsOf`, `bidBounds`, `REPAIR_TRANSITIONS`, la quinta `Violation`, `inSerieAInRepair` | 1, 2, 8, 9, 11 |
+| `drizzle/0005_repair_window.sql` | La migrazione additiva: due tabelle, una colonna, **cinque** indici (tre nominati più i due dei `uuid` unique), dieci CHECK | 3 |
+| `drizzle/meta/_journal.json` · `meta/0005_snapshot.json` | La voce della 0005, con `when` maggiore dell'ultima | 3 |
+| `src/main/db/schema.ts` | `repairWindow`, `playerRelease`, `player.arrivedAt` | 3 |
+| `tools/fixtures/riparazione.ts` · `package.json` | **Nuovo.** Dieci squadre, rose piene, prezzi larghi, una versione cristallizzata | 4 |
+| `src/main/services/repair.ts` | **Nuovo.** La finestra, lo svincolo, la popolazione comprabile | 5, 6, 9 |
+| `src/main/services/league.ts` | `repairPhase` dentro `league.list` | 5 |
+| `src/main/services/snapshot.ts` | L'invariante 32 in `crystallise`, e `buildContent` che emette la quarta chiave | 5, 7 |
+| `src/shared/snapshot.ts` | `snapshotRepair`, la quarta chiave di `canonicalize`, `formatVersion` 2, `snapshotReport` | 7, 8, 14 |
+| `src/main/services/auction.ts` | I crediti al netto del bruciato, la popolazione, il pavimento, l'annulla | 2, 8, 9, 10 |
+| `src/main/services/price-history.ts` | Acquisti **∪** svincoli, o il prezzo di settembre sparisce | 8 |
+| `src/main/services/comparison.ts` | `spent + sunk`, e la versione dichiarata in intestazione | 8 |
+| `src/main/services/listone-import.ts` · `dataset-import.ts` · `folder-import.ts` | `arrived_at` nei `values` e il ciclo dei rientrati | 11 |
+| `src/main/services/snapshot-io.ts` · `src/shared/workbook.ts` | La riparazione attraversa export, import e il foglio Excel | 12 |
+| `src/shared/contracts.ts` · `src/main/ipc/handlers.ts` · `src/shared/types.ts` | I nove canali, e i campi nuovi di `auction.state` e `league.list` | 5, 6, 8, 9, 11, 14 |
+| `src/shared/errors.ts` | I tredici codici, e le parole | 2, 5, 6, 9, 10, 12, 13, 14 |
+| `src/renderer/src/features/repair/` | **Nuovo.** `RepairView`, `RulesPanel`, `TeamReleases`, `board.ts` e le loro etichette | 13 |
+| `src/renderer/src/features/report/ReportView.tsx` | **Il 13 nel piede** (la porta: i gesti 2 e 3), **il 14 altrove** (il resoconto di gennaio) | 13, 14 |
+| `src/renderer/src/features/review/ReviewView.tsx` · `Row.tsx` · `Controls.tsx` | Il minimo che viaggia, l'annulla, la chiusura della riparazione | 9, 10, 14 |
+| `src/renderer/src/features/auction/AssignPanel.tsx` · `AuctionView.tsx` | Il pavimento, la banda, la provenienza | 2, 9, 14 |
+| `src/renderer/src/features/leagues/` · `settings/DataSection.tsx` · `App.tsx` | La riga di stato in tre schermate, la rotta, l'anteprima dell'import | 11, 13 |
+| `docs/01` · `docs/02` · `docs/03` · `docs/05` · `docs/06` · `CLAUDE.md` | I documenti — `docs/02` §6 lo tocca il task dell'annulla, non quello dei documenti | 10, 11, 14 |
 
 ---
 
@@ -850,9 +867,18 @@ di `tsc`: tre di produzione e tredici siti nel file di test.
 
 ---
 
-- [ ] **Passo 1: i test di `bidBounds`, prima della funzione**
+- [ ] **Passo 1: la misura di partenza, e i test di `bidBounds` prima della funzione**
 
-Aggiungi i due nomi al blocco di import in testa a `src/shared/domain.test.ts`. `bidBounds` va fra
+```bash
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Segna il numero dei test: chiamalo **N**. È da lì che si conta, non da 464 — quello è il totale di
+`main` prima della fase, e i task che ti precedono ne hanno già aggiunti. Un totale **sotto N**, in
+qualunque passo di questo task, non è una prova andata male: è una prova non eseguita, perché un
+file di test che non compila Vitest lo scarta e mostra *meno* test.
+
+Poi aggiungi i due nomi al blocco di import in testa a `src/shared/domain.test.ts`. `bidBounds` va fra
 `backupsToPrune` e `bonusIndex`, dove i vicini sono in ordine alfabetico; il tipo `BidBounds` va in
 testa al blocco dei `type` che chiude la lista, prima di `type CarryCheck`:
 
@@ -1502,11 +1528,13 @@ numeri **misurati** del §8, che sono la specifica eseguibile di questo task.
 npm test && npm run typecheck
 ```
 
-Atteso: **19 file, 475 test**. Erano 464 su `24fc400` (misurato lanciando `npm test` prima di
-cominciare), e questo task ne aggiunge **undici**: quattro su `bidBounds`, cinque su `checkPurchase`
-e due in `errors.test.ts`, di cui uno è la garanzia dei `ViolationCode`. Nessun file di test nuovo,
-quindi il conto dei file resta 19. Un totale **più basso** vuol dire che un file non compila e
-Vitest l'ha scartato: non è una prova andata bene, è una prova non eseguita.
+Atteso: **il numero N che hai segnato al Passo 1, più undici**, su 19 file. Il conto si legge
+sempre in forma **relativa**, mai assoluta: i task prima di questo aggiungono i propri test, quindi
+un numero fisso preso dal `main` intatto sarebbe sbagliato da qui in poi. Gli undici sono quattro su
+`bidBounds`, cinque su `checkPurchase` e due in `errors.test.ts`, di cui uno è la garanzia dei
+`ViolationCode`. Nessun file di test nuovo, quindi il conto dei file resta 19. Un totale **più
+basso** di N vuol dire che un file non compila e Vitest l'ha scartato: non è una prova andata bene,
+è una prova non eseguita.
 
 - [ ] **Passo 10: la garanzia dei tipi, provata nei due versi**
 
@@ -1746,9 +1774,18 @@ qui.
 
 ---
 
-- [ ] **Passo 1: `arrivedAt` dentro `player`**
+- [ ] **Passo 1: la misura di partenza, e `arrivedAt` dentro `player`**
 
-Una riga sola, subito sotto `delistedAt` (`src/main/db/schema.ts:117`), col
+```bash
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Segna il numero dei test: chiamalo **N**. È da lì che si conta, non da 464 — quello è il totale di
+`main` prima della fase, e i task che ti precedono ne hanno già aggiunti. Un totale **sotto N**, in
+qualunque passo di questo task, non è una prova andata male: è una prova non eseguita, perché un
+file di test che non compila Vitest lo scarta e mostra *meno* test.
+
+Poi `arrivedAt`: una riga sola, subito sotto `delistedAt` (`src/main/db/schema.ts:117`), col
 commento che dice perché il default è `0` e perché non basta:
 
 ```ts
@@ -1924,8 +1961,16 @@ export const playerRelease = sqliteTable(
 **Dieci `check()` in tutto**, sei su `repair_window` e quattro su
 `player_release`, e nessuno è ridondante con l'`enum` accanto: l'`enum` di
 Drizzle tipizza in TypeScript ed emette **zero** SQL. Contali prima di passare
-oltre — `grep -c "check('repair_window\|check('player_release" src/main/db/schema.ts`
-deve dare `10`.
+oltre — e **non con `grep -c`**, che conta le *righe* che combaciano e non le
+occorrenze: tre dei dieci hanno il nome sulla riga dopo l'apertura di `check(`,
+quindi `grep -c` risponde `7` su un codice giusto, che si legge come un errore
+che non c'è. Il comando che regge l'andata a capo:
+
+```bash
+perl -0ne "my @m = /check\(\s*'(?:repair_window|player_release)_/gs; print scalar(@m), \"\n\"" src/main/db/schema.ts
+```
+
+Deve dire `10`.
 
 Nessuna costante nuova: `phase`, `opened_from` e `reason` compaiono una volta
 sola e stanno in linea come già fanno `league.mode`, `league.auctionFormat` e
@@ -2109,9 +2154,12 @@ a dirlo, non a sperarlo.
 npm run typecheck && npm test
 ```
 
-Attesi verdi e **464 test in 19 file** — misurato su `main` a `3ec049d` prima e
-dopo aver applicato queste modifiche a `schema.ts`. Il numero conta quanto il
-colore: un file di test che non compila mostra *meno* test, non test rossi.
+Attesi verdi e il totale **identico a N**, il numero che hai segnato al Passo 1:
+questo task non aggiunge nessun test. **Non è 464**, che è la base di `main` prima
+della fase — i task che ti precedono ne hanno già aggiunti una trentina, e leggere
+un numero assoluto qui è il modo in cui la guardia smette di guardare. Il numero
+conta quanto il colore: un file di test che non compila mostra *meno* test, non
+test rossi, quindi un totale **sotto N** è una prova non eseguita.
 
 Nessun test tocca le tabelle nuove, non può, e non è il posto. E il conteggio non
 si muove perché `coverage.test.ts` conta i canali IPC, che questo task non
@@ -2630,7 +2678,8 @@ import {
  * invisible — is a *within-team* property, because a team's roster and the
  * release board's team block are what a reader compares. So: 25 distinct prices
  * inside every team, ten distinct three-digit «star» prices (109..145, one per
- * team, all of them odd or even by design so `refundOf` is exercised both ways),
+ * team, all of them odd, so `refundOf(_, 'half')` always lands on a half; the
+ * even side is exercised by the two-digit prices),
  * and a unique maximum. Across the whole annata that is **53** distinct values
  * over 250 purchases, and the script prints the number instead of claiming it.
  *
@@ -3580,104 +3629,250 @@ EOF
 La riparazione di gennaio è una riga figlia dell'annata con tre fasi sue, e questo task
 scrive la metà che la governa: aprirla, cambiarne le regole finché nessuno ha svincolato,
 annullarla se non ha prodotto niente, chiudere gli svincoli, chiuderla. L'altra metà — la
-lavagna degli svincoli, `repair.release`, `repair.undoRelease` — arriva col task che
-viene dopo e si appoggia a quello che qui viene esposto.
+lavagna degli svincoli, `repair.release`, `repair.undoRelease` — arriva col Task 6 e si
+appoggia a quello che qui viene esposto.
 
-Il punto delicato non è nessuna delle cinque funzioni: è **l'apertura**. La spec §1 ha
+Il punto delicato non è nessuna delle sei funzioni: è **l'apertura**. La spec §1 ha
 misurato che la porta era già aperta — `snapshot.reopen` porta `closed → review` e in
 `review` le scritture su `purchase` sono già ammesse — quindi aprire la finestra su
 un'annata cristallizzata vuol dire fare, nella stessa transazione, quello che «Riapri per
 modifiche» fa da solo. Scriverlo una seconda volta sarebbe la maniera più facile di
 perdere una riga di registro: la riga `league.reopen` è ciò che dice *quando* gli
-acquisti sono tornati scrivibili, e l'invariante 13 la pretende. Per questo il passo 4
+acquisti sono tornati scrivibili, e l'invariante 13 la pretende. Per questo il Passo 6
 estrae da `reopen` la sua scrittura e la fa chiamare a tutti e due, invece di copiarla.
+
+Il secondo punto è più piccolo e si vede solo dal di fuori: **`league.list` guadagna
+`repairPhase`**. La finestra vive dentro `review`, quindi per tutta la riparazione
+`league.status` dice `review` e la riga di stato della Home direbbe «in revisione» dal
+primo svincolo all'ultimo acquisto — una cosa vera e inutile. Il campo nasce qui e non
+nella schermata che lo stampa, perché è il servizio a saperlo.
 
 **File:**
 - Crea: `src/main/services/repair.ts`
-- Modifica: `src/shared/errors.ts:52` (l'aiutante che conta gli svincoli, dopo `calls`), `src/shared/errors.ts:497` (i sette codici, in fondo a `errorMessages`, prima del `} as const`)
-- Modifica: `src/shared/contracts.ts:852` (lo schema `repairWindow`, subito dopo `snapshotDetail`), `src/shared/contracts.ts:1512` (i sei canali, fra `snapshot.import` e il commento `/* i confronti fra annate — spec §7 */` della riga 1514)
+- Modifica: `src/shared/errors.ts` — l'aiutante `releases(n)` subito dopo `pairings` (oggi
+  chiude alla riga 193) e prima di `export const errorMessages` (oggi riga 195); i sette
+  codici in fondo a `errorMessages`, subito prima del `} as const` che oggi sta alla riga
+  497. **I due numeri di riga sono di oggi e il Task 2 ha già scritto dentro
+  `errorMessages`**, quindi il `} as const` si è spostato più in basso: cercalo, non
+  contarlo.
+- Modifica: `src/shared/contracts.ts:3` (l'import da `./domain`), `:396` (le due costanti
+  zod, subito dopo `INSTANCE_ROLE`), `:437-454` (il campo nuovo di `leagueSummary`),
+  `:852` (lo schema `repairWindow`, subito dopo `snapshotDetail`), `:1511-1513` (i sei
+  canali, fra la graffa che chiude `'snapshot.import'` e il commento
+  `/* i confronti fra annate — spec §7 */`, che sta alla **1513**)
 - Modifica: `src/shared/types.ts:74` (in fondo al file)
-- Modifica: `src/main/services/snapshot.ts:37` (il tipo `Writer`), `src/main/services/snapshot.ts:216-217` (l'invariante 32 accanto ai due controlli che ci sono già), `src/main/services/snapshot.ts:306-330` (`reopen` si spacca in due, e la metà che scrive diventa esportata)
-- Modifica: `src/main/ipc/handlers.ts:47` (l'import, dopo il blocco `from '../services/series'`), `src/main/ipc/handlers.ts:298` (le sei registrazioni, dopo `'snapshot.import'`)
-- Modifica: `src/shared/errors.test.ts` (in fondo: i due codici che contano fino a uno)
-- Test: `src/shared/errors.test.ts` (Vitest) · `src/main/ipc/coverage.test.ts` (esistente, deve restare verde e salire da 63 a 69 canali) · harness usa-e-getta di `/prova-servizio`
+- Modifica: `src/main/services/league.ts:4-12` (il blocco di import da `@shared/domain`),
+  `:16` (il blocco di import da `../db/schema`), `:153-181` (dentro `listLeagues`: una
+  quarta mappa e un campo nel `map` finale)
+- Modifica: `src/main/services/snapshot.ts:16-25` (il blocco di import da `../db/schema`),
+  `:37` (accanto a `type Reader`), `:217` (l'invariante 32, accanto ai due controlli che
+  ci sono già), `:298-330` (`reopen` si spacca in due, e la metà che scrive diventa
+  esportata)
+- Modifica: `src/main/ipc/handlers.ts:48` (l'import, dopo il blocco che chiude con
+  `} from '../services/series'`), `:298` (le sei registrazioni, dopo `'snapshot.import'` e
+  prima di `'series.spending'`)
+- Modifica: `src/shared/errors.test.ts:3` (l'import) e in fondo al file (i tre gruppi che
+  contano fino a zero e a uno)
+- Test: `src/shared/errors.test.ts` (Vitest, +7) · `src/main/ipc/coverage.test.ts`
+  (esistente: diventa rosso quando i canali ci sono e gli handler no, e torna verde
+  quando ci sono tutti e due) · harness usa-e-getta di `/prova-servizio`
 
 **Interfacce:**
 
-- *Consuma, dal Task 1 (`src/shared/domain.ts`)*: `REFUND_POLICIES` (`['all','half']`), `RefundPolicy`, `REPAIR_PHASES` (`['release','bidding','done']`), `RepairPhase`, `REPAIR_TRANSITIONS: Readonly<Record<RepairPhase, readonly RepairPhase[]>>`, `canRepairStep(from: RepairPhase, to: RepairPhase): boolean`.
-- *Consuma, dal Task 3 (`src/main/db/schema.ts` + `drizzle/0005_repair_window.sql`)*: la tabella `repairWindow` con le colonne `id`, `uuid`, `leagueId`, `phase`, `openedFrom`, `baseVersion`, `baseSequence`, `minBid`, `refundStillInSerieA`, `refundGoneFromSerieA`, `openedAt`, `releasesClosedAt`, `closedAt`; la tabella `playerRelease` con `id`, `uuid`, `windowId`, `fantaTeamId`, `playerId`, `purchaseUuid`, `pricePaid`, `refund`, `slotRole`, `reason`, `sequence`, `boughtAt`, `createdAt`; l'indice `idx_repair_league UNIQUE (repair_window.league_id)` e il CHECK `repair_window_phase_times`.
-- *Consuma, dal codice di oggi*: `raise` da `@shared/errors` · `type Input` da `@shared/contracts` · `type Db` da `../db/client` · `league`, `leagueSnapshot`, `purchase` da `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43`.
+- *Consuma, dal Task 1 (`src/shared/domain.ts`)*: `REFUND_POLICIES` (`['all','half']`),
+  `RefundPolicy`, `REPAIR_PHASES` (`['release','bidding','done']`), `RepairPhase`,
+  `REPAIR_TRANSITIONS: Readonly<Record<RepairPhase, readonly RepairPhase[]>>`,
+  `canRepairStep(from: RepairPhase, to: RepairPhase): boolean`.
+- *Consuma, dal Task 3 (`src/main/db/schema.ts` + `drizzle/0005_repair_window.sql`)*: la
+  tabella `repairWindow` con le colonne `id`, `uuid`, `leagueId`, `phase`, `openedFrom`,
+  `baseVersion`, `baseSequence`, `minBid`, `refundStillInSerieA`, `refundGoneFromSerieA`,
+  `openedAt`, `releasesClosedAt`, `closedAt`; la tabella `playerRelease` con `id`, `uuid`,
+  `windowId`, `fantaTeamId`, `playerId`, `purchaseUuid`, `pricePaid`, `refund`, `slotRole`,
+  `reason`, `sequence`, `boughtAt`, `createdAt`; l'indice
+  `idx_repair_league UNIQUE (repair_window.league_id)` e il CHECK
+  `repair_window_phase_times`. Le colonne `phase`, `openedFrom` e le due `refund_*` sono
+  dichiarate con l'opzione `enum` di Drizzle, quindi `typeof repairWindow.$inferSelect`
+  porta già le unioni strette e non `string`.
+- *Consuma, dal codice di oggi*: `raise` da `@shared/errors` · `type Input` e
+  `type Output` da `@shared/contracts` · `type Db` da `../db/client` (sempre
+  `import type`: `db/client.ts` importa `better-sqlite3`, e un import di valore farebbe
+  morire `coverage.test.ts` sotto Node) · `league`, `leagueSnapshot`, `purchase` da
+  `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la
+  coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43` · il
+  ritorno `.returning({ … }).get()` dopo un insert, che è la forma di
+  `createLeague` (`league.ts:310-324`).
 - *Produce, per i task successivi*:
-  - `openWindow(input: Input<'repair.open'>, db: Db, actorUuid: string): RepairWindow`
-  - `getWindow(on: Reader, leagueId: number): RepairWindow | null`
-  - `updateWindow(input: Input<'repair.update'>, db: Db, actorUuid: string): RepairWindow`
-  - `cancelWindow(input: Input<'repair.cancel'>, db: Db, actorUuid: string): void`
-  - `closeReleases(input: Input<'repair.closeReleases'>, db: Db, actorUuid: string): RepairWindow`
-  - `closeWindow(input: Input<'repair.close'>, db: Db, actorUuid: string): RepairWindow`
-  - `windowOf(on: Reader, leagueId: number): RepairWindow | null` e `requireWindow(on: Reader, windowId: number): RepairWindow` — gli aiutanti che il task della lavagna riusa invece di riscrivere: `repair.release` e `repair.undoRelease` ricevono anche loro un `windowId` e devono rifiutarlo con lo stesso codice.
-  - `releaseTotals(on: Reader, windowId: number): { n: number; refunded: number }` — il conteggio degli svincoli e la somma dei rimborsi, che serve alla conferma del gesto 7 e alla lavagna.
-  - `reopenInto(on: Writer, leagueId: number, actorUuid: string, now: number): void` in `src/main/services/snapshot.ts` — la scrittura di «Riapri per modifiche» senza la sua transazione e senza la sua guardia.
-  - In `src/shared/errors.ts`: l'aiutante `releases(n: number): string` («1 svincolo» / «21 svincoli») e i codici `REPAIR_MISSING`, `REPAIR_ALREADY_EXISTS`, `REPAIR_NEEDS_SNAPSHOT`, `REPAIR_PHASE_CLOSED`, `REPAIR_HAS_RELEASES` (`{ n: number }`), `REPAIR_RULES_LOCKED` (`{ n: number }`), `REPAIR_NOT_CLOSED`.
-  - In `src/shared/contracts.ts`: lo schema zod `repairWindow` (non esportato, come `snapshotDetail`) e le due costanti `REFUND_POLICY` e `REPAIR_PHASE`. Il task della lavagna ci costruisce sopra `releaseBoard` — `window: repairWindow` è un suo campo — e aggiunge i propri tre canali **nello stesso blocco**, subito sotto `'repair.close'`.
+  - In `src/main/services/repair.ts`:
+    - `export type WindowRow = typeof repairWindow.$inferSelect` — **la riga grezza**, ed è
+      la forma che gira dentro il servizio.
+    - `export function toWindow(row: WindowRow): RepairWindow` — l'unico punto che traduce
+      per il confine. Lo consuma il Task 6.
+    - `export function windowOf(on: Reader, leagueId: number): WindowRow | null`
+    - `export function requireWindow(on: Reader, windowId: number): WindowRow` — lo consuma
+      il Task 6, che riceve anche lui un `windowId` e deve rifiutarlo con lo stesso codice.
+    - `export function releaseTotals(on: Reader, windowId: number): { n: number; refunded: number }`
+      — la chiamano **le due guardie di questo file e `closeReleases`**, tre siti, tutti qui
+      dentro. La lavagna degli svincoli somma da sé le righe che ha già letto, e la schermata
+      legge i totali dal contratto: nessuno dei due la importa.
+      — lo consumano il Task 6 e il Task 13.
+    - `export function getWindow(on: Reader, leagueId: number): RepairWindow | null`
+    - `export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: string): RepairWindow`
+    - `export function updateWindow(input: Input<'repair.update'>, db: Db, actorUuid: string): RepairWindow`
+    - `export function cancelWindow(input: Input<'repair.cancel'>, db: Db, actorUuid: string): void`
+    - `export function closeReleases(input: Input<'repair.closeReleases'>, db: Db, actorUuid: string): RepairWindow`
+    - `export function closeWindow(input: Input<'repair.close'>, db: Db, actorUuid: string): RepairWindow`
+  - In `src/main/services/snapshot.ts`:
+    `export function reopenInto(on: Writer, leagueId: number, actorUuid: string, now: number): void`
+    — la scrittura di «Riapri per modifiche» senza la sua transazione e senza la sua
+    guardia.
+  - In `src/shared/errors.ts`: l'aiutante `releases(n: number): string` **a tre rami**
+    («nessuno svincolo» / «1 svincolo» / «N svincoli») — lo consumano il Task 6 e il Task
+    13 — e i codici `REPAIR_MISSING`, `REPAIR_ALREADY_EXISTS`, `REPAIR_NEEDS_SNAPSHOT`,
+    `REPAIR_PHASE_CLOSED`, `REPAIR_HAS_RELEASES` (`{ n: number }`), `REPAIR_RULES_LOCKED`
+    (`{ n: number }`), `REPAIR_NOT_CLOSED`. `REPAIR_MISSING` lo consumano il Task 6 (che
+    riceve `windowId` e `releaseId`) e il Task 13.
+  - In `src/shared/contracts.ts`: le due costanti `REFUND_POLICY` e `REPAIR_PHASE` (non
+    esportate, come `LEAGUE_STATUS`), lo schema zod `repairWindow` (non esportato, come
+    `snapshotDetail`), il campo `repairPhase` dentro `leagueSummary`, e i sei canali
+    `repair.open`, `repair.get`, `repair.update`, `repair.cancel`, `repair.closeReleases`,
+    `repair.close`. Il Task 6 costruisce sopra `repairWindow` il suo `releaseBoard`
+    — `window: repairWindow` è un suo campo — e aggiunge i propri tre canali **nello stesso
+    blocco**, subito sotto `'repair.close'`.
   - In `src/shared/types.ts`: `RepairWindow`.
+  - In `src/main/services/league.ts`: `listLeagues` risponde con `repairPhase`, quindi
+    `LeagueSummary` in `@shared/types` guadagna il campo. Lo consuma il Task 13 in tre
+    punti — `useRepairPhases()`, `Home.tsx`, e il nome della lega in `RepairView`.
 
-**Cosa questo task aggiunge oltre l'elenco della fase, e perché.** Un codice: `REPAIR_MISSING`.
-I tredici codici della fase coprono i rifiuti *di merito*, e nessuno di loro risponde alla
-domanda «e se quel `windowId` non nomina niente?» — che è una schermata rimasta aperta su una
-finestra che nel frattempo è stata annullata, cioè esattamente il caso di `PURCHASE_MISSING`,
-`PLAN_MISSING` e `SERIES_MISSING`. Senza, il servizio dovrebbe o mentire con un codice di fase
-o lasciar passare un `undefined`. Quindi i codici passano da 68 a **75** con questo task, e a
-82 quando gli altri due task dei servizi avranno messo i loro sette.
+**Cosa questo task aggiunge oltre l'elenco della fase, e perché.** Un codice:
+`REPAIR_MISSING`. I **tredici** codici che la tabella del §5 della spec elenca nella
+colonna «Rifiuto» coprono i rifiuti *di merito*, e nessuno di loro risponde alla domanda
+«e se quel `windowId` non nomina niente?» — che è una schermata rimasta aperta su una
+finestra nel frattempo annullata, cioè esattamente il caso di `PURCHASE_MISSING`,
+`PLAN_MISSING` e `SERIES_MISSING`. Senza, il servizio dovrebbe o mentire con un codice di
+fase o lasciar passare un `undefined`. La frase è **«Questa riparazione non esiste più.»**,
+e vale la pena scriverla qui una volta: è la stessa chiave che serve al Task 6, che la
+riusa e non la riscrive.
 
-**Cosa questo task NON aggiunge.** Gli altri sette codici della fase — `PURCHASE_LOCKED_BY_REPAIR`,
-`PURCHASE_FROM_BEFORE_REPAIR`, `REPAIR_RELEASES_CLOSED`, `REPAIR_BIDDING_NOT_OPEN`,
-`PLAYER_ALREADY_RELEASED`, `PLAYER_GONE_FROM_SERIE_A`, `NOTHING_TO_UNDO_IN_REPAIR` — non li
-solleva nessuna delle sei funzioni qui: arrivano coi due task che scrivono la lavagna e le
-guardie dell'asta. Il docblock di `notices` in `errors.ts:461-478` dà la regola per esteso,
-«aggiungere un codice che niente solleva metterebbe un ramo irraggiungibile nel file che
-promette che ogni codice è un rifiuto vero». Stessa ragione per le due guardie condivise
-`requireBuyableInWindow` e `requireReleasePhase`, che la spec §5 mette in questo file: qui non
-esiste ancora nessun chiamante, e le scrive chi le chiama. E **il documento 3 non si tocca**:
-la spec §15 assegna il ricalcolo dei canali al task dei documenti, che conta l'insieme una
-volta sola invece che due volte a metà.
+**Il conteggio dei codici si misura, non si ricorda.** Su `main` a `24fc400`
+`Object.keys(errorMessages).length` risponde **68**, ma il Task 2 ha già aggiunto
+`BELOW_REPURCHASE_FLOOR` prima che questo task cominci, e altri task della fase ne
+aggiungeranno dopo. Quindi il numero assoluto qui non vuol dire niente: al Passo 1 si legge
+il totale, e al Passo 10 deve essere **quel totale più sette**. Vale identico per il totale
+dei test.
 
-**Cosa `repair.ts` legge da `ctx`.** Due cose e nient'altro: `ctx.db` e `ctx.instance.uuid`.
-Non `readGrid`, non `backup`, non `chooseSnapshot`, non `emit`. È scritto qui perché serve
-prima di provarlo: la trappola del `CLAUDE.md` su `/prova-servizio` — «un servizio provato con
-`ctx as any`» — morde quando una funzione del contesto resta `undefined` e il servizio
-converte l'esplosione nel proprio rifiuto, che poi si legge come un difetto dell'app. Qui non
-può succedere, e la ragione è che questo servizio non riceve funzioni.
+**Cosa questo task NON tocca**, e chi lo fa:
+
+- **`PLAYER_ALREADY_RELEASED` e `REPAIR_RELEASES_CLOSED` li scrive il Task 6**, che è
+  l'unico a sollevarli. Non aggiungerli qui: il docblock di `notices`
+  (`src/shared/errors.ts:600-615`) dà la regola per esteso — «aggiungere un codice che
+  niente solleva metterebbe un ramo irraggiungibile nel file che promette che ogni codice è
+  un rifiuto vero». Stessa ragione per `RELEASE_MISSING` (Task 6),
+  `PURCHASE_LOCKED_BY_REPAIR`, `PURCHASE_FROM_BEFORE_REPAIR`, `REPAIR_BIDDING_NOT_OPEN` e
+  `PLAYER_GONE_FROM_SERIE_A` (Task 9), `NOTHING_TO_UNDO_IN_REPAIR` (Task 10) e
+  `SNAPSHOT_DUPLICATE_RELEASE` (Task 12).
+- **`buildContent` in `src/main/services/snapshot.ts:50` non si tocca.** È il produttore
+  della quarta chiave `repair` dello snapshot e lo scrive il **Task 7**, insieme allo
+  schema che quella chiave deve rispettare. Qui di `snapshot.ts` si toccano solo il blocco
+  di import, il tipo `Writer`, la guardia dell'invariante 32 dentro `crystallise` e lo
+  spacco di `reopen`: `buildContent` viene **chiamata** e non riscritta.
+- **`auction.state` non guadagna `repair`**, e neanche `severity` o `bidMinimum`: sono del
+  **Task 9**, che apre `auctionState` e ci mette dentro anche `inSerieAInRepair` e
+  `requireBuyableInWindow`.
+- **Le due guardie condivise `requireBuyableInWindow` e `requireReleasePhase`**, che la
+  spec §5 mette in questo file, non si scrivono qui: la prima è del Task 9, la seconda del
+  Task 6. Qui non esiste ancora nessun chiamante.
+- **`creditsBack(n)` in `errors.ts` è del Task 13**, che compone con lei l'intestazione
+  della schermata. Qui serve solo `releases`.
+- **`REPAIR_STATUS_LABELS` è del Task 13**, e vive nel renderer
+  (`features/leagues/labels.ts`), non qui.
+- **I gesti non si rendono qui.** Il bottone «Apri la riparazione di gennaio» e il dialogo
+  delle tre domande sono del **Task 13**; «Chiudi la riparazione» è del **Task 14**. Questo
+  task lascia sei canali dichiarati, registrati e implementati, e nessuno che li chiami dal
+  renderer: è voluto, e i due task che li chiamano lo sanno.
+- **Il documento 3 non si tocca**: la spec §15 assegna il ricalcolo dei canali al Task 14,
+  che conta l'insieme una volta sola invece che due volte a metà.
+
+**Cosa `repair.ts` legge da `ctx`.** Due cose e nient'altro: `ctx.db` e
+`ctx.instance.uuid`. Non `readGrid`, non `backup`, non `chooseSnapshot`, non `emit`. È
+scritto qui perché serve prima di provarlo: la trappola del `CLAUDE.md` su
+`/prova-servizio` — «un servizio provato con `ctx as any`» — morde quando una funzione del
+contesto resta `undefined` e il servizio converte l'esplosione nel proprio rifiuto, che poi
+si legge come un difetto dell'app. Qui non può succedere, e la ragione è che questo
+servizio non riceve funzioni.
 
 ---
 
-- [ ] **Passo 1: l'aiutante che conta gli svincoli, e i sette codici**
+- [ ] **Passo 1: le quattro misure di partenza**
 
-In `src/shared/errors.ts`, l'aiutante va **dopo `calls`**, cioè dopo la riga 52 e prima del
-docblock di `teamsWithFreeSlots`:
+Nessun numero di questo task è assoluto. Prima di scrivere, prendi i quattro contro cui
+leggerai tutto il resto, e **annotali**.
+
+```bash
+git status --porcelain
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+npx tsx -e "import {contracts} from './src/shared/contracts'; console.log('canali', Object.keys(contracts).length)"
+npx tsx -e "import {errorMessages} from './src/shared/errors'; console.log('codici', Object.keys(errorMessages).length)"
+```
+
+Cosa deve uscire:
+
+- `git status --porcelain` non stampa niente. Se stampa, l'albero ha del lavoro dentro che
+  non è di questo task, e il `git add` del Passo 12 nomina i file per esteso proprio perché
+  un commit deve contenere quelli che il task nomina.
+- il totale dei test: chiamalo **N**. Su `main` a `24fc400` erano 464 su 19 file, ma i
+  Task 1 e 2 ne hanno già aggiunti: il numero vero è più alto, e quello che conta è che al
+  Passo 10 sia **N + 7** e mai meno di N. Un totale **più basso** non è un test che
+  fallisce, è un file che Vitest ha buttato via perché non compila.
+- **canali: 63.** Se dice 69 i canali ci sono già e questo task è stato fatto a metà; se
+  dice 72 ci sono dentro anche i tre della lavagna, che sono del Task 6.
+- i codici: chiamalo **C**. Al Passo 10 deve dire **C + 7**.
+
+Le due espressioni con `npx tsx` sono le sole autorevoli. `node --experimental-strip-types`
+qui **non funziona**: `contracts.ts` importa `./snapshot` e `./domain` senza estensione, e
+il caricatore ESM di Node non li risolve — è la trappola già scritta nel `CLAUDE.md` per
+`errors.ts`, e con lo stderr soppresso il fallimento si legge come un conteggio. E non
+sostituirle con un `grep`: quello che assomiglia alla forma di un canale ne conta 65, e due
+di quelli canali non sono.
+
+---
+
+- [ ] **Passo 2: `releases(n)` a tre rami, e i sette codici**
+
+In `src/shared/errors.ts`, l'aiutante va **subito dopo `pairings`** — che oggi chiude alla
+riga 193 — e prima di `export const errorMessages`. Lì e non accanto a `credits`, perché il
+Task 13 scriverà `creditsBack` nello stesso posto: le due compongono una frase sola
+(«nessuno svincolo · 0 crediti recuperati») e separarle di duecento righe è il modo in cui
+due frammenti gemelli prendono strade diverse.
 
 ```ts
 /**
- * «1 svincolo» / «N svincoli».
+ * «1 svincolo» / «21 svincoli», e lo zero a parole.
  *
- * Qui accanto a `credits` e `calls` perché è la stessa famiglia: un conteggio
- * che finisce dentro una frase. I lettori sono già quattro e stanno in due
- * processi — i due rifiuti qui sotto, la conferma di «Chiudi gli svincoli» e
- * l'intestazione di squadra della lavagna — e scritti a mano il primo che si
- * dimentica il ramo è indistinguibile dagli altri finché non lo si legge a
+ * Qui accanto a `credits`, `purchases`, `teams` e `pairings` per la ragione che
+ * il CLAUDE.md ripete: un messaggio che conta sa contare fino a uno **e a zero**.
+ * Gli svincoli sono contati in quattro posti — l'intestazione della schermata
+ * degli svincoli, la conferma di «Chiudi gli svincoli», e i due rifiuti
+ * `REPAIR_HAS_RELEASES` e `REPAIR_RULES_LOCKED` qui sotto — e il primo che si
+ * dimentica un ramo è indistinguibile dagli altri finché non lo si legge a
  * schermo.
  *
- * Nessun ramo per lo zero, e non per distrazione: «Nessuno svincolo» non è
- * questo sostantivo con un numero diverso davanti, è **un'altra frase** — la
- * spec §6 gesto 7 la scrive per esteso, «Nessuno svincolo. Apro lo stesso
- * l'asta di riparazione?» — e chi la compone la sceglie prima di arrivare qui.
+ * Il ramo dello zero serve a **uno** solo dei quattro, l'intestazione, che il
+ * primo giorno legge «nessuno svincolo · 0 crediti recuperati». Gli altri tre non
+ * lo incontrano, e per due ragioni diverse: la conferma del gesto 7 a zero
+ * svincoli cambia frase intera («Nessuno svincolo. Apro lo stesso l'asta di
+ * riparazione?»), perché lì cambia anche la domanda; i due rifiuti a zero non
+ * esistono, perché zero è precisamente lo stato in cui non rifiutano. Il ramo
+ * c'è lo stesso, ed è la differenza fra «0 svincoli» e una frase italiana.
  */
 export function releases(n: number): string {
-  return n === 1 ? '1 svincolo' : `${n} svincoli`
+  return n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : `${n} svincoli`
 }
 ```
 
-I sette codici vanno in fondo a `errorMessages`, subito **prima** del `} as const` della
-riga 497:
+I sette codici vanno in fondo a `errorMessages`, subito **prima** del `} as const`. Quella
+graffa oggi sta alla riga 497, ma il Task 2 ha già inserito `BELOW_REPURCHASE_FLOOR` dentro
+l'oggetto: cercala (`grep -n '^} as const' src/shared/errors.ts`, la prima delle due
+occorrenze) invece di fidarti del numero.
 
 ```ts
 
@@ -3687,11 +3882,11 @@ riga 497:
    * frattempo è stata annullata. Come `PURCHASE_MISSING` e `PLAN_MISSING`,
    * constata e basta.
    *
-   * Non è fra i tredici codici che la spec §11 elenca, e il motivo è che quelli
-   * sono i rifiuti di merito. Questo è l'altro genere, ed è obbligatorio lo
-   * stesso: senza, un `windowId` che non nomina niente uscirebbe da qui o come
-   * un codice di fase che dice il falso, o come `UNKNOWN` dopo un accesso a
-   * `undefined`.
+   * Non è fra i tredici codici che la tabella del §5 della spec elenca, e il
+   * motivo è che quelli sono i rifiuti di merito. Questo è l'altro genere, ed è
+   * obbligatorio lo stesso: senza, un `windowId` che non nomina niente uscirebbe
+   * da qui o come un codice di fase che dice il falso, o come `UNKNOWN` dopo un
+   * accesso a `undefined`.
    */
   REPAIR_MISSING: () => 'Questa riparazione non esiste più.',
   /**
@@ -3740,7 +3935,8 @@ riga 497:
    * il ramo copre il sostantivo e il verbo gli sta accanto, fuori.
    *
    * Lo zero non ha ramo perché a zero questo codice non esiste: è il caso in cui
-   * l'annullamento riesce.
+   * l'annullamento riesce. `releases(0)` esiste comunque, e il suo lettore è
+   * l'intestazione della schermata.
    */
   REPAIR_HAS_RELEASES: (p: { n: number }) =>
     p.n === 1
@@ -3775,35 +3971,156 @@ riga 497:
 ```
 
 Verifica che l'apostrofo sia quello tipografico (U+2019) e non quello dritto, che è la
-regola di scrittura della spec §10:
+regola di scrittura della spec §6:
 
 ```bash
-grep -n "REPAIR_HAS_RELEASES\|REPAIR_RULES_LOCKED" -A3 src/shared/errors.ts | grep -c "C'è\|C'era"
+grep -c "C'è già" src/shared/errors.ts
 ```
 
-Deve stampare `0`. Poi:
+Deve stampare `0` — e il `grep` è scritto con l'apostrofo **dritto** apposta, perché è
+quello che si cerca. Misurato su `main`: stampa `0` ed **esce con 1**, che è il modo di
+`grep` di dire «nessuna riga», quindi non incatenarlo con `&&` a quello che viene dopo.
+Poi:
 
 ```bash
 npm run typecheck
 ```
 
+Esito atteso: verde. `releases` è usata dai due codici qui sopra, quindi non è una funzione
+esportata e mai chiamata.
+
 ---
 
-- [ ] **Passo 2: la forma sul confine — lo schema `repairWindow` e i sei canali**
+- [ ] **Passo 3: `repairPhase` sul confine, e chi lo riempie**
 
-In `src/shared/contracts.ts`, prima l'import: la riga 3 diventa
+Due file in un passo solo, e non è pigrizia: il campo non è opzionale, quindi fra
+l'aggiunta al contratto e la riga che lo produce il typecheck è **rosso** — è precisamente
+il modo in cui il compilatore nomina il chiamante invece di lasciarlo indietro in silenzio.
+Un solo `npm run typecheck`, in fondo.
+
+**(a)** In `src/shared/contracts.ts`, la riga 3 diventa:
 
 ```ts
 import { CLASSIC_ROLES, LEAGUE_STATUSES, REFUND_POLICIES, REPAIR_PHASES } from './domain'
 ```
 
-Poi, subito dopo `snapshotDetail` (riga 852) e prima del docblock di `updateStatus`:
+**(b)** Le due costanti zod vanno **subito dopo `INSTANCE_ROLE`**, cioè dopo la riga 396 e
+prima del commento di `COLOR`. Lì e non accanto allo schema `repairWindow` di seicento
+righe più in basso, e la ragione è meccanica: `leagueSummary` (riga 437) usa `REPAIR_PHASE`
+e il modulo si valuta dall'alto in basso, quindi una costante dichiarata dopo il suo uso
+sarebbe un `ReferenceError` a caricamento, non un errore di tipo.
 
 ```ts
-/* ------------------------------------------- l'asta di riparazione, Fase 10 */
 
+/* le due politiche e le tre fasi della riparazione di gennaio, Fase 10 */
 const REFUND_POLICY = z.enum(REFUND_POLICIES)
 const REPAIR_PHASE = z.enum(REPAIR_PHASES)
+```
+
+**(c)** Dentro `leagueSummary`, dopo `updatedAt: z.number().int(),` e prima della graffa che
+lo chiude (righe 453-454):
+
+```ts
+  /**
+   * La fase della riparazione di gennaio, o null per un'annata che non ne ha
+   * nessuna — che sono quasi tutte.
+   *
+   * Qui e non derivato da `status`, perché da `status` non si deriva: la finestra
+   * vive **dentro** `review`, quindi per tutta la riparazione lo stato resta
+   * `review` e la riga della Home direbbe «in revisione» dal primo svincolo
+   * all'ultimo acquisto — una cosa vera e inutile. Le tre schermate che stampano
+   * lo stato leggono questo accanto a quello.
+   *
+   * Non opzionale: un campo che può mancare lascerebbe le tre schermate a
+   * indovinare fra «non c'è nessuna riparazione» e «questa risposta è vecchia».
+   */
+  repairPhase: REPAIR_PHASE.nullable(),
+```
+
+**(d)** In `src/main/services/league.ts`, il blocco di import da `@shared/domain`
+(righe 4-12) guadagna `type RepairPhase`. I tipi in quel blocco stanno in fondo, dopo i
+valori: va accanto a `type ClassicRole`, e il blocco diventa
+
+```ts
+import {
+  CLASSIC_ROLES,
+  frozen,
+  permutationOf,
+  rulesEditable,
+  teamListEditable,
+  totalSlots,
+  type ClassicRole,
+  type RepairPhase,
+} from '@shared/domain'
+```
+
+E il blocco di import da `../db/schema` (riga 16) guadagna `repairWindow`:
+
+```ts
+import {
+  fantaTeam,
+  league,
+  leagueSlot,
+  purchase,
+  repairWindow,
+  season,
+  teamLineage,
+} from '../db/schema'
+```
+
+**(e)** Dentro `listLeagues`, la quarta mappa va dopo `filled` — che chiude alla riga 160 —
+e prima del `return rows.map(…)`:
+
+```ts
+
+  /*
+    La fase della riparazione, spec §6 gesto 4.
+
+    Una `Map` come le tre qui sopra, e **senza `groupBy`**: quello serve dove più
+    righe cadono sulla stessa lega, e `idx_repair_league` è UNIQUE su `league_id`,
+    quindi ce n'è al più una — un `groupBy` senza niente da aggregare direbbe al
+    prossimo lettore che ce ne possono essere due. Un `leftJoin` sulla query
+    principale sarebbe altrettanto corretto per la stessa ragione, ma le altre tre
+    grandezze derivate di questa funzione arrivano così, e una quarta scritta in
+    un altro modo è la differenza che qualcuno dovrà spiegarsi.
+  */
+  const phases = new Map<number, RepairPhase>()
+  for (const row of db
+    .select({ leagueId: repairWindow.leagueId, phase: repairWindow.phase })
+    .from(repairWindow)
+    .all()) {
+    phases.set(row.leagueId, row.phase)
+  }
+```
+
+E nel `map` finale, dopo `updatedAt: l.updatedAt,`:
+
+```ts
+      repairPhase: phases.get(l.id) ?? null,
+```
+
+```bash
+npm run typecheck && npm test
+```
+
+Esito atteso: verde, e il totale dei test **uguale a N** — qui non ne nasce nessuno. Se
+cala, un file di test non compila: cercalo, non tirare dritto.
+
+Se `phases.set(row.leagueId, row.phase)` non compila lamentandosi che `string` non è
+assegnabile a `RepairPhase`, la colonna `phase` è stata dichiarata nel Task 3 senza
+l'opzione `enum` di Drizzle. Il rimedio è aggiungerla lì, non un `as` qui: l'`enum` è ciò
+che porta l'unione fino a questo punto, e senza si perde in ogni altro lettore.
+
+---
+
+- [ ] **Passo 4: lo schema della finestra e i sei canali**
+
+In `src/shared/contracts.ts`, subito dopo `snapshotDetail` (riga 852) e prima del docblock
+che segue:
+
+```ts
+
+/* ------------------------------------------- l'asta di riparazione, Fase 10 */
 
 /**
  * La finestra di riparazione di gennaio, spec §4.
@@ -3838,8 +4155,8 @@ const repairWindow = z.object({
 })
 ```
 
-E i sei canali fra `'snapshot.import'` (che finisce alla riga 1512) e il commento
-`/* i confronti fra annate — spec §7 */` della riga 1514:
+E i sei canali fra la graffa che chiude `'snapshot.import'` (riga 1511) e il commento
+`/* i confronti fra annate — spec §7 */`, che sta alla riga **1513**:
 
 ```ts
 
@@ -3874,9 +4191,9 @@ E i sei canali fra `'snapshot.import'` (che finisce alla riga 1512) e il comment
    * «Cambia le regole», finché non c'è nessuno svincolo.
    *
    * I tre campi sono facoltativi e arriva solo quello che cambia, come
-   * `team.update`: il dialogo li rende tutti e tre, ma un canale che pretendesse
-   * l'oggetto intero riscriverebbe anche quello che nessuno ha toccato, e la
-   * riga di registro direbbe che sono cambiate tre cose ogni volta.
+   * `league.update`: il dialogo li rende tutti e tre, ma un canale che
+   * pretendesse l'oggetto intero riscriverebbe anche quello che nessuno ha
+   * toccato, e la riga di registro direbbe che sono cambiate tre cose ogni volta.
    */
   'repair.update': {
     input: z.object({
@@ -3893,7 +4210,9 @@ E i sei canali fra `'snapshot.import'` (che finisce alla riga 1512) e il comment
    *
    * `void` e non la finestra, che non esiste più. Chi ha chiamato ricarica
    * l'annata, che è l'unica cosa rimasta da guardare — e il suo stato può essere
-   * cambiato, perché una finestra aperta da `closed` ce la riporta.
+   * cambiato, perché una finestra aperta da `closed` ce la riporta. Il precedente
+   * della firma è `snapshot.reopen` (`:1468`), che risponde `void` per la stessa
+   * ragione.
    */
   'repair.cancel': {
     input: z.object({ windowId: z.number().int() }),
@@ -3922,18 +4241,36 @@ E i sei canali fra `'snapshot.import'` (che finisce alla riga 1512) e il comment
 Conta i canali, **contando l'insieme** e non sommando sei al numero di prima:
 
 ```bash
-node --experimental-strip-types -e "import('./src/shared/contracts.ts').then(m => console.log(Object.keys(m.contracts).length))" 2>/dev/null \
-  || grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts
+npx tsx -e "import {contracts} from './src/shared/contracts'; console.log(Object.keys(contracts).length)"
 ```
 
-Il numero autorevole è `Object.keys(contracts).length`, cioè l'espressione di
-`coverage.test.ts`; il `grep` è l'ultima spiaggia e ne conta due che canali non sono.
-Deve dire **69** (63 prima di questa fase, più i sei di qui). Se dice 72 hai contato con
-i tre canali della lavagna già dentro, e quelli sono di un altro task.
+Deve dire **69**: i 63 del Passo 1 più i sei di qui. Se dice 72 ci sono dentro anche i tre
+canali della lavagna, che sono del Task 6.
+
+Adesso guarda la guardia che questo passo ha appena rotto, invece di scoprirla per caso fra
+sei passi:
+
+```bash
+npm test -- src/main/ipc/coverage.test.ts
+```
+
+Esito atteso: **rosso**, e sul primo `it` («has a handler for every contract»), con i sei
+nomi `repair.*` dentro il `toEqual([])` fallito. È il verso in cui quella prova deve
+parlare, e vederla parlare adesso vale più che vederla verde alla fine — una guardia che
+non scatta mai è indistinguibile da un codice che non sbaglia mai. Torna verde al Passo 9,
+quando i sei handler ci saranno. **Fino ad allora, fra un passo e l'altro lancia
+`npm run typecheck` e non `npm test`**, o leggerai lo stesso rosso quattro volte credendo
+di aver rotto qualcos'altro.
+
+```bash
+npm run typecheck
+```
+
+Esito atteso: verde.
 
 ---
 
-- [ ] **Passo 3: il tipo, derivato e non riscritto**
+- [ ] **Passo 5: il tipo, derivato e non riscritto**
 
 In fondo a `src/shared/types.ts`:
 
@@ -3955,16 +4292,18 @@ export type RepairWindow = NonNullable<Output<'repair.get'>>
 npm run typecheck
 ```
 
+Esito atteso: verde.
+
 ---
 
-- [ ] **Passo 4: la scrittura di `reopen`, estratta invece che copiata**
+- [ ] **Passo 6: la scrittura di `reopen`, estratta invece che copiata**
 
 Questa è la ragione per cui il task esiste in questa forma. `repair.open` deve portare
-`closed → review` e non può chiamare `reopen`, che apre una transazione sua e rifiuta
-tutto ciò che non è `closed`: `openWindow` accetta anche `review`, e una transazione
-dentro l'altra è un `BEGIN` dentro un `BEGIN`. Copiare le tre righe funzionerebbe **e
-farebbe sparire dal registro la riga `league.reopen`** il giorno che una delle due copie
-cambia: quella riga è l'unica memoria di quando gli acquisti di quell'annata sono tornati
+`closed → review` e non può chiamare `reopen`, che apre una transazione sua e rifiuta tutto
+ciò che non è `closed`: `openWindow` accetta anche `review`, e una transazione dentro
+l'altra è un `BEGIN` dentro un `BEGIN`. Copiare le tre righe funzionerebbe **e farebbe
+sparire dal registro la riga `league.reopen`** il giorno che una delle due copie cambia:
+quella riga è l'unica memoria di quando gli acquisti di quell'annata sono tornati
 scrivibili, e l'invariante 13 la pretende.
 
 In `src/main/services/snapshot.ts`, accanto al `type Reader` della riga 37:
@@ -3976,7 +4315,8 @@ type Reader = Pick<Db, 'select'>
 type Writer = Pick<Db, 'select' | 'insert' | 'update'>
 ```
 
-Poi `reopen` (righe 306-330) si spacca in due. Sostituisci la funzione intera con:
+Poi `reopen` (righe 298-330, docblock compreso) si spacca in due. Sostituisci il docblock e
+la funzione con:
 
 ```ts
 /**
@@ -4033,15 +4373,15 @@ export function reopen(input: Input<'snapshot.reopen'>, db: Db, actorUuid: strin
 ```
 
 ```bash
-npm run typecheck && npm test
+npm run typecheck
 ```
 
-Il totale dei test non deve cambiare: qui non ne nasce nessuno, e se **cala** è un file
-che non compila più, non un test che fallisce. Annota il numero.
+Esito atteso: verde. Il comportamento di `snapshot.reopen` non cambia di una riga — è lo
+stesso codice, con un confine in mezzo.
 
 ---
 
-- [ ] **Passo 5: `src/main/services/repair.ts`, la metà della finestra**
+- [ ] **Passo 7: `src/main/services/repair.ts`, la metà della finestra**
 
 Crea il file per intero:
 
@@ -4049,7 +4389,7 @@ Crea il file per intero:
 import { randomUUID } from 'node:crypto'
 import { and, count, eq, gt, sql } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
-import { canRepairStep, type RefundPolicy, type RepairPhase } from '@shared/domain'
+import { canRepairStep } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { RepairWindow } from '@shared/types'
 import type { Db } from '../db/client'
@@ -4070,6 +4410,13 @@ import { league, leagueSnapshot, playerRelease, purchase, repairWindow } from '.
  * `ctx.instance.uuid`, e nient'altro. Non apre dialoghi, non legge file, non
  * emette eventi — il che vuol dire che si può esercitare con l'harness di
  * `/prova-servizio` senza costruirgli niente attorno.
+ *
+ * **La riga grezza gira dentro, il tipo del confine esce.** `windowOf` e
+ * `requireWindow` rispondono `WindowRow`, cioè `repair_window` così com'è, e
+ * `toWindow` è l'**unico** punto che traduce, chiamato solo dove il valore lascia
+ * il servizio. Il file della lavagna riusa le prime due e la terza: con due
+ * strade per la stessa riga, chi domani aggiunge una colonna a `repair_window`
+ * deve indovinare quale delle due la porta fino a schermo.
  *
  * Sei invarianti abitano qui e da nessun'altra parte.
  *
@@ -4105,42 +4452,34 @@ import { league, leagueSnapshot, playerRelease, purchase, repairWindow } from '.
 /** Anything that can read: the database, or a transaction inside it. */
 type Reader = Pick<Db, 'select'>
 
+/** One `repair_window` row exactly as the database holds it. */
+export type WindowRow = typeof repairWindow.$inferSelect
+
 /* -------------------------------------------------------------- reading */
 
 /**
- * La riga com'è, mappata sul tipo del confine.
+ * The row on its way out to the renderer.
  *
- * I quattro `as` non sono una scorciatoia: un `enum` di Drizzle tipizza in
- * TypeScript ed emette zero SQL — il vincolo vero sono i CHECK della `0005` — e
- * questa funzione deve leggere una riga che quei CHECK hanno già filtrato,
- * comunque la colonna sia stata dichiarata dal lato TypeScript.
+ * The only place in this phase that turns a `repair_window` row into the shape
+ * the contract promises, and it is a field-by-field copy on purpose: a
+ * `{ ...row }` would ship every column the table grows later without anyone
+ * deciding that it should cross the boundary.
+ *
+ * No casts. `phase`, `opened_from` and the two refund columns are declared with
+ * Drizzle's `enum` option, so `$inferSelect` already carries the narrow unions.
  */
-function toWindow(row: {
-  id: number
-  uuid: string
-  leagueId: number
-  phase: string
-  openedFrom: string
-  baseVersion: number
-  baseSequence: number
-  minBid: number
-  refundStillInSerieA: string
-  refundGoneFromSerieA: string
-  openedAt: number
-  releasesClosedAt: number | null
-  closedAt: number | null
-}): RepairWindow {
+export function toWindow(row: WindowRow): RepairWindow {
   return {
     id: row.id,
     uuid: row.uuid,
     leagueId: row.leagueId,
-    phase: row.phase as RepairPhase,
-    openedFrom: row.openedFrom as 'closed' | 'review',
+    phase: row.phase,
+    openedFrom: row.openedFrom,
     baseVersion: row.baseVersion,
     baseSequence: row.baseSequence,
     minBid: row.minBid,
-    refundStillInSerieA: row.refundStillInSerieA as RefundPolicy,
-    refundGoneFromSerieA: row.refundGoneFromSerieA as RefundPolicy,
+    refundStillInSerieA: row.refundStillInSerieA,
+    refundGoneFromSerieA: row.refundGoneFromSerieA,
     openedAt: row.openedAt,
     releasesClosedAt: row.releasesClosedAt,
     closedAt: row.closedAt,
@@ -4148,37 +4487,42 @@ function toWindow(row: {
 }
 
 /** La finestra di quest'annata, o null: quasi tutte non ne hanno nessuna. */
-export function windowOf(on: Reader, leagueId: number): RepairWindow | null {
-  const row = on.select().from(repairWindow).where(eq(repairWindow.leagueId, leagueId)).get()
-  return row ? toWindow(row) : null
+export function windowOf(on: Reader, leagueId: number): WindowRow | null {
+  return on.select().from(repairWindow).where(eq(repairWindow.leagueId, leagueId)).get() ?? null
 }
 
 /**
  * La finestra per id, o il rifiuto.
  *
- * Cinque canali su nove ricevono un `windowId` e non un `leagueId`, perché è la
- * finestra la cosa su cui si agisce. Il caso «non c'è più» è vero: la si annulla
- * da una schermata che qualcun altro può avere ancora aperta.
+ * Sei canali su nove ricevono un `windowId` e non un `leagueId` — contati sulla
+ * tabella della spec §11: `update`, `cancel`, `board`, `release`, `closeReleases`
+ * e `close`; `open` e `get` prendono la lega, `undoRelease` uno `releaseId`. È la
+ * finestra la cosa su cui si agisce, e il caso «non c'è più» è vero: la si
+ * annulla da una schermata che qualcun altro può avere ancora aperta.
  */
-export function requireWindow(on: Reader, windowId: number): RepairWindow {
+export function requireWindow(on: Reader, windowId: number): WindowRow {
   const row = on.select().from(repairWindow).where(eq(repairWindow.id, windowId)).get()
   if (!row) raise('REPAIR_MISSING')
-  return toWindow(row)
+  return row
 }
 
 /** Quello che `repair.get` risponde. */
 export function getWindow(on: Reader, leagueId: number): RepairWindow | null {
-  return windowOf(on, leagueId)
+  const row = windowOf(on, leagueId)
+  return row ? toWindow(row) : null
 }
 
 /**
  * Quanti svincoli, e quanti crediti sono tornati indietro.
  *
  * Una `select` sola per due numeri che quattro chiamanti chiedono insieme: le
- * due guardie di questo file, la conferma del gesto 7 e l'intestazione di
- * squadra della lavagna. La somma passa da `sql` invece che da `sum()` di
- * Drizzle perché quest'ultima risponde una stringa, e il numero che esce di qui
- * finisce dentro una frase che conta.
+ * due guardie di questo file, la conferma del gesto 7 e l'intestazione della
+ * schermata degli svincoli. La somma passa da `sql` invece che da `sum()` di
+ * Drizzle perché quest'ultima risponde una **stringa**, e il numero che esce di
+ * qui finisce dentro una frase che conta.
+ *
+ * `sum()` su zero righe risponde `NULL`, non `0`: il `?? 0` è per l'unico caso
+ * in cui questa funzione viene chiamata di sicuro, cioè il primo.
  */
 export function releaseTotals(on: Reader, windowId: number): { n: number; refunded: number } {
   const row = on
@@ -4207,11 +4551,7 @@ export function releaseTotals(on: Reader, windowId: number): { n: number; refund
  * e non sul tempo. Zero quando non c'è nessun acquisto, che è un'annata
  * cristallizzata vuota — legittima, e il `?? 0` è lì per lei.
  */
-export function openWindow(
-  input: Input<'repair.open'>,
-  db: Db,
-  actorUuid: string,
-): RepairWindow {
+export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: string): RepairWindow {
   const now = Date.now()
 
   return db.transaction((tx) => {
@@ -4223,12 +4563,7 @@ export function openWindow(
     if (!row) raise('LEAGUE_MISSING')
 
     // Invariante 21, prima che ci pensi `idx_repair_league`.
-    const already = tx
-      .select({ id: repairWindow.id })
-      .from(repairWindow)
-      .where(eq(repairWindow.leagueId, input.leagueId))
-      .get()
-    if (already) raise('REPAIR_ALREADY_EXISTS')
+    if (windowOf(tx, input.leagueId)) raise('REPAIR_ALREADY_EXISTS')
 
     // Invariante 22. Dal massimo e non da un conteggio, per la stessa ragione
     // che `crystallise` scrive accanto al suo: dopo una riapertura un conteggio
@@ -4246,7 +4581,8 @@ export function openWindow(
 
       È il restringimento che dà a `openedFrom` i suoi due soli valori, e oggi il
       caso che rifiuterebbe non esiste: `LEAGUE_TRANSITIONS` non ammette
-      `review → auction`, quindi un'annata con almeno una versione è per forza
+      `review → auction`, e `crystallise` scrive una versione solo passando da
+      `review` a `closed`, quindi un'annata con almeno una versione è per forza
       `closed` o `review`. Una mutazione su questa riga sopravvive, ed è giusto
       così — la riga c'è perché senza di lei `openedFrom` sarebbe cinque stati, e
       l'annullamento potrebbe rimettere uno stato che la finestra non ha mai
@@ -4274,7 +4610,11 @@ export function openWindow(
         .where(eq(purchase.leagueId, input.leagueId))
         .get()?.n ?? 0
 
-    tx.insert(repairWindow)
+    // `.returning()` e non una rilettura: è la forma di `createLeague`
+    // (`league.ts:310-324`), con tutte le colonne perché il chiamante vuole la
+    // finestra intera e non il suo id.
+    const created = tx
+      .insert(repairWindow)
       .values({
         uuid: randomUUID(),
         leagueId: input.leagueId,
@@ -4289,7 +4629,8 @@ export function openWindow(
         releasesClosedAt: null,
         closedAt: null,
       })
-      .run()
+      .returning()
+      .get()
 
     log(
       tx,
@@ -4307,7 +4648,7 @@ export function openWindow(
       actorUuid,
     )
 
-    return windowOf(tx, input.leagueId) as RepairWindow
+    return toWindow(created)
   })
 }
 
@@ -4349,7 +4690,7 @@ export function updateWindow(
 
     log(tx, win.leagueId, 'review', 'repair.update', rules, actorUuid)
 
-    return requireWindow(tx, win.id)
+    return toWindow(requireWindow(tx, win.id))
   })
 }
 
@@ -4420,7 +4761,7 @@ export function closeReleases(
 
     log(tx, win.leagueId, 'review', 'repair.closeReleases', { releases: n, refunded }, actorUuid)
 
-    return requireWindow(tx, win.id)
+    return toWindow(requireWindow(tx, win.id))
   })
 }
 
@@ -4448,9 +4789,7 @@ export function closeWindow(
       tx
         .select({ n: count() })
         .from(purchase)
-        .where(
-          and(eq(purchase.leagueId, win.leagueId), gt(purchase.sequence, win.baseSequence)),
-        )
+        .where(and(eq(purchase.leagueId, win.leagueId), gt(purchase.sequence, win.baseSequence)))
         .get()?.n ?? 0
 
     tx.update(repairWindow)
@@ -4461,7 +4800,7 @@ export function closeWindow(
 
     log(tx, win.leagueId, 'review', 'repair.close', { bought }, actorUuid)
 
-    return requireWindow(tx, win.id)
+    return toWindow(requireWindow(tx, win.id))
   })
 }
 ```
@@ -4470,16 +4809,23 @@ export function closeWindow(
 npm run typecheck
 ```
 
-Se `tx.update(repairWindow).set({ phase: 'bidding', … })` non compila, la colonna è stata
-dichiarata senza l'opzione `enum` nel Task 3: la mappatura `toWindow` regge lo stesso, ma
-qui serve `phase: 'bidding' as const`. **Non aggiungere un `as any`**: quello nasconderebbe
-anche un nome di colonna sbagliato.
+Esito atteso: verde. Due diagnosi, se non lo è:
+
+1. Se `toWindow` non compila perché `string` non è assegnabile a
+   `'release' | 'bidding' | 'done'` (o alle altre tre unioni), le colonne del Task 3 sono
+   state dichiarate senza l'opzione `enum` di Drizzle. **Il rimedio è aggiungerla lì**, non
+   mettere quattro `as` qui: l'`enum` è ciò che porta l'unione fino a ogni lettore, e un
+   cast la ripara in un punto solo. E in nessun caso un `as any`, che nasconderebbe anche
+   un nome di colonna sbagliato.
+2. Se `tx.update(repairWindow).set({ phase: 'bidding', … })` non compila, è lo stesso guasto
+   dal lato della scrittura, e la stessa risposta.
 
 ---
 
-- [ ] **Passo 6: l'invariante 32, accanto ai due controlli che `crystallise` aveva già**
+- [ ] **Passo 8: l'invariante 32, accanto ai due controlli che `crystallise` aveva già**
 
-In `src/main/services/snapshot.ts`, l'import della riga 16-24 guadagna `repairWindow`:
+In `src/main/services/snapshot.ts`, il blocco di import delle righe 16-25 guadagna
+`repairWindow`, in ordine alfabetico fra `purchase` e `serieATeam`:
 
 ```ts
 import {
@@ -4495,7 +4841,8 @@ import {
 } from '../db/schema'
 ```
 
-E dentro `crystallise`, subito dopo la riga 217, prima di `const content = buildContent(…)`:
+E dentro `crystallise`, subito dopo la riga 217 e prima di
+`const content = buildContent(tx, input.leagueId)`:
 
 ```ts
     if (frozen(row.status)) raise('LEAGUE_FROZEN')
@@ -4526,15 +4873,18 @@ E dentro `crystallise`, subito dopo la riga 217, prima di `const content = build
 ```
 
 ```bash
-npm run typecheck && npm test
+npm run typecheck
 ```
+
+Esito atteso: verde. **`buildContent` non si tocca**: la quarta chiave `repair` dello
+snapshot è del Task 7, e qui la funzione viene solo chiamata.
 
 ---
 
-- [ ] **Passo 7: i sei handler**
+- [ ] **Passo 9: i sei handler, e `coverage.test.ts` che torna verde**
 
 In `src/main/ipc/handlers.ts`, l'import subito dopo il blocco che finisce con
-`} from '../services/series'` (riga 47):
+`} from '../services/series'` (riga 48):
 
 ```ts
 import {
@@ -4571,18 +4921,34 @@ E le sei registrazioni subito dopo `'snapshot.import'` (riga 298), prima di
 npm run typecheck && npm test
 ```
 
-`coverage.test.ts` è la prova che i sei canali e i sei handler coincidono nei due versi:
-dichiararne uno e non registrarlo fa fallire il primo `it`, il contrario il secondo.
+Esito atteso: verde, e il totale dei test **uguale a N** — questo passo non ne aggiunge
+nessuno, ne rimette in piedi uno. `coverage.test.ts` era rosso dal Passo 4 e adesso è
+verde: i sei canali e i sei handler coincidono nei due versi, e dichiararne uno senza
+registrarlo fa fallire il primo `it`, il contrario il secondo.
+
+Se il totale è **più basso** di N, un file di test non compila e Vitest l'ha buttato via:
+è il caso in cui `repair.ts` tira dentro qualcosa che sotto Node non si carica. Il sospetto
+numero uno è un `import { Db }` al posto di `import type { Db }`, che porta con sé
+`better-sqlite3` e lo fa morire con `NODE_MODULE_VERSION mismatch`.
 
 ---
 
-- [ ] **Passo 8: le due frasi che contano fino a uno**
+- [ ] **Passo 10: le frasi che contano fino a zero e a uno**
 
-In fondo a `src/shared/errors.test.ts` — che **esiste già** dalla Fase 9: aggiungi in
-fondo, non ricrearlo. E l'import della riga 3 guadagna `releases`:
+In fondo a `src/shared/errors.test.ts` — che **esiste già** dalla Fase 9, e a cui il Task 2
+ha già aggiunto in fondo: aggiungi dopo quello, non ricreare il file. L'import della riga 3
+guadagna `releases`, in ordine alfabetico e senza toccare il resto di quello che c'è:
 
 ```ts
-import { errorMessages, notices, openAnnate, pairings, releases, teamsLeaving, unpairedTeams } from './errors'
+import {
+  errorMessages,
+  notices,
+  openAnnate,
+  pairings,
+  releases,
+  teamsLeaving,
+  unpairedTeams,
+} from './errors'
 ```
 
 In fondo al file:
@@ -4590,15 +4956,23 @@ In fondo al file:
 ```ts
 
 /**
- * I due rifiuti della Fase 10 che portano un conteggio dentro, spec §6 gesti 3 e 5.
+ * I tre rami di `releases`, e i due rifiuti della Fase 10 che se la portano
+ * dentro — spec §6 gesti 3 e 5.
  *
- * Le due frasi cambiano **anche il verbo** — «C’è già» contro «Ci sono già» — e
- * un ramo che coprisse il solo sostantivo lascerebbe fuori proprio la parola che
- * discorda. Il valore d'oro è scritto per intero e non con un `toContain`: il
- * contratto è la frase, apostrofo tipografico compreso, ed è quello che dieci
- * persone leggono a schermo.
+ * Lo zero è il ramo che vale la prova: senza, «0 svincoli» compila, esce, e lo
+ * legge solo chi apre la schermata degli svincoli il primo giorno.
+ *
+ * Le due frasi dei rifiuti cambiano **anche il verbo** — «C’è già» contro «Ci
+ * sono già» — e un ramo che coprisse il solo sostantivo lascerebbe fuori proprio
+ * la parola che discorda. Il valore d'oro è scritto per intero e non con un
+ * `toContain`: il contratto è la frase, apostrofo tipografico compreso, ed è
+ * quello che dieci persone leggono a schermo.
  */
 describe('releases', () => {
+  it('a zero dice una parola, non una cifra', () => {
+    expect(releases(0)).toBe('nessuno svincolo')
+  })
+
   it('conta fino a uno', () => {
     expect(releases(1)).toBe('1 svincolo')
   })
@@ -4639,28 +5013,93 @@ describe('REPAIR_RULES_LOCKED', () => {
 
 ```bash
 npm test
+npx tsx -e "import {contracts} from './src/shared/contracts'; console.log('canali', Object.keys(contracts).length)"
+npx tsx -e "import {errorMessages} from './src/shared/errors'; console.log('codici', Object.keys(errorMessages).length)"
 ```
 
-Il totale deve **salire di sei** rispetto al numero annotato al passo 4, non solo restare
-verde: un file di test che non compila mostra *meno* test, non test che falliscono.
+Esito atteso: verde, il totale dei test **N + 7**, i canali **69**, i codici **C + 7**. Il
+totale che **cala** non è un test che fallisce, è un file che non compila.
+
+Poi rompi le tre guardie, una per volta, e guarda che i test se ne accorgano — che è la
+riga del `CLAUDE.md` sulle guardie inerti. Prima conta le occorrenze, perché una mutazione
+che colpisce la riga sbagliata muore lo stesso e dichiara coperta una guardia che nessuno
+tocca:
+
+```bash
+grep -c "'nessuno svincolo'" src/shared/errors.ts
+grep -c "'1 svincolo'" src/shared/errors.ts
+grep -cF 'C’è già ${releases(1)}: la riparazione' src/shared/errors.ts
+```
+
+Devono dire `1`, `1` e `1`. Il terzo `grep` è a virgolette **singole** e con `-F`: fra
+virgolette doppie la shell espanderebbe `${releases(1)}` in niente, e il conteggio
+uscirebbe `0` — che si legge come «quella riga non c'è» invece che come «ho cercato
+un'altra cosa».
+
+**Mutazione 1, il ramo dello zero.** È quella che vale, perché è il ramo che questo task ha
+aggiunto e che la prima stesura non aveva.
+
+```bash
+perl -pi -e "s/\? 'nessuno svincolo' :/? '0 svincoli' :/" src/shared/errors.ts
+npm test -- src/shared/errors.test.ts 2>&1 | grep -E '^ *Tests '
+perl -pi -e "s/\? '0 svincoli' :/? 'nessuno svincolo' :/" src/shared/errors.ts
+```
+
+Deve dire `1 failed | 6 passed (7)`, e il rosso è «a zero dice una parola, non una cifra».
+
+**Mutazione 2, il ramo dell'uno.** Ne cadono tre, e i due in più sono la prova che i due
+rifiuti passano davvero da `releases` invece di scriversi il numero a mano.
+
+```bash
+perl -pi -e "s/n === 1 \? '1 svincolo'/n === 1 ? '1 svincoli'/" src/shared/errors.ts
+npm test -- src/shared/errors.test.ts 2>&1 | grep -E '^ *Tests '
+perl -pi -e "s/n === 1 \? '1 svincoli'/n === 1 ? '1 svincolo'/" src/shared/errors.ts
+```
+
+Deve dire `3 failed | 4 passed (7)`: «conta fino a uno», e i due rifiuti a `n: 1`.
+
+**Mutazione 3, il verbo fuori dal frammento.** È il difetto che il `CLAUDE.md` racconta —
+il ramo copre il sostantivo e la concordanza gli sta accanto, fuori.
+
+```bash
+perl -pi -e 's/C’è già (\$\{releases\(1\)\}: la riparazione)/Ci sono già $1/' src/shared/errors.ts
+npm test -- src/shared/errors.test.ts 2>&1 | grep -E '^ *Tests '
+perl -pi -e 's/Ci sono già (\$\{releases\(1\)\}: la riparazione)/C’è già $1/' src/shared/errors.ts
+```
+
+Deve dire `1 failed | 6 passed (7)`, e il rosso è «REPAIR_HAS_RELEASES a uno concorda il
+verbo». Le due espressioni della mutazione 3 sono a virgolette **singole** e usano un gruppo
+di cattura: scritte fra virgolette doppie, perl vedrebbe `${releases(1)}` come una propria
+interpolazione e morirebbe con `Undefined subroutine &main::releases` — provato, ed è
+esattamente ciò che la prima stesura di questo passo faceva.
+
+Le tre coppie sono state provate su un file di scorta che contiene queste righe: la
+mutazione cambia una riga sola e l'inversa la riporta identica (`diff` vuoto). Dopo la
+terza, rilancia `npm test` intero e rileggi `N + 7` verdi prima di andare avanti.
+
+**Il totale fra parentesi è la cosa da leggere per prima**: se dice `(6)` o meno, la
+sostituzione ha rotto la sintassi e Vitest ha scartato il file — che non è una guardia
+inerte, è una prova non eseguita.
 
 ---
 
-- [ ] **Passo 9: `/prova-servizio`, nei due versi**
+- [ ] **Passo 11: `/prova-servizio`, nei due versi**
 
 I test girano su Node e non possono toccare il database: le sei invarianti di questo file
 vivono su indici veri, CHECK veri e righe vere, e si guardano solo qui. E l'harness va
-eseguito **nei due versi** — col codice giusto e col codice rotto — perché i numeri
-giusti li stampa anche una prova che non prova niente.
+eseguito **nei due versi** — col codice giusto e col codice rotto — perché i numeri giusti
+li stampa anche una prova che non prova niente.
 
 ```bash
-SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/<sessione>/scratchpad
+SCRATCH=$(mktemp -d)
 cp .claude/skills/prova-servizio/harness.ts "$SCRATCH/repair.ts"
+echo "$SCRATCH"
 ```
 
-Sostituisci il blocco `/* ------ le prove */` in fondo con questo. Gli import stanno al
-primo livello (li issa esbuild) e i percorsi sono assoluti di proposito: il file vive
-fuori dal progetto e gli alias `@shared/…` non lo raggiungono.
+Sostituisci il blocco `/* ------ le prove */` in fondo (dal `const P = player(…)` fino alla
+fine del file) con questo. Gli import stanno al primo livello — li issa esbuild — e i
+percorsi sono assoluti di proposito: il file vive fuori dal progetto e gli alias
+`@shared/…` non lo raggiungono.
 
 ```ts
 import { createLeague } from '/home/edoardocicognani/Code/fanta-help/src/main/services/league'
@@ -4682,6 +5121,7 @@ import {
 const P = player('2026-27', 1, 'Sommer', 'P')
 const D = player('2026-27', 1, 'Dimarco', 'D')
 const A = player('2026-27', 1, 'Lautaro', 'A')
+void D
 
 const SLOTS = { P: 1, D: 1, C: 1, A: 1 }
 const squadre = [
@@ -4705,13 +5145,18 @@ function lega(nome: string): number {
   ).id
 }
 
-// Prezzi diversi fra loro e a due e tre cifre, non tutti 1: un fissato in cui
-// ogni valore è uguale nasconde gli scambi fra campi e le larghezze.
 const annata = lega('Fanta fotta 2026')
 const vergine = lega('Mai cristallizzata')
 
-const mia = (conn.prepare('select id from fanta_team where league_id = ? order by order_index').all(annata) as any[])[0].id
+const mia = (
+  conn
+    .prepare('select id from fanta_team where league_id = ? order by order_index')
+    .all(annata) as any[]
+)[0].id
 
+// Prezzi a due e tre cifre e diversi fra loro, non tutti 1: un fissato in cui
+// ogni valore è uguale nasconde gli scambi fra campi, e a prezzo 1 le due
+// politiche di rimborso danno lo stesso numero.
 startAuction({ leagueId: annata }, db, ME)
 assign({ leagueId: annata, playerId: P, fantaTeamId: mia, price: 47 }, db, ME)
 assign({ leagueId: annata, playerId: A, fantaTeamId: mia, price: 118 }, db, ME)
@@ -4724,6 +5169,10 @@ const azioni = (id: number): string =>
   (conn.prepare('select action from auction_log where league_id = ? order by id').all(id) as any[])
     .map((r) => r.action)
     .join(' · ')
+const svincoli = (): number =>
+  (conn.prepare('select count(*) as n from player_release').get() as any).n
+const finestre = (): number =>
+  (conn.prepare('select count(*) as n from repair_window').get() as any).n
 
 console.log(`stato dopo la cristallizzazione: ${stato(annata)}   <- deve essere closed`)
 prova('repair.get su un’annata senza finestra', () => String(getWindow(db, annata)))
@@ -4769,28 +5218,30 @@ console.log('   ^ minBid deve essere ancora 5: quello che non arriva non cambia'
 
 /*
   Uno svincolo scritto a mano, e non con `repair.release`: quella funzione la
-  scrive un altro task, e le due guardie che contano — l'invariante 24 e la
-  metà dell'invariante 27 che sta qui — non si possono guardare senza almeno una
-  riga in `player_release`.
+  scrive il Task 6, e le due guardie che contano — l'invariante 24 e la metà
+  dell'invariante 27 che sta qui — non si possono guardare senza almeno una riga
+  in `player_release`.
 */
-const svincolo = conn.prepare(
-  'insert into player_release (uuid,window_id,fanta_team_id,player_id,purchase_uuid,price_paid,refund,slot_role,reason,sequence,bought_at,created_at)' +
-    " values ('r-1',?,?,?,'p-1',47,24,'P','still_in_serie_a',1,1,1)",
-)
-svincolo.run(win, mia, P)
+conn
+  .prepare(
+    'insert into player_release (uuid,window_id,fanta_team_id,player_id,purchase_uuid,price_paid,refund,slot_role,reason,sequence,bought_at,created_at)' +
+      " values ('r-1',?,?,?,'p-1',47,24,'P','still_in_serie_a',1,1,1)",
+  )
+  .run(win, mia, P)
 
-// Le due frasi, lette per intero: «C'è già 1 svincolo…», non il codice.
+// Le due frasi, lette per intero: «C’è già 1 svincolo…», non il codice.
 prova('update con uno svincolo dentro — invariante 27', () =>
   updateWindow({ windowId: win, minBid: 9 }, db, ME),
 )
 prova('cancel con uno svincolo dentro — invariante 24', () =>
   cancelWindow({ windowId: win }, db, ME),
 )
+console.log(`finestre ${finestre()} · svincoli ${svincoli()}   <- devono essere 1 e 1`)
 
 conn.prepare('delete from player_release where window_id = ?').run(win)
 prova('cancel a zero svincoli', () => {
   cancelWindow({ windowId: win }, db, ME)
-  return `finestre rimaste: ${(conn.prepare('select count(*) as n from repair_window').get() as any).n}`
+  return `finestre rimaste: ${finestre()}`
 })
 console.log(`stato dopo l’annullamento: ${stato(annata)}   <- deve essere closed, cioè opened_from`)
 
@@ -4821,7 +5272,10 @@ prova('close', () => {
 prova('close due volte', () => closeWindow({ windowId: win }, db, ME))
 
 // Invariante 32, dal lato del sì. La lega è in review: si cristallizza la 2.
-prova('cristallizzare a riparazione chiusa', () => `versione ${crystallise({ leagueId: annata }, db, ME).version}`)
+prova(
+  'cristallizzare a riparazione chiusa',
+  () => `versione ${crystallise({ leagueId: annata }, db, ME).version}`,
+)
 
 prova('un windowId che non esiste', () => closeWindow({ windowId: 9999 }, db, ME))
 console.log(`registro finale: ${azioni(annata)}`)
@@ -4836,48 +5290,61 @@ bash .claude/skills/prova-servizio/run.sh "$SCRATCH/repair.ts"
 Quello che deve uscire, letto riga per riga:
 
 - `stato dopo la cristallizzazione: closed`
+- `OK repair.get su un’annata senza finestra  null`
 - `RIF open su un’annata mai cristallizzata -> REPAIR_NEEDS_SNAPSHOT :: Cristallizza il resoconto prima di aprire la riparazione.`
 - `OK open sull’annata cristallizzata  fase release, da closed, base v1, base seq 2, minimo 5`
-- `stato dopo l’apertura: review` e il registro con **tutte e due** `league.reopen` e `repair.open`
-- `RIF open due volte -> REPAIR_ALREADY_EXISTS`
+- `stato dopo l’apertura: review` e il registro con **tutte e due** `league.reopen` e
+  `repair.open`
+- `RIF open due volte -> REPAIR_ALREADY_EXISTS :: Questa annata ha già avuto la sua riparazione.`
 - `RIF cristallizzare con la riparazione aperta -> REPAIR_NOT_CLOSED`
 - `RIF update con uno svincolo dentro -> REPAIR_RULES_LOCKED :: C’è già 1 svincolo: le regole non si cambiano più.`
 - `RIF cancel con uno svincolo dentro -> REPAIR_HAS_RELEASES :: C’è già 1 svincolo: la riparazione non si annulla più.`
+- `finestre 1 · svincoli 1`
 - `stato dopo l’annullamento: closed`
 - le tre porte in `bidding` tutte `REPAIR_PHASE_CLOSED`
 - `OK cristallizzare a riparazione chiusa  versione 2`
-- `RIF un windowId che non esiste -> REPAIR_MISSING`
+- `RIF un windowId che non esiste -> REPAIR_MISSING :: Questa riparazione non esiste più.`
 
 **Un codice `UNKNOWN` in una qualunque di queste righe è la cosa che questo harness esiste
 per trovare**: vuol dire che un CHECK o un `UNIQUE` è scattato prima della guardia, e il
 messaggio giusto è sparito.
 
-**Poi i tre versi rotti, che sono quelli che valgono.**
+**Poi i tre versi rotti, che sono quelli che valgono.** Ogni volta: rompi, rilancia,
+confronta con la riga qui sotto, rimetti, rilancia una terza volta per vedere che l'uscita
+sia tornata quella di prima.
 
-1. In `openWindow`, commenta la riga `reopenInto(tx, input.leagueId, actorUuid, now)` e
-   rilancia. `stato dopo l’apertura` deve passare da `review` a `closed`, e dal registro
-   deve sparire `league.reopen`. Se resta `review` in tutti e due i casi, la prova sta
-   guardando altrove. Rimetti la riga e rilancia una terza volta.
-2. Nel `crystallise` di `snapshot.ts`, commenta le due righe dell'invariante 32 e
-   rilancia: `cristallizzare con la riparazione aperta` deve passare da
-   `RIF REPAIR_NOT_CLOSED` a `OK`. Rimetti e rilancia.
-3. In `cancelWindow`, commenta `if (n > 0) raise('REPAIR_HAS_RELEASES', { n })` e
-   rilancia: `cancel con uno svincolo dentro` deve passare a `OK`, e — questa è la metà
-   che si dimentica — la riga `player_release` deve restare orfana o sparire in cascata.
-   Guarda quale delle due:
-   `select count(*) from player_release` dopo l'annullamento. Rimetti la riga.
-
-Il verso rotto numero 3 è quello che dice **perché** l'invariante 24 esiste: la finestra
-se ne va con `ON DELETE cascade` e si porta dietro gli svincoli, cioè i crediti che erano
-tornati indietro, senza rimettere nessun acquisto.
+1. In `openWindow`, commenta la riga `reopenInto(tx, input.leagueId, actorUuid, now)`.
+   `stato dopo l’apertura` deve passare da `review` a `closed`, e dal registro deve sparire
+   `league.reopen`. **Se resta `review` in tutti e due i casi, la prova sta guardando
+   altrove** — e allora è la prova a essere rotta, non il codice.
+2. Nel `crystallise` di `snapshot.ts`, commenta le due righe dell'invariante 32
+   (`const repair = …` e l'`if`). `cristallizzare con la riparazione aperta` deve passare
+   da `RIF REPAIR_NOT_CLOSED` a `OK`.
+3. In `cancelWindow`, commenta `if (n > 0) raise('REPAIR_HAS_RELEASES', { n })`.
+   `cancel con uno svincolo dentro` deve passare a `OK`, e — questa è la metà che si
+   dimentica — la riga stampata sotto deve dire `finestre 0 · svincoli 0`: la finestra se
+   n'è andata con `ON DELETE cascade` e si è portata dietro lo svincolo, cioè i crediti che
+   erano tornati indietro, **senza rimettere nessun acquisto**. È il perché
+   dell'invariante 24, e senza quella riga di conteggio l'`OK` da solo sembrerebbe un
+   successo.
 
 ---
 
-- [ ] **Passo 10: il commit, in due comandi**
+- [ ] **Passo 12: il commit, in due comandi**
+
+Due chiamate e non una con `&&`: un comando negato non esegue niente, nemmeno la parte
+prima della `&&`, e un `add && commit` respinto lascia l'indice intatto mentre il commit
+successivo prende quello vecchio.
 
 ```bash
-git add src/main/services/repair.ts src/main/services/snapshot.ts src/shared/errors.ts src/shared/errors.test.ts src/shared/contracts.ts src/shared/types.ts src/main/ipc/handlers.ts
+git add src/main/services/repair.ts src/main/services/snapshot.ts src/main/services/league.ts src/shared/errors.ts src/shared/errors.test.ts src/shared/contracts.ts src/shared/types.ts src/main/ipc/handlers.ts
 ```
+
+```bash
+git status --porcelain
+```
+
+Otto file, tutti in `A`/`M`, e niente altro. L'harness sta sotto `$SCRATCH` e non c'entra.
 
 ```bash
 git commit -m "$(cat <<'EOF'
@@ -4901,8 +5368,13 @@ appena svincolati e senza quelli non ancora ricomprati, e non si potrebbe più
 correggere.
 
 Fase e timbro viaggiano nello stesso UPDATE, perché repair_window_phase_times è
-immediato e non differibile. I due rifiuti che contano lo fanno fino a uno col
-verbo dentro il ramo, «C'è già 1 svincolo» contro «Ci sono già 3 svincoli».
+immediato e non differibile. E league.list impara a dire in che fase è la
+riparazione: la finestra vive dentro review, quindi lo stato da solo direbbe «in
+revisione» dal primo svincolo all'ultimo acquisto.
+
+releases() conta fino a zero e a uno, perché i suoi lettori sono quattro e due di
+loro incontrano numeri diversi: «nessuno svincolo» in cima alla schermata, «C'è
+già 1 svincolo» dentro i due rifiuti che contano.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
@@ -4922,22 +5394,24 @@ ragione vengono copiati nella riga di svincolo nella stessa transazione che canc
 
 **File:**
 - Modifica: `src/main/services/repair.ts` — in fondo al file che il Task 5 ha creato: le tre
-  funzioni `releaseBoard`, `releasePlayer`, `undoRelease` più due aiutanti privati
-  (`policyFor`, `roleOrder`)
-- Modifica: `src/shared/contracts.ts` — quattro schemi zod (`releasableRow`, `releasedRow`,
-  `releaseBoardTeam`, `releaseBoard`) accanto a `repairWindow` del Task 5, e i tre canali in
-  fondo al blocco `/* la riparazione di gennaio — fase 10 */`
+  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, la guardia esportata
+  `requireReleasePhase` e due aiutanti privati (`policyFor`, `roleOrder`)
+- Modifica: `src/shared/contracts.ts` — la costante `RELEASE_REASON`, quattro schemi zod
+  (`releasableRow`, `releasedRow`, `releaseBoardTeam`, `releaseBoard`) accanto a
+  `repairWindow` del Task 5, e i tre canali in fondo al blocco della riparazione
 - Modifica: `src/shared/types.ts` — i quattro alias derivati, sotto quelli della riparazione
   del Task 5
-- Modifica: `src/shared/errors.ts` — **due codici della famiglia `*_MISSING`** (`REPAIR_MISSING`,
-  `RELEASE_MISSING`) se il Task 4 non li ha già scritti, e il controllo che
-  `PLAYER_ALREADY_RELEASED` e `REPAIR_RELEASES_CLOSED` ci siano
+- Modifica: `src/shared/errors.ts` — **tre codici, scritti per esteso in questo task**:
+  `PLAYER_ALREADY_RELEASED` (`{ team: string }`), `REPAIR_RELEASES_CLOSED` (senza parametri)
+  e `RELEASE_MISSING` (senza parametri). Non `REPAIR_MISSING`, che è del Task 5: il Passo 3
+  verifica che ci sia e non lo riscrive
 - Modifica: `src/main/ipc/handlers.ts` — l'import da `../services/repair` e i tre handler
 - Test: **nessun file di test nuovo.** `src/main/ipc/coverage.test.ts` copre i tre canali da
-  sé (è esaustivo per costruzione: `HandlerMap` è `{ [C in Channel]: … }`, quindi un canale
-  senza handler non compila). L'aritmetica pura — `refundOf`, `sunkOf`, `creditsOf` — ha già
-  i suoi test dai Task 1 e 2. La prova vera è l'harness del Passo 10, eseguito **nei due
-  versi** al Passo 11: i test girano su Node e non possono toccare il database.
+  sé, ed è esaustivo per costruzione: `HandlerMap` è `{ [C in Channel]: Handler<C> }`
+  (`handlers.ts:148`), quindi un canale senza handler non compila prima ancora di fallire.
+  L'aritmetica pura — `refundOf`, `sunkOf`, `creditsOf` — ha già i suoi test dai Task 1 e 2.
+  La prova vera è l'harness del Passo 11, eseguito **nei due versi** al Passo 12: i test
+  girano su Node e non possono toccare il database.
 
 *(I numeri di riga citati sono quelli di `main` a `24fc400`, prima dei Task 1-5. Dopo il Task
 5 `contracts.ts`, `errors.ts` e `handlers.ts` si sono allungati: gli ancoraggi che contano
@@ -4955,72 +5429,107 @@ sono i frammenti citati, non i numeri.)*
     openedFrom, baseVersion, baseSequence, minBid, refundStillInSerieA, refundGoneFromSerieA,
     openedAt, releasesClosedAt, closedAt`; `playerRelease` = `id, uuid, windowId, fantaTeamId,
     playerId, purchaseUuid, pricePaid, refund, slotRole, reason, sequence, boughtAt, createdAt`.
-  - Lo schema zod `repairWindow` e il tipo `RepairWindow` (Task 4/5), che questo task incastona
-    dentro `releaseBoard` senza ridefinirli.
-  - Da `repair.ts` del Task 5: l'aiutante che legge una riga `repair_window` e quello che la
-    trasforma in `RepairWindow`. Il Passo 1 dice come trovarli e cosa fare se non ci sono.
+    In `playerRelease` le due colonne `slotRole` e `reason` sono dichiarate con
+    `text(..., { enum: ... })`, quindi dal lato TypeScript sono già le due unioni strette e
+    **non servono `as`** per rileggerle.
+  - Lo schema zod `repairWindow` (non esportato) e il tipo `RepairWindow` (Task 5), che questo
+    task incastona dentro `releaseBoard` senza ridefinirli.
+  - Il codice `REPAIR_MISSING` (Task 5), con la frase «Questa riparazione non esiste più.», e
+    `REPAIR_PHASE_CLOSED` (Task 5). Il Passo 3 verifica che ci siano e **non li riscrive**:
+    una chiave ripetuta dentro `errorMessages` è un TS1117, non una fusione.
+  - Da `repair.ts` del Task 5: `type Reader = Pick<Db, 'select'>`, l'aiutante che legge una
+    riga `repair_window` per id e rifiuta se non c'è (`requireWindow`), e quello che la
+    traduce nel DTO del confine (`toWindow`). Il Passo 1 dice come trovarli e cosa fare
+    nei due casi in cui `requireWindow` può essere stata scritta.
+  - `releases(n: number): string` da `src/shared/errors.ts` (Task 5), **a tre rami**:
+    `n === 0` dà «nessuno svincolo», `n === 1` dà «1 svincolo», il resto «N svincoli».
+    Questo task non la chiama: la nomina qui perché il Passo 3 apre `errors.ts` e la deve
+    **lasciare stare**. Riscriverla senza il ramo dello zero è la forma che questo file ha
+    già sbagliato una volta, e l'intestazione della lavagna del Task 13 la stampa proprio a
+    zero, il primo giorno.
 - *Dal codice esistente:* `raise<C extends ErrorCode>(code: C, ...args: ErrorParams<C>): never`
-  (`src/shared/errors.ts:942`) · `log(on, leagueId, phase: 'auction' | 'review', action,
-  payload, actorUuid)` (`src/main/services/log.ts:20`) · le tabelle `league`, `fantaTeam`,
-  `purchase`, `player` · i codici già esistenti `PURCHASE_MISSING` (`errors.ts:359`),
-  `LEAGUE_MISSING`, `PLAYER_ALREADY_OWNED` (`errors.ts:203`).
+  (`src/shared/errors.ts:942`) · `log(on: Pick<Db, 'insert'>, leagueId: number, phase:
+  'auction' | 'review', action: string, payload: unknown, actorUuid: string): void`
+  (`src/main/services/log.ts:20`) · le tabelle `league`, `fantaTeam`, `purchase`, `player` ·
+  i codici già esistenti `PURCHASE_MISSING` (`errors.ts:359`), `LEAGUE_MISSING`
+  (`errors.ts:296`), `PLAYER_ALREADY_OWNED` (`errors.ts:203`).
 - *Produce, per i task dopo:*
-  - `releaseBoard(on: Reader, windowId: number): ReleaseBoard` — la lettura, riusabile **dentro
-    una transazione**, perché è quello che i due gesti restituiscono.
+  - `releaseBoard(on: Reader, windowId: number): ReleaseBoard` — la lettura, riusabile
+    **dentro una transazione**, perché è quello che i due gesti restituiscono.
   - `releasePlayer(input: Input<'repair.release'>, db: Db, actorUuid: string): ReleaseBoard`
   - `undoRelease(input: Input<'repair.undoRelease'>, db: Db, actorUuid: string): ReleaseBoard`
-  - `requireReleasePhase(win: WindowRow): void`, esportata: è la guardia dell'invariante 25 dal
-    lato degli svincoli, e la useranno anche `updateWindow` e `cancelWindow` se il Task 5 non
-    l'ha già scritta.
+  - `requireReleasePhase(win: RepairWindow): void`, esportata: è la guardia dell'invariante 25
+    dal lato degli svincoli. La chiama il task della popolazione comprabile, che scrive
+    `requireBuyableInWindow` accanto a lei nello stesso file.
+  - In `src/shared/errors.ts`: `PLAYER_ALREADY_RELEASED: (p: { team: string }) => string`,
+    `REPAIR_RELEASES_CLOSED: () => string`, `RELEASE_MISSING: () => string`. Li consumano il
+    task della popolazione comprabile e il task della schermata degli svincoli.
   - I tipi `ReleaseBoard`, `ReleaseBoardTeam`, `ReleasableRow`, `ReleasedRow` in
-    `src/shared/types.ts`, che sono **tutto** quello che la schermata degli svincoli (§6 gesto
-    5) consumerà.
-  - I tre canali `repair.board`, `repair.release`, `repair.undoRelease`. Con i sei del Task 5 i
-    canali passano da 63 a **72**.
+    `src/shared/types.ts`, che sono **tutto** quello che la schermata degli svincoli
+    (spec §6 gesto 5) consuma.
+  - I tre canali `repair.board`, `repair.release`, `repair.undoRelease`.
 
 ---
 
-- [ ] **Passo 1: Leggi cosa il Task 5 ha lasciato dentro `repair.ts`**
+- [ ] **Passo 1: Le due misure di partenza, e la ricognizione di `repair.ts`**
 
-Chi esegue questo task non ha visto scrivere il precedente, e `repair.ts` **esiste già**: la
-prima metà del servizio ci vive. Tre aiutanti privati servono anche a te, e riscriverne un
-secondo con lo stesso ruolo è il modo in cui un campo aggiunto domani a `RepairWindow`
-raggiunge un canale e non l'altro.
+Due numeri e una lettura, prima di scrivere una riga.
+
+I numeri non sono decorativi: il totale dei test è l'unico modo di distinguere «una guardia
+inerte» da «un file che Vitest ha scartato perché non compila», e un file scartato mostra
+*meno* test, non test rossi. Il numero va **misurato adesso**, non ricordato: i task prima di
+questo ne hanno aggiunti, e un atteso assoluto preso da `main` sarebbe sbagliato in un modo
+che non si vede.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-grep -n "^type \|^function \|^export function \|^const " src/main/services/repair.ts
-grep -n "requireReleasePhase\|RepairWindow\|Reader" src/main/services/repair.ts
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+npx tsx -e "import {contracts} from './src/shared/contracts'; console.log(Object.keys(contracts).length)"
+```
+
+- Il primo comando dà due righe: **segna il totale dei test, chiamalo N.** Alla fine del task
+  deve dire N, non meno: questo task non aggiunge test, e un totale più basso vuol dire che un
+  file ha smesso di compilare.
+- Il secondo dà il numero dei canali: **chiamalo M.** Deve dire **69** — i 63 di `main` più i
+  sei del Task 5. Se dice 63 il Task 5 non è atterrato e questo task non ha il file su cui
+  lavorare: **fermati e dillo.** Alla fine del task deve dire M+3.
+
+`npx tsx` e non `node --experimental-strip-types`: `contracts.ts` importa `./snapshot` e
+`./domain` **senza estensione**, e il caricatore ESM di Node non le risolve — muore con
+`ERR_MODULE_NOT_FOUND` su un percorso che esiste, che si legge come un file mancante e non
+come una regola di risoluzione. `tsx` risolve sia quelle sia l'alias `@shared`.
+
+Poi la ricognizione. Chi esegue questo task non ha visto scrivere il precedente, e
+`repair.ts` **esiste già**: la prima metà del servizio ci vive. Tre cose servono anche a te, e
+riscriverne una seconda con lo stesso ruolo è il modo in cui un campo aggiunto domani a
+`RepairWindow` raggiunge un canale e non l'altro.
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+ls -l src/main/services/repair.ts
+grep -n "^type \|^export type \|^function \|^export function " src/main/services/repair.ts
+grep -n "export type RepairWindow" src/shared/types.ts
 ```
 
 Cosa cercare, e cosa fare:
 
 | Se nel file c'è… | Fai |
 |---|---|
-| un `type Reader = Pick<Db, 'select'>` | riusalo, non ridichiararlo |
-| una funzione che legge una riga `repair_window` per id e rifiuta se non c'è | riusala col suo nome; sotto la chiamo `requireWindow` |
-| una funzione che trasforma la riga in `RepairWindow` (il DTO del canale `repair.get`) | riusala col suo nome; sotto la chiamo `toWindow` |
-| `requireReleasePhase` già scritta | **non riscriverla**: verifica solo che rifiuti come dice il Passo 5 e vai avanti |
+| `type Reader = Pick<Db, 'select'>` | riusalo, non ridichiararlo |
+| `export function requireWindow(on: Reader, windowId: number): RepairWindow` | **è il caso previsto**: tutto il codice sotto è scritto su `RepairWindow`, usala com'è |
+| `requireWindow` che torna la **riga grezza** (`typeof repairWindow.$inferSelect` o simile) | allora nel file c'è per forza anche `toWindow`, perché `repair.get` risponde col DTO: scrivi **una volta sola**, in cima al tuo blocco, `function windowFor(on: Reader, windowId: number): RepairWindow { return toWindow(requireWindow(on, windowId)) }` e chiama `windowFor` nei tre punti dove sotto scrivo `requireWindow`. Non riscrivere le firme sotto sulla riga grezza: `RepairWindow` porta gli stessi tredici campi già ristretti ai loro tipi, e la riga grezza no |
+| `requireReleasePhase` già scritta | **non riscriverla**: verifica solo che rifiuti come dice il Passo 6 — `bidding` → `REPAIR_RELEASES_CLOSED`, `done` → `REPAIR_PHASE_CLOSED` — e salta quel blocco |
+| nessun `requireWindow` e nessun `toWindow` | il Task 5 non è atterrato: **fermati e dillo**. Metà di quello che scrivi qui non avrebbe su cosa poggiare |
 
-Se uno dei primi tre manca, lo scrivi tu al Passo 5 con il nome che uso qui. Se c'è con un
-altro nome, **usa il suo**: i nomi che il contratto fissa sono i tre esportati
-(`releaseBoard`, `releasePlayer`, `undoRelease`) più `requireReleasePhase`, non gli aiutanti
-privati.
-
-Annota anche il tipo della riga. Sotto lo chiamo:
-
-```ts
-type WindowRow = typeof repairWindow.$inferSelect
-```
-
-Se il Task 5 ne ha già uno equivalente, usa quello.
+`export type RepairWindow` deve esistere in `src/shared/types.ts`. Se non c'è, vale la
+riga qui sopra: fermati.
 
 ---
 
 - [ ] **Passo 2: Guarda con i tuoi occhi perché si congela invece di rileggere**
 
 Questo passo non scrive niente: stabilisce il fatto su cui poggia tutto il resto del task. Se
-lo salti, al Passo 6 il congelamento di sei colonne sembrerà zelo.
+lo salti, al Passo 7 il congelamento di sei colonne sembrerà zelo.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
@@ -5048,7 +5557,8 @@ Quello che deve leggersi, e che va letto due volte:
     }
 ```
 
-`columns` è **insieme** i valori da inserire e il `set` dell'`onConflictDoUpdate`. Quindi a
+`columns` è **insieme** i valori da inserire e il `set` dell'`onConflictDoUpdate`
+(`roleClassic` alla riga 353, `delistedAt: null` alla 360, `set: columns` alla 373). Quindi a
 ogni reimport del listone dentro la stessa stagione — che è esattamente il gesto 1 di questa
 fase, il listone di gennaio — succedono due cose:
 
@@ -5057,7 +5567,9 @@ fase, il listone di gennaio — succedono due cose:
 2. **`delisted_at` torna a `null`** per tutti. Misurato nella spec §4: un reimport identico
    della 2026-27 riporta a `null` tutti e ventiquattro i delistati.
 
-E la stessa forma vive in un secondo file, `src/main/services/dataset-import.ts:381`.
+E la stessa forma vive in un secondo file: `src/main/services/dataset-import.ts`, dove
+`carried` (riga 346) porta `roleClassic` alla 353 e `delistedAt: null` alla 362, e l'upsert
+sta alla 379-381.
 
 Ne segue, per lo svincolo:
 
@@ -5066,76 +5578,129 @@ Ne segue, per lo svincolo:
   colonna copiata dal giocatore (`auction.ts:402`, «invariant 6 made impossible to break»):
   qui si copia dalla copia.
 - **`reason` si congela**, perché la sola sorgente da cui la si potrebbe ridurre —
-  `player.delisted_at` — si azzera da sola, e perché la risposta 3 dice che «il listone
-  propone, **l'utente conferma**»: la conferma non sta nel listone da nessuna parte.
+  `player.delisted_at` — si azzera da sola, e perché la risposta 3 della spec dice che «il
+  listone propone, **l'utente conferma**»: la conferma non sta nel listone da nessuna parte.
 - E il resto — `price_paid`, `purchase_uuid`, `sequence`, `bought_at` — si congela perché la
   riga `purchase` da cui verrebbe **non esisterà più**.
 
 ---
 
-- [ ] **Passo 3: I codici di rifiuto, controllando prima chi c'è già**
+- [ ] **Passo 3: I tre codici che scrivi tu, e i due che devono già esserci**
 
-Quattro codici servono a questo task. Due li ha scritti il Task 4 fra i tredici della spec, e
-due sono della famiglia `*_MISSING`, che i tredici non contengono perché la spec elenca le
-invarianti e non le righe cancellate da un'altra finestra.
+Cinque codici servono a questo task, e si dividono in due gruppi che vanno verificati
+**separatamente**. Un `grep` unico su cinque nomi risponde con un elenco parziale e non dice
+quale manca: è la forma del silenzio che si legge come una risposta.
+
+I due del Task 5, che devono esserci:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-grep -n "PLAYER_ALREADY_RELEASED\|REPAIR_RELEASES_CLOSED\|REPAIR_PHASE_CLOSED\|REPAIR_MISSING\|RELEASE_MISSING" src/shared/errors.ts
+grep -n "^  REPAIR_MISSING:" src/shared/errors.ts
+grep -n "^  REPAIR_PHASE_CLOSED:" src/shared/errors.ts
 ```
 
-**Se i primi tre non ci sono**, il Task 4 non è stato eseguito: fermati e dillo, non scriverli
-qui — sono di quel task e duplicare una chiave dentro `errorMessages` è un errore di
-compilazione, non un merge.
+Due comandi e non uno, così il silenzio nomina il colpevole. Ognuno deve dare **una** riga. Il
+pattern è ancorato a due spazi e ai due punti perché è la forma della **dichiarazione** dentro
+`errorMessages`: il solo nome combacia anche dentro un docblock, e trovarlo lì si leggerebbe
+come conferma. Se uno dei due manca, il Task 5 non è atterrato: **fermati e dillo**, non
+scriverli qui — sono suoi, e duplicare una chiave dentro `errorMessages` è un TS1117.
 
-**I due `*_MISSING`**: se il `grep` non li nomina, aggiungili dentro `errorMessages`, subito
-dopo il blocco della riparazione del Task 4 e prima di `/* export e import di una sessione —
-T18 */`:
+I tre di questo task, che **non** devono esserci:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+grep -n "^  PLAYER_ALREADY_RELEASED:\|^  REPAIR_RELEASES_CLOSED:\|^  RELEASE_MISSING:" src/shared/errors.ts
+```
+
+Atteso: **nessuna riga**. Se una c'è, quel codice l'ha già scritto qualcun altro: apri la sua
+frase, e se dice la stessa cosa saltala invece di riscriverla.
+
+Poi il blocco, in fondo a `errorMessages`, subito **prima** del `} as const` — che su `main`
+sta alla riga 496, dopo `SEASON_TAKEN_IN_SERIES`, e dopo il Task 5 sta più in basso, in fondo
+al blocco della riparazione:
 
 ```ts
+
+  /* gli svincoli della riparazione — Fase 10, invarianti 25 e 26 */
   /**
-   * Le due righe della riparazione che una schermata può ancora mostrare quando
-   * non ci sono più, come `PURCHASE_MISSING` e `SNAPSHOT_MISSING`.
+   * Invariante 26, metà applicativa: un giocatore si svincola al più una volta
+   * per finestra.
    *
-   * Non sono fra i tredici codici della spec §5, e non è una svista di quella
-   * lista: là si elencano i rifiuti delle invarianti, qui si constata che una
-   * riga è sparita. `repair.cancel` cancella la finestra per davvero e
-   * `repair.undoRelease` cancella lo svincolo per davvero — nessuno dei due
-   * lascia un segnaposto — quindi una lavagna aperta da qualche minuto può
-   * chiedere di svincolare dentro una finestra annullata, o di annullare uno
-   * svincolo già annullato. Senza questi due il `.get()` tornerebbe `undefined`
-   * e la riga dopo leggerebbe una proprietà di `undefined`: un `TypeError` che
-   * attraversa il confine come UNKNOWN, cioè «Qualcosa non ha funzionato».
+   * `idx_release_player` è UNIQUE su (window_id, player_id) e lo farebbe
+   * rispettare da sé, ed è proprio per questo che il codice esiste: da dentro una
+   * transazione un `UNIQUE constraint failed` arriva al renderer come `UNKNOWN`,
+   * cioè «Qualcosa non ha funzionato», dopo che l'interfaccia aveva detto di sì.
+   * È la regola del documento 3 §3 — «un vincolo dello schema senza un codice
+   * accanto è un messaggio che sparisce».
+   *
+   * Porta il nome della squadra, e la spec §6 gesto 5 scrive la frase più corta,
+   * «È già svincolato.». È la stessa frase senza il soggetto, e il soggetto è
+   * quello che chiude la questione: la lavagna mostra **tutte** le rose insieme,
+   * quindi «chi» l'ha lasciato andare è l'unica cosa che chi legge non ha già
+   * sotto gli occhi. Il precedente è `PLAYER_ALREADY_OWNED` (`:203`), che per la
+   * stessa ragione nomina la squadra e il prezzo invece di dire «è già di
+   * qualcuno».
    */
-  REPAIR_MISSING: () => 'Questa riparazione non c’è più.',
-  RELEASE_MISSING: () => 'Questo svincolo non c’è più.',
+  PLAYER_ALREADY_RELEASED: (p: { team: string }) => `${p.team} l’ha già svincolato.`,
+  /**
+   * Invariante 25 dal lato degli svincoli: in fase `bidding` non si svincola più.
+   *
+   * Due frasi e non una per le due fasi che rifiutano, perché mandano in due
+   * posti diversi. Questa dice che il gesto giusto adesso è un altro — si compra
+   * — e quella di `REPAIR_PHASE_CLOSED` dice che non c'è più niente da fare.
+   * Parola per parola dalla spec §6 gesto 5.
+   */
+  REPAIR_RELEASES_CLOSED: () => 'Gli svincoli sono chiusi: adesso si compra.',
+  /**
+   * Lo svincolo non c'è più: una lavagna rimasta aperta su una riga che nel
+   * frattempo qualcun altro ha annullato, o due «Annulla» sulla stessa riga.
+   *
+   * Come `PURCHASE_MISSING` (`:359`) e `REPAIR_MISSING`, constata e basta, e usa
+   * lo stesso verbo di tutta la famiglia: «non esiste più». `repair.undoRelease`
+   * cancella la riga per davvero — non lascia nessun segnaposto — quindi senza
+   * questo codice il `.get()` tornerebbe `undefined` e la riga dopo leggerebbe
+   * una proprietà di `undefined`: un TypeError che attraversa il confine come
+   * `UNKNOWN`.
+   */
+  RELEASE_MISSING: () => 'Questo svincolo non esiste più.',
 ```
 
-L'apostrofo è quello tipografico ’ (U+2019), come tutto il file.
+Gli apostrofi sono quelli tipografici ’ (U+2019), come tutto il file: ce n'è uno in
+«l’ha già svincolato».
+
+**Non toccare `releases(n)`**, che sta più su nello stesso file e l'ha scritta il Task 5 a tre
+rami, lo zero compreso. Non serve a questo task, e riscriverla senza il ramo dello zero
+farebbe stampare «0 svincoli» all'intestazione della lavagna il primo giorno.
 
 ---
 
-- [ ] **Passo 4: I quattro schemi zod e i tre canali in `src/shared/contracts.ts`**
+- [ ] **Passo 4: `RELEASE_REASON`, i quattro schemi zod e i tre canali in `src/shared/contracts.ts`**
 
-Prima, l'import in cima al file. Oggi è:
+Prima l'import in cima al file. Il Task 5 l'ha già portato a:
 
 ```ts
-import { CLASSIC_ROLES, LEAGUE_STATUSES } from './domain'
+import { CLASSIC_ROLES, LEAGUE_STATUSES, REFUND_POLICIES, REPAIR_PHASES } from './domain'
 ```
 
-Il Task 4 o 5 ci ha già aggiunto `REFUND_POLICIES`. Serve anche `RELEASE_REASONS`:
+Serve anche `RELEASE_REASONS`, in ordine alfabetico fra le due che ci sono già:
 
 ```ts
-import { CLASSIC_ROLES, LEAGUE_STATUSES, REFUND_POLICIES, RELEASE_REASONS } from './domain'
+import {
+  CLASSIC_ROLES,
+  LEAGUE_STATUSES,
+  REFUND_POLICIES,
+  RELEASE_REASONS,
+  REPAIR_PHASES,
+} from './domain'
 ```
 
 Poi, **accanto allo schema `repairWindow` del Task 5** (cercalo con
-`grep -n "const repairWindow" src/shared/contracts.ts`), subito sotto:
+`grep -n "const repairWindow = z.object" src/shared/contracts.ts`), subito sotto:
 
 ```ts
 /**
  * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come `ROLE`
- * sopra: un `z.enum` ripetuto è un elenco chiuso scritto tre volte.
+ * alla riga 18: un `z.enum` ripetuto è un elenco chiuso scritto tre volte.
  */
 const RELEASE_REASON = z.enum(RELEASE_REASONS)
 
@@ -5231,11 +5796,11 @@ const releaseBoard = z.object({
 })
 ```
 
-Poi i tre canali, **in fondo al blocco della riparazione**, dopo `'repair.cancel'` e prima di
-`'repair.closeReleases'` se il Task 5 li ha messi in quest'ordine (altrimenti in fondo al
-blocco):
+Poi i tre canali, **in fondo al blocco della riparazione**: dopo `'repair.close'` e prima del
+commento `/* i confronti fra annate — spec §7 */`, che su `main` sta alla riga 1513.
 
 ```ts
+
   /**
    * The release board, read-only. Every roster, every price paid, and what each
    * release would give back — document §6 gesture 5.
@@ -5301,11 +5866,11 @@ export type ReleasedRow = ReleaseBoardTeam['released'][number]
 
 ---
 
-- [ ] **Passo 6: `releaseBoard`, la lettura**
+- [ ] **Passo 6: La guardia di fase, i due aiutanti, e `releaseBoard`**
 
-In fondo a `src/main/services/repair.ts`. Prima gli import: aggiungi a quelli che il Task 5 ha
-già lasciato ciò che manca — `randomUUID`, `and`/`asc`/`eq` da drizzle, le tre funzioni pure,
-le tabelle.
+In fondo a `src/main/services/repair.ts`. Prima gli import: **aggiungi a quelli che il Task 5
+ha già lasciato solo ciò che manca**, senza ridichiarare un import che c'è già — `noUnusedLocals`
+è acceso e un doppione è un errore, non un avviso.
 
 ```ts
 import { randomUUID } from 'node:crypto'
@@ -5321,57 +5886,14 @@ import {
   type ReleaseReason,
 } from '@shared/domain'
 import { raise } from '@shared/errors'
-import type { ReleaseBoard, ReleaseBoardTeam } from '@shared/types'
+import type { ReleaseBoard, ReleaseBoardTeam, RepairWindow } from '@shared/types'
 import type { Db } from '../db/client'
+import { fantaTeam, league, player, playerRelease, purchase } from '../db/schema'
 import { log } from './log'
-import { fantaTeam, league, player, playerRelease, purchase, repairWindow } from '../db/schema'
 ```
 
-Poi, se il Passo 1 non li ha trovati, i due aiutanti privati (**salta quelli che ci sono già**):
-
-```ts
-type Reader = Pick<Db, 'select'>
-type WindowRow = typeof repairWindow.$inferSelect
-
-/**
- * The window a gesture names, read inside the transaction that will write.
- *
- * A window that names nothing is not an impossible input: `repair.cancel` deletes
- * the row for real, so a board left open on screen can ask to release into a
- * repair that was called off. Without this the `.get()` would answer `undefined`
- * and the next line would read a property of it — a TypeError, which crosses the
- * boundary as UNKNOWN.
- */
-function requireWindow(on: Reader, windowId: number): WindowRow {
-  const row = on.select().from(repairWindow).where(eq(repairWindow.id, windowId)).get()
-  if (!row) raise('REPAIR_MISSING')
-  return row
-}
-
-/** La riga come la vede il renderer. Un solo posto che la traduce. */
-function toWindow(row: WindowRow): ReleaseBoard['window'] {
-  return {
-    id: row.id,
-    uuid: row.uuid,
-    leagueId: row.leagueId,
-    phase: row.phase as RepairPhase,
-    openedFrom: row.openedFrom as 'closed' | 'review',
-    baseVersion: row.baseVersion,
-    baseSequence: row.baseSequence,
-    minBid: row.minBid,
-    refundStillInSerieA: row.refundStillInSerieA as RefundPolicy,
-    refundGoneFromSerieA: row.refundGoneFromSerieA as RefundPolicy,
-    openedAt: row.openedAt,
-    releasesClosedAt: row.releasesClosedAt,
-    closedAt: row.closedAt,
-  }
-}
-```
-
-*(Se scrivi tu `toWindow`, serve anche `type RepairPhase` nell'import da `@shared/domain`. Se
-l'ha scritto il Task 5, non toccarlo.)*
-
-Poi i due aiutanti che sono di questo task, e la guardia di fase:
+Poi la guardia di fase e i due aiutanti privati. **Salta `requireReleasePhase` se il Passo 1
+l'ha trovata**; gli altri due sono di questo task e non esistono.
 
 ```ts
 /**
@@ -5385,10 +5907,12 @@ Poi i due aiutanti che sono di questo task, e la guardia di fase:
  * 23, which only goes forwards.
  *
  * The switch is exhaustive on purpose: a fourth phase added to `REPAIR_PHASES`
- * stops compiling here instead of falling through to "allowed".
+ * stops compiling here instead of falling through to "allowed". No fallthrough
+ * either, with `noFallthroughCasesInSwitch` on: `raise` is annotated `: never`,
+ * so the compiler knows those two clauses do not reach their end.
  */
-export function requireReleasePhase(win: WindowRow): void {
-  switch (win.phase as RepairPhase) {
+export function requireReleasePhase(win: RepairWindow): void {
+  switch (win.phase) {
     case 'release':
       return
     case 'bidding':
@@ -5408,10 +5932,8 @@ export function requireReleasePhase(win: WindowRow): void {
  * stop mattering — and it would not fail anything, because on a league that set
  * both to the same value the two are indistinguishable.
  */
-function policyFor(win: WindowRow, reason: ReleaseReason): RefundPolicy {
-  return reason === 'gone_from_serie_a'
-    ? (win.refundGoneFromSerieA as RefundPolicy)
-    : (win.refundStillInSerieA as RefundPolicy)
+function policyFor(win: RepairWindow, reason: ReleaseReason): RefundPolicy {
+  return reason === 'gone_from_serie_a' ? win.refundGoneFromSerieA : win.refundStillInSerieA
 }
 
 /**
@@ -5541,7 +6063,7 @@ export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
             playerId: p.playerId,
             playerName: p.playerName,
             pricePaid: p.price,
-            slotRole: p.slotRole as ClassicRole,
+            slotRole: p.slotRole,
             proposedReason,
             // The same function the release will call, with the same policy.
             refundIfReleased: refundOf(p.price, policyFor(win, proposedReason)),
@@ -5560,8 +6082,8 @@ export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
         playerName: r.playerName,
         pricePaid: r.pricePaid,
         refund: r.refund,
-        slotRole: r.slotRole as ClassicRole,
-        reason: r.reason as ReleaseReason,
+        slotRole: r.slotRole,
+        reason: r.reason,
       })),
       releasedCount: gone.length,
       refunded,
@@ -5569,9 +6091,18 @@ export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
     }
   })
 
-  return { window: toWindow(win), teams: rows }
+  return { window: win, teams: rows }
 }
 ```
+
+Nessun `as` su `slotRole` e su `reason`: le due colonne sono dichiarate in `schema.ts` con
+`text(..., { enum: … })`, quindi Drizzle le tipizza già come le due unioni strette. Il
+vincolo vero però non è quello — un `enum` di Drizzle emette **zero** SQL — sono i `CHECK`
+della migrazione `0005`, e l'assenza degli `as` dice che quei CHECK hanno già filtrato la
+riga.
+
+*(Se il Passo 1 ti ha fatto scrivere `windowFor`, la prima riga di `releaseBoard` è
+`const win = windowFor(on, windowId)`.)*
 
 ---
 
@@ -5593,7 +6124,7 @@ Sotto `releaseBoard`:
  * Six columns are copied rather than left to be read back later, and the reason is
  * not caution: the January listone rewrites `player.role_classic` and clears
  * `player.delisted_at` on every reimport (`listone-import.ts:345-375`,
- * `dataset-import.ts:381`), and the purchase itself will not exist to be read.
+ * `dataset-import.ts:379-381`), and the purchase itself will not exist to be read.
  * What is frozen is what the undo needs to be an *exact* inverse — uuid,
  * sequence, price, date — plus the two facts that would drift: the slot role and
  * the confirmed reason.
@@ -5613,7 +6144,7 @@ export function releasePlayer(
     requireReleasePhase(win)
 
     /**
-     * Scoped by the window's league and not by id alone, like `purchaseOf` in
+     * Scoped by the window's league and not by id alone, like the reads in
      * auction.ts: a board left open on another annata would otherwise write its
      * releases into this one, and no index would catch it — `player_release` is
      * unique on (window, player), and those would be two different windows.
@@ -5647,9 +6178,14 @@ export function releasePlayer(
      * question, would be lost. Same shape and same reason as `PLAYER_ALREADY_OWNED`
      * at `auction.ts:427-441`.
      *
-     * Reachable in the ordinary way, not only by racing: the board carries a
-     * button per row, and two clicks on the same row before the answer comes back
-     * are two invokes — `ipcMain.handle` does not serialise them.
+     * How both rows can exist at once, which is the only way to get here: a
+     * released player has no purchase, but nothing yet stops `auction.assign`
+     * from giving him to somebody in `review` — invariant 25 closes that from
+     * `editablePhase` in a later task, and even then the window lives inside
+     * `review`. So the player comes back on a roster, the release row of this
+     * window is still there, and releasing him a second time would ask the index
+     * to refuse. Two clicks on the same row are *not* the case: the first one
+     * deletes the purchase, so the second gets `PURCHASE_MISSING` above.
      */
     const already = tx
       .select({ team: fantaTeam.name })
@@ -5790,6 +6326,9 @@ export function undoRelease(
 
     tx.delete(playerRelease).where(eq(playerRelease.id, row.id)).run()
 
+    // Read before the row is gone from the reader's point of view, and with the
+    // two names the register needs: the log is the only place that will still
+    // say who gave him back and to whom.
     const named = tx
       .select({ player: player.name, team: fantaTeam.name })
       .from(fantaTeam)
@@ -5823,7 +6362,7 @@ export function undoRelease(
 - [ ] **Passo 9: I tre handler**
 
 In `src/main/ipc/handlers.ts`. All'import da `../services/repair` che il Task 5 ha già scritto,
-aggiungi le tre funzioni:
+aggiungi le tre funzioni tenendo l'ordine alfabetico:
 
 ```ts
 import {
@@ -5840,15 +6379,15 @@ import {
 ```
 
 *(Se il Task 5 ha importato un sottoinsieme diverso, tieni il suo e aggiungi solo i tre nomi
-nuovi in ordine alfabetico.)*
+nuovi.)*
 
-E dentro `handlers`, nel blocco della riparazione, dopo `'repair.cancel'`:
+E dentro `handlers`, nel blocco della riparazione, dopo `'repair.close'`:
 
 ```ts
   // Nessuna logica qui: le tre funzioni ricevono `db` e le invarianti 25, 26 e 27
   // stanno dentro di loro — regola 2. `repair.board` è una lettura e prende `db`
-  // e l'id, come `snapshot.list`; le due mutazioni prendono l'input intero e
-  // l'uuid dell'istanza, che finisce in `auction_log.actor_uuid`.
+  // e l'id, come `snapshot.list` (`:287`); le due mutazioni prendono l'input
+  // intero e l'uuid dell'istanza, che finisce in `auction_log.actor_uuid`.
   'repair.board': (input, ctx) => releaseBoard(ctx.db, input.windowId),
   'repair.release': (input, ctx) => releasePlayer(input, ctx.db, ctx.instance.uuid),
   'repair.undoRelease': (input, ctx) => undoRelease(input, ctx.db, ctx.instance.uuid),
@@ -5860,25 +6399,25 @@ E dentro `handlers`, nel blocco della riparazione, dopo `'repair.cancel'`:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-npm run typecheck && npm test
+npm run typecheck && npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
 ```
 
-Poi il conteggio, con l'espressione che usa `coverage.test.ts` e non un `grep` che assomiglia
-alla forma di un canale — misurato nella spec §11: il `grep` ne conta 65, e due di quelli
-canali non sono.
+Il totale dei test deve dire **N**, il numero segnato al Passo 1: questo task non ne aggiunge
+nessuno, e un totale **più basso** non vuol dire «un test in meno», vuol dire che un file non
+compila e Vitest l'ha scartato. Guarda il totale, non solo i falliti.
+
+Poi il conteggio dei canali, con la stessa espressione del Passo 1 — non con un `grep` che
+assomiglia alla forma di un canale:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
 npx tsx -e "import {contracts} from './src/shared/contracts'; console.log(Object.keys(contracts).length)"
 ```
 
-Deve dire **72**: 63 su `main` a `24fc400`, più i sei del Task 5 e i tre di questo. Se dice 66,
-i sei del Task 5 non ci sono e questo task è partito troppo presto: fermati e dillo. Se dice 69,
-manca uno dei tre di qui.
-
-`npm test` deve dire **464 passed** più i test che i Task 1-2 hanno aggiunto sulle funzioni pure.
-Guarda il **totale**, non solo i falliti: un file di test che non compila mostra *meno* test, non
-test rossi.
+Deve dire **M+3**, cioè 72 se al Passo 1 diceva 69. Se ne mancano, uno dei tre canali non è
+stato scritto — e non lo direbbe nessun altro controllo, perché `coverage.test.ts` confronta
+contratti e handler fra loro: due elenchi sbagliati nello stesso modo si riconciliano
+benissimo.
 
 ---
 
@@ -5896,7 +6435,7 @@ cp /home/edoardocicognani/Code/fanta-help/.claude/skills/prova-servizio/harness.
 Poi **sostituisci tutto quello che sta sotto il commento `/* ------- le prove */`** con questo.
 Il preambolo del modello resta com'è: porta il database in memoria con lo schema vero — cioè
 tutte le migrazioni di `drizzle/`, la `0005` compresa — `foreign_keys = ON`, due stagioni, gli
-aiutanti `player()` e `prova()`.
+aiutanti `player()` e `prova()` e l'uuid `ME`.
 
 ```ts
 import { createLeague } from '/home/edoardocicognani/Code/fanta-help/src/main/services/league'
@@ -5941,17 +6480,19 @@ conn.prepare("update league set status='review' where id=?").run(lega.id)
 
 // Gli acquisti si seminano in SQL e non con `assign`: qui servono prezzi e
 // *date* scelte da me, perché la prova dell'inverso esatto confronta proprio
-// `created_at` prima e dopo.
+// `created_at` e `updated_at` prima e dopo.
 const COMPRATO_IL = 1_757_000_000_000
 let seq = 0
-function compra(team: number, playerId: number, prezzo: number, ruolo: string): void {
+function compra(team: number, playerId: number, prezzo: number, ruolo: string): string {
   seq += 1
+  const uuid = `p-${seq}`
   conn
     .prepare(
       'insert into purchase (uuid,league_id,fanta_team_id,player_id,price,slot_role,sequence,created_at,updated_at)' +
         ' values (?,?,?,?,?,?,?,?,?)',
     )
-    .run(`p-${seq}`, lega.id, team, playerId, prezzo, ruolo, seq, COMPRATO_IL, COMPRATO_IL)
+    .run(uuid, lega.id, team, playerId, prezzo, ruolo, seq, COMPRATO_IL, COMPRATO_IL)
+  return uuid
 }
 compra(GG, SOMMER, 47, 'P')
 compra(GG, DIMARCO, 45, 'D')
@@ -5997,7 +6538,6 @@ function svincoli(): number {
 prova('lavagna iniziale', () => {
   const b = releaseBoard(db, W)
   const gg = squadra(b, 'Gambe Grosse')
-  const nf = squadra(b, 'Notte Fonda')
   return (
     `GG credits ${gg.credits} (atteso 307) · svincolati ${gg.releasedCount} · recuperati ${gg.refunded}` +
     ` | ordine ${gg.releasable.map((r: any) => r.slotRole).join('')} (atteso PDCA)` +
@@ -6011,7 +6551,11 @@ prova('lavagna iniziale', () => {
 /* 2 — lo svincolo, e i sei campi congelati */
 const primaSommer = conn.prepare('select * from purchase where player_id=?').get(SOMMER) as any
 prova('svincola Sommer (still, half) -> 24', () => {
-  const b = releasePlayer({ windowId: W, purchaseId: primaSommer.id, reason: 'still_in_serie_a' }, db, ME)
+  const b = releasePlayer(
+    { windowId: W, purchaseId: primaSommer.id, reason: 'still_in_serie_a' },
+    db,
+    ME,
+  )
   const gg = squadra(b, 'Gambe Grosse')
   const r = gg.released[0]
   return (
@@ -6030,20 +6574,55 @@ console.log(
 conn.prepare("update player set role_classic='C', delisted_at=null where id=?").run(SOMMER)
 prova('dopo un reimport che lo sposta a centrocampo', () => {
   const r = squadra(releaseBoard(db, W), 'Gambe Grosse').released[0]
-  const vivo = conn.prepare('select role_classic, delisted_at from player where id=?').get(SOMMER) as any
-  return `svincolo ${r.slotRole}/${r.reason} · player ${vivo.role_classic}/${vivo.delisted_at} (deve divergere)`
+  const vivo = conn
+    .prepare('select role_classic, delisted_at from player where id=?')
+    .get(SOMMER) as any
+  return `svincolo ${r.slotRole}/${r.reason} · player ${vivo.role_classic}/${vivo.delisted_at} (devono divergere)`
 })
 
-/* 4 — la guardia gemella di idx_release_player */
-prova('svincolare di nuovo lo stesso -> PLAYER_ALREADY_RELEASED col nome', () =>
+/* 4 — lo stesso acquisto una seconda volta: la riga non c'è più, e il rifiuto lo dice */
+prova('svincolare di nuovo lo stesso acquisto -> PURCHASE_MISSING', () =>
   releasePlayer({ windowId: W, purchaseId: primaSommer.id, reason: 'still_in_serie_a' }, db, ME),
 )
-console.log(`dopo il rifiuto: acquisti ${acquisti()} svincoli ${svincoli()} (devono essere 4 e 1)`)
 
-/* 5 — la ragione confermata sceglie la politica, e le due politiche differiscono */
+/* 5 — la guardia gemella di idx_release_player, sull'unico stato che la raggiunge:
+   Sommer torna in rosa con un acquisto nuovo mentre lo svincolo di GG è ancora lì.
+   In produzione ce lo rimette `auction.assign` dalla revisione, che l'invariante 25
+   non chiude fino a un task più avanti; qui lo scrivo in SQL, con il ruolo che il
+   listone di gennaio gli dà adesso — 'C' — perché è quello che assign leggerebbe. */
+const RIMESSO = compra(GG, SOMMER, 90, 'C')
+const secondoSommer = conn.prepare('select * from purchase where uuid=?').get(RIMESSO) as any
+prova('svincolarlo di nuovo -> PLAYER_ALREADY_RELEASED col nome', () =>
+  releasePlayer({ windowId: W, purchaseId: secondoSommer.id, reason: 'still_in_serie_a' }, db, ME),
+)
+console.log(`dopo il rifiuto: acquisti ${acquisti()} svincoli ${svincoli()} (devono essere 5 e 1)`)
+
+/* 6 — l'inverso esatto, prima impedito e poi eseguito */
+prova('annullare mentre GG lo possiede di nuovo -> PLAYER_ALREADY_OWNED', () =>
+  undoRelease({ releaseId: congelato.id }, db, ME),
+)
+conn.prepare('delete from purchase where uuid=?').run(RIMESSO)
+prova('annulla lo svincolo di Sommer', () => {
+  const b = undoRelease({ releaseId: congelato.id }, db, ME)
+  const dopo = conn.prepare('select * from purchase where player_id=?').get(SOMMER) as any
+  return (
+    `uuid ${dopo.uuid === primaSommer.uuid} price ${dopo.price === primaSommer.price}` +
+    ` sequence ${dopo.sequence === primaSommer.sequence} created_at ${dopo.created_at === primaSommer.created_at}` +
+    ` updated_at ${dopo.updated_at === primaSommer.updated_at} slot ${dopo.slot_role}` +
+    ` | credits ${squadra(b, 'Gambe Grosse').credits} (torna 307)`
+  )
+})
+prova('annullarlo di nuovo -> RELEASE_MISSING', () =>
+  undoRelease({ releaseId: congelato.id }, db, ME),
+)
+
+/* 7 — la ragione confermata sceglie la politica, e le due politiche differiscono */
 const pPaleari = conn.prepare('select * from purchase where player_id=?').get(PALEARI) as any
 prova('Paleari svincolato come gone (all) -> 12', () => {
-  const nf = squadra(releasePlayer({ windowId: W, purchaseId: pPaleari.id, reason: 'gone_from_serie_a' }, db, ME), 'Notte Fonda')
+  const nf = squadra(
+    releasePlayer({ windowId: W, purchaseId: pPaleari.id, reason: 'gone_from_serie_a' }, db, ME),
+    'Notte Fonda',
+  )
   return `recuperati ${nf.refunded} (atteso 12) credits ${nf.credits} (atteso 500-0-0=500)`
 })
 const svPaleari = conn.prepare('select id from player_release where player_id=?').get(PALEARI) as any
@@ -6057,26 +6636,17 @@ prova('annulla e rifallo dicendo still (half) -> 6', () => {
   return `recuperati ${nf.refunded} (atteso 6) credits ${nf.credits} (atteso 500-0-6=494)`
 })
 
-/* 6 — l'inverso esatto */
-prova('annulla lo svincolo di Sommer', () => {
-  const b = undoRelease({ releaseId: congelato.id }, db, ME)
-  const dopo = conn.prepare('select * from purchase where player_id=?').get(SOMMER) as any
-  return (
-    `uuid ${dopo.uuid === primaSommer.uuid} price ${dopo.price === primaSommer.price}` +
-    ` sequence ${dopo.sequence === primaSommer.sequence} created_at ${dopo.created_at === primaSommer.created_at}` +
-    ` updated_at ${dopo.updated_at === primaSommer.updated_at} slot ${dopo.slot_role}` +
-    ` | credits ${squadra(b, 'Gambe Grosse').credits} (torna 307)`
-  )
-})
-prova('annullarlo di nuovo -> RELEASE_MISSING', () => undoRelease({ releaseId: congelato.id }, db, ME))
-
-/* 7 — le porte di fase */
-conn.prepare("update repair_window set phase='bidding', releases_closed_at=? where id=?").run(Date.now(), W)
+/* 8 — le porte di fase */
+conn
+  .prepare("update repair_window set phase='bidding', releases_closed_at=? where id=?")
+  .run(Date.now(), W)
 const pDimarco = conn.prepare('select * from purchase where player_id=?').get(DIMARCO) as any
 prova('svincolo in bidding -> REPAIR_RELEASES_CLOSED', () =>
   releasePlayer({ windowId: W, purchaseId: pDimarco.id, reason: 'still_in_serie_a' }, db, ME),
 )
-const svPaleari2 = conn.prepare('select id from player_release where player_id=?').get(PALEARI) as any
+const svPaleari2 = conn
+  .prepare('select id from player_release where player_id=?')
+  .get(PALEARI) as any
 prova('annulla in bidding -> REPAIR_RELEASES_CLOSED', () =>
   undoRelease({ releaseId: svPaleari2.id }, db, ME),
 )
@@ -6088,6 +6658,7 @@ prova('svincolo a riparazione chiusa -> REPAIR_PHASE_CLOSED', () =>
 )
 prova('finestra inesistente -> REPAIR_MISSING', () => releaseBoard(db, 9999))
 
+void NF
 console.log(`fine: acquisti ${acquisti()} (atteso 4) svincoli ${svincoli()} (atteso 1)`)
 ```
 
@@ -6111,42 +6682,54 @@ numero atteso accanto, e il punto è confrontarli.
 3. `svincolo P/still_in_serie_a · player C/null`. **Questa riga è il Passo 2 eseguito**: il
    giocatore vivo dice centrocampista e non delistato, lo svincolo continua a dire portiere e
    «ancora in Serie A». Se le due metà coincidessero, qualcosa starebbe rileggendo.
-4. `RIF … PLAYER_ALREADY_RELEASED :: Gambe Grosse l’ha già svincolato.` — il **codice**, non
-   `UNKNOWN`, e il nome dentro la frase. Sotto, `acquisti 4 svincoli 1`: il rifiuto non ha
-   lasciato niente a metà.
-5. `recuperati 12` e poi `recuperati 6` sullo stesso giocatore e sullo stesso prezzo: è la
+4. `RIF … PURCHASE_MISSING :: Questo acquisto non esiste più.` — e non
+   `PLAYER_ALREADY_RELEASED`: lo svincolo ha cancellato la riga, quindi due click sullo stesso
+   bottone cadono qui. Serve saperlo, perché è il modo in cui una prova può credere di aver
+   guardato la guardia gemella dell'indice senza averla mai toccata.
+5. `RIF … PLAYER_ALREADY_RELEASED :: Gambe Grosse l’ha già svincolato.` — il **codice**, non
+   un errore di SQLite, e il nome dentro la frase. Sotto, `acquisti 5 svincoli 1`: il rifiuto
+   non ha lasciato niente a metà.
+6. `RIF … PLAYER_ALREADY_OWNED :: Già a Gambe Grosse per 90` — l'invariante 1 sulla via del
+   ritorno. Poi, tolto l'acquisto di comodo, cinque `true` di fila e `slot P` (non `C`, che è
+   quello che il listone ha scritto nel frattempo), `credits` di nuovo `307`. Poi
+   `RIF … RELEASE_MISSING`.
+7. `recuperati 12` e poi `recuperati 6` sullo stesso giocatore e sullo stesso prezzo: è la
    ragione confermata a scegliere la politica.
-6. L'inverso: cinque `true` di fila e `slot P` (non `C`, che è quello che il listone ha scritto
-   nel frattempo), `credits` di nuovo `307`. Poi `RIF … RELEASE_MISSING`.
-7. Due `RIF … REPAIR_RELEASES_CLOSED`, la lavagna che si legge lo stesso in `bidding` — è una
+8. Due `RIF … REPAIR_RELEASES_CLOSED`, la lavagna che si legge lo stesso in `bidding` — è una
    lettura, non un gesto — un `RIF … REPAIR_PHASE_CLOSED` in `done`, e
-   `RIF … REPAIR_MISSING` per la finestra che non c'è.
+   `RIF … REPAIR_MISSING` per la finestra che non c'è. In fondo, `acquisti 4 svincoli 1`.
 
 ---
 
 - [ ] **Passo 12: I due versi rotti**
 
-Un harness eseguito in un verso solo stampa i numeri giusti anche col codice rotto. Due
-guardie di questo task vanno provate rompendole.
+Un harness eseguito in un verso solo stampa i numeri giusti anche col codice rotto: il verso
+che conta è quello **rotto**, perché il verso giusto lo stampa anche una prova che non prova
+niente. Due guardie di questo task vanno provate rompendole.
 
 **Primo: la guardia gemella dell'indice.**
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts   # deve dire 1
+grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts
 perl -0pi -e "s/if \(already\) raise\('PLAYER_ALREADY_RELEASED', \{ team: already\.team \}\)/\/\/ GUARDIA TOLTA APPOSTA/g" src/main/services/repair.ts
-grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts   # deve dire 0, o la mutazione non è avvenuta
+grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts
 bash .claude/skills/prova-servizio/run.sh /tmp/fanta-repair/svincolo.ts
 ```
 
-La prova 4 deve dire ora
-`UNKNOWN :: UNIQUE constraint failed: player_release.window_id, player_release.player_id`. È
-quello che l'utente leggerebbe come «Qualcosa non ha funzionato»: la guardia non è decorativa,
-traduce l'indice in una frase con dentro il nome della squadra. Il `/g` c'è perché senza,
-`perl -0pi` sostituisce **solo la prima occorrenza**, e in questa repo la prima è quasi sempre
-dentro un commento — qui il commento sopra la guardia nomina `PLAYER_ALREADY_OWNED`, non
-questo codice, ma il conteggio con `grep -c` prima e dopo è ciò che lo stabilisce invece di
-sperarlo.
+Il secondo `grep -c` deve dare **uno in meno** del primo: non «0», perché il conteggio conta le
+righe che combaciano e il nome può comparire anche dentro un commento. Se i due numeri sono
+uguali, la sostituzione non è avvenuta e quello che stai per leggere non prova niente — è
+esattamente il modo in cui `perl -0pi` senza `/g` fa passare una mutazione per «sopravvissuta».
+
+La prova 5 deve dire ora
+`RIF … SqliteError :: UNIQUE constraint failed: player_release.window_id, player_release.player_id`.
+Non `UNKNOWN`: **misurato** con una sonda sull'indice gemello `idx_purchase_player`, un
+`.run()` di drizzle su un vincolo violato lancia un `SqliteError` nudo, senza `appError` — è
+`toResult` a trasformarlo in `UNKNOWN` quando attraversa il confine IPC, ed è quello che
+l'utente leggerebbe come «Qualcosa non ha funzionato». Il conteggio sotto resta `acquisti 5
+svincoli 1` in tutti e due i versi, perché l'eccezione fa tornare indietro la transazione: a
+distinguerli è **quale** rifiuto esce, non quanto resta scritto.
 
 Rimetti la guardia **senza `git`**: `repair.ts` a questo punto ha modifiche non committate del
 Task 5 e di questo, e un `git checkout --` le porterebbe via tutte.
@@ -6154,9 +6737,11 @@ Task 5 e di questo, e un `git checkout --` le porterebbe via tutte.
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
 perl -0pi -e "s|// GUARDIA TOLTA APPOSTA|if (already) raise('PLAYER_ALREADY_RELEASED', { team: already.team })|g" src/main/services/repair.ts
-grep -c "GUARDIA TOLTA APPOSTA" src/main/services/repair.ts    # deve dire 0
-grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts  # deve tornare a dire 1
+grep -c "GUARDIA TOLTA APPOSTA" src/main/services/repair.ts
+grep -c "PLAYER_ALREADY_RELEASED" src/main/services/repair.ts
 ```
+
+Il primo deve dare `0`, il secondo deve essere tornato al numero di partenza.
 
 **Secondo: che la ragione confermata scelga davvero la politica.** È la mutazione che
 `policyFor` esiste per rendere possibile: leggere una delle due politiche direttamente al
@@ -6165,24 +6750,26 @@ indistinguibile.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-perl -0pi -e "s/refundOf\(bought\.price, policyFor\(win, input\.reason\)\)/refundOf(bought.price, win.refundStillInSerieA as RefundPolicy)/g" src/main/services/repair.ts
-grep -n "win.refundStillInSerieA as RefundPolicy" src/main/services/repair.ts   # deve trovarla
+perl -0pi -e "s/refundOf\(bought\.price, policyFor\(win, input\.reason\)\)/refundOf(bought.price, win.refundStillInSerieA)/g" src/main/services/repair.ts
+grep -n "refundOf(bought.price, win.refundStillInSerieA)" src/main/services/repair.ts
 bash .claude/skills/prova-servizio/run.sh /tmp/fanta-repair/svincolo.ts
 ```
 
-La prova 5 deve dire ora `recuperati 6` dove diceva `recuperati 12`: Paleari confermato «non è
-più in Serie A» prende la politica dell'altra ragione, e sei crediti su dodici spariscono senza
-che niente fallisca. Rimetti:
+Il `grep -n` deve trovarla: se tace, la mutazione non è avvenuta. La prova 7 deve dire ora
+`recuperati 6` dove diceva `recuperati 12`: Paleari confermato «non è più in Serie A» prende
+la politica dell'altra ragione, e sei crediti su dodici spariscono senza che niente fallisca.
+Rimetti:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-perl -0pi -e "s/refundOf\(bought\.price, win\.refundStillInSerieA as RefundPolicy\)/refundOf(bought.price, policyFor(win, input.reason))/g" src/main/services/repair.ts
+perl -0pi -e "s/refundOf\(bought\.price, win\.refundStillInSerieA\)/refundOf(bought.price, policyFor(win, input.reason))/g" src/main/services/repair.ts
 bash .claude/skills/prova-servizio/run.sh /tmp/fanta-repair/svincolo.ts
-npm run typecheck && npm test
+npm run typecheck && npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
 ```
 
-L'ultimo giro dell'harness deve tornare a dire `recuperati 12` **e** `PLAYER_ALREADY_RELEASED`.
-Finché non lo dice tutt'e due, il file è ancora mutato e non va committato.
+L'ultimo giro dell'harness deve tornare a dire `recuperati 12` **e**
+`PLAYER_ALREADY_RELEASED`. Finché non li dice tutt'e due, il file è ancora mutato e non va
+committato. Il totale dei test deve dire di nuovo **N**.
 
 ---
 
@@ -6192,6 +6779,15 @@ Finché non lo dice tutt'e due, il file è ancora mutato e non va committato.
 cd /home/edoardocicognani/Code/fanta-help
 git add src/main/services/repair.ts src/main/ipc/handlers.ts src/shared/contracts.ts src/shared/types.ts src/shared/errors.ts
 ```
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+git status --short
+```
+
+Cinque file modificati e niente altro. Il controllo esiste perché un comando Bash negato non
+esegue **niente**, nemmeno le parti prima della `&&`: un `add` negato lascia l'indice vecchio,
+e il commit dopo sembra riuscito e gli mancano dei file.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
@@ -6209,9 +6805,10 @@ versione 1 dello snapshot.
 
 Il rimborso lo calcola il servizio con refundOf e la politica che la
 ragione confermata sceglie, mai la richiesta. Provato nei due versi:
-togliendo la guardia gemella di idx_release_player il rifiuto torna
-UNKNOWN, e leggendo una politica al posto dell'altra Paleari recupera 6
-invece di 12 senza che niente fallisca.
+togliendo la guardia gemella di idx_release_player il rifiuto scende a un
+SqliteError nudo, che al confine diventa UNKNOWN, e leggendo una politica
+al posto dell'altra Paleari recupera 6 invece di 12 senza che niente
+fallisca.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
@@ -6221,7 +6818,1406 @@ EOF
 
 ---
 
-### Task 7: Il bruciato attraversa sei punti, e tre non sono sottrazioni
+### Task 7: La quarta chiave dell'impronta, chi la emette, e le tre stringhe d'oro
+
+Lo snapshot è l'unica cosa che questa applicazione produce e non può più correggere, e la sua
+impronta esiste per una cosa sola: due persone che hanno registrato la stessa asta devono ottenere
+lo stesso `contentHash`. Da questo task in poi un'annata può avere anche una riparazione, e la
+riparazione è **contenuto** — chi ha svincolato chi, per quanto, con quale politica — non un
+metadato di produzione. Se non entra nell'impronta, due annate che differiscono per otto svincoli
+si dichiarano identiche.
+
+Entra come **quarta chiave di primo livello**, `repair`, facoltativa. E il modo in cui è
+facoltativa è la metà delicata del task: **omessa**, mai a `null`, perché un'annata senza
+riparazione deve produrre la stringa di prima *carattere per carattere*. La prova che regge quella
+metà è la stringa d'oro che sta **già** nel file di test e che questo task **non tocca**.
+
+Tre casi, non due. «Nessuna finestra», «finestra aperta e zero svincoli» e «finestra con svincoli»
+sono tre contenuti diversi e devono dare tre impronte diverse: una finestra con zero svincoli è
+uno stato legittimo — il gesto che chiude gli svincoli lo benedice esplicitamente — e porta con sé
+`minBid` e le due politiche, che nel file non stanno da nessun'altra parte. Con due sole prove il
+caso di mezzo non si distinguerebbe da nessuno dei due estremi.
+
+E c'è una seconda metà del lavoro, che è la ragione per cui questo task non è solo uno schema:
+**chi aggiunge la chiave insegna anche a emetterla.** `buildContent` in
+`src/main/services/snapshot.ts` è l'unico produttore di un `SnapshotContent` in tutta
+l'applicazione, e senza il suo pezzo la quarta chiave esisterebbe nel tipo, entrerebbe in
+`canonicalize`, e **nessuna fotografia cristallizzata la conterrebbe mai**. Uno schema senza
+produttore non è metà lavoro: è lavoro che sembra fatto.
+
+**Una nota di lingua, perché qui la regola del `CLAUDE.md` si applica al contrario di come sembra.**
+I commenti del progetto vanno in inglese, ma i due file che questo task modifica —
+`src/shared/snapshot.ts` e `src/main/services/snapshot.ts` — hanno **tutti** i loro docblock in
+italiano, e così pure i nomi dei test in `src/shared/snapshot.test.ts`. Si continua nella lingua
+del file: un docblock inglese in mezzo a dodici italiani non è più corretto, è più difficile da
+leggere. Negli **altri** file la regola resta quella di sempre.
+
+**File:**
+
+- Modifica: `src/shared/snapshot.ts` — i due schemi nuovi e il loro docblock inseriti **subito
+  prima** del docblock di `snapshotContent`; il docblock e il corpo di `snapshotContent`; la lista
+  dei tipi esportati; il docblock e il valore di `SNAPSHOT_FORMAT_VERSION`; il docblock e il corpo
+  di `canonicalize`
+- Modifica: `src/main/services/snapshot.ts` — il blocco `import { … } from '@shared/snapshot'` in
+  testa, il blocco `import { … } from '../db/schema'` in testa, e il corpo di `buildContent`
+- Modifica: `src/shared/snapshot.test.ts` — il blocco di import in testa; i fissati nuovi subito
+  dopo la riga `const content: SnapshotContent = { league, teams, purchases }`; un `describe` nuovo
+  **subito prima** della riga `describe('l’impronta, invariante 15', () => {`
+- Test: `src/shared/snapshot.test.ts`
+- Harness usa-e-getta, **non committato**: `$SCRATCH/h-snapshot-repair.ts`, copiato da
+  `.claude/skills/prova-servizio/harness.ts`
+- Temporaneo, non committato: il TSV delle mutazioni sotto `$(mktemp -d)`
+
+Gli ancoraggi sono **testuali e non numerici** apposta: i sei task che vengono prima di questo
+toccano `src/shared/domain.ts`, `src/shared/errors.ts`, `src/main/db/schema.ts`,
+`src/main/services/repair.ts` e `src/main/services/snapshot.ts`, e un numero di riga scritto oggi
+sarebbe già scaduto. Ogni ancora qui sotto è una stringa che si cerca con `grep -n`.
+
+**Interfacce:**
+
+*Consuma*
+
+- Da `@shared/domain`, che il **Task 1** ha scritto:
+  - `export const REFUND_POLICIES = ['all', 'half'] as const`
+  - `export type RefundPolicy = (typeof REFUND_POLICIES)[number]`
+  - `export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const`
+  - `export type ReleaseReason = (typeof RELEASE_REASONS)[number]`
+- Da `@shared/domain`, che esiste già su `main` ed è già importato in testa a
+  `src/shared/snapshot.ts`: `CLASSIC_ROLES` e il tipo `ClassicRole`. L'import di oggi è
+  `import { CLASSIC_ROLES, type ClassicRole } from './domain'` e questo task ci aggiunge due nomi.
+- Da `src/main/db/schema.ts`, che il **Task 3** ha scritto: le tabelle `repairWindow` e
+  `playerRelease` della migrazione `0005`, con queste colonne in camelCase —
+  `repairWindow`: `id, uuid, leagueId, phase, openedFrom, baseVersion, baseSequence, minBid,
+  refundStillInSerieA, refundGoneFromSerieA, openedAt, releasesClosedAt, closedAt`;
+  `playerRelease`: `id, uuid, windowId, fantaTeamId, playerId, purchaseUuid, pricePaid, refund,
+  slotRole, reason, sequence, boughtAt, createdAt`.
+- Da `src/main/services/snapshot.ts`, dove il **Task 5** ha già aggiunto `repairWindow` al blocco
+  `import { … } from '../db/schema'` per la guardia dell'invariante 32 dentro `crystallise`.
+  Se non c'è, lo aggiunge il Passo 10 di questo task.
+- **Solo per l'harness dei Passi 12 e 13**, e non per il codice di produzione: da
+  `src/main/services/repair.ts`, `openWindow(input, db, actorUuid)`, `closeReleases(input, db,
+  actorUuid)` e `closeWindow(input, db, actorUuid)` del **Task 5**, e `releasePlayer(input, db,
+  actorUuid)` del **Task 6**; da `src/main/services/league.ts`, `createLeague(input, db)`, che
+  esiste su `main`.
+
+*Produce*, e i task dopo questo lo importano da `@shared/snapshot` o se lo trovano nel file
+cristallizzato:
+
+- `export const snapshotRelease` — lo schema zod di uno svincolo dentro il file, undici campi:
+  `{ uuid, teamUuid, playerIdentityKey, playerName, playerTeam, purchaseUuid, sequence, pricePaid,
+  refund, slotRole, reason }`
+- `export const snapshotRepair` — `{ baseVersion, minBid, refundStillInSerieA,
+  refundGoneFromSerieA, releases }`
+- `export type SnapshotRelease = z.infer<typeof snapshotRelease>` e
+  `export type SnapshotRepair = z.infer<typeof snapshotRepair>`
+- `snapshotContent` guadagna `repair: snapshotRepair.optional()`, quindi `SnapshotContent` guadagna
+  `repair?: SnapshotRepair` — e con lui `snapshotFile`, che è un `.extend()` di `snapshotContent`,
+  e `snapshotDetail` (`src/shared/contracts.ts:852`, `snapshotSummary.extend({ file: snapshotFile })`),
+  che lo trasporta sull'IPC. **Nessuno dei due va toccato: la chiave arriva da sé**, e il Passo 11
+  lo verifica invece di dichiararlo.
+- `SNAPSHOT_FORMAT_VERSION = 2`
+- `canonicalize(content: SnapshotContent): string` — stessa firma, quarta chiave dentro, per spread
+  condizionale
+- **`buildContent` emette `repair`**: da questo task in poi ogni fotografia cristallizzata di
+  un'annata che ha una riga in `repair_window` porta la finestra e i suoi svincoli, e ogni
+  fotografia di un'annata che non ce l'ha è byte per byte quella di prima.
+
+Chi consuma cosa, per nome:
+
+- **Il Task 8** (l'aritmetica dei crediti) legge `content.repair` dentro `snapshotReport` per
+  scalare `left` anche dei crediti bruciati e per riempire `released`, `refunded` e `sunk` su
+  `TeamReport`.
+- **Il Task 12** (export e import) legge `file.repair` in `inspect`, in `importSnapshot` e nel
+  foglio «Svincoli» dell'XLSX, e si appoggia a `SNAPSHOT_FORMAT_VERSION === 2`.
+- **Il Task 14** (il resoconto) rende le righe degli svincoli guardando `file.repair !== undefined`.
+
+*Non tocca*, e chi esegue questo task non deve mettercisi:
+
+- **`snapshotReport`** in `src/shared/snapshot.ts`. È del **Task 8**, che viene **dopo** questo:
+  finché quel task non è passato, `left` è `budget − spent` e ignora i crediti bruciati. È un conto
+  incompleto, non un conto sbagliato da qui, e i suoi nove test restano verdi perché nessuno dei
+  loro fissati ha una finestra. **Non anticiparlo**: `TeamReport` qui non guadagna nessun campo.
+- **`src/main/services/snapshot-io.ts`**, dove `repair` dovrà viaggiare in import ed export: è del
+  **Task 12**, che dichiara di essere l'unico task della fase a toccare quel file. Il controllo di
+  versione che ci sta dentro è già scritto nel verso giusto — `declared > SNAPSHOT_FORMAT_VERSION`
+  — quindi con la 2 i file di settembre continuano a entrare e i file di gennaio muoiono su
+  un'app vecchia con `SNAPSHOT_FORMAT_TOO_NEW`, che è l'unico messaggio dell'app che dice «Aggiorna
+  Fanta Help». Questo task non ci mette una riga.
+- **`src/shared/contracts.ts`**: non c'è niente da fare, e il Passo 11 lo dimostra.
+- **`src/shared/errors.ts`**: questo task non aggiunge nessun codice.
+- **I documenti.** `docs/01` §7 contiene la frase «`contentHash` copre solo `league`, `teams` e
+  `purchases`», che da qui è falsa, e l'esempio JSON lì sotto dichiara `"formatVersion": 1`: li
+  aggiorna il **Task 14**, che possiede i sei documenti della fase. Il **commento gemello** dentro
+  `src/shared/snapshot.ts` invece sì, perché sta nel file che questo task modifica e lasciarlo
+  sarebbe un'affermazione di completezza falsa dentro un commento, che è una delle trappole scritte
+  del progetto.
+
+---
+
+- [ ] **Passo 1: il terreno, e i due numeri contro cui leggerai tutto il resto**
+
+Prima di scrivere una riga, apri `src/shared/snapshot.ts` **per intero**, dalla prima all'ultima
+riga. Serve davvero: la divisione fra questo file e il main — qui la stringa, là `sha256` — è la
+ragione per cui i test possono guardare l'impronta senza Node, e la si perde riscrivendo a memoria.
+
+Poi le quattro cose che questo task si aspetta di trovare, e che non ha scritto lui:
+
+```bash
+grep -n "REFUND_POLICIES\|RELEASE_REASONS\|ReleaseReason" src/shared/domain.ts | head
+grep -n "export const repairWindow\|export const playerRelease" src/main/db/schema.ts
+grep -n "repairWindow" src/main/services/snapshot.ts
+grep -n "export function openWindow\|export function closeReleases\|export function closeWindow\|export function releasePlayer" src/main/services/repair.ts
+```
+
+Attesi: il primo nomina `REFUND_POLICIES`, `RefundPolicy`, `RELEASE_REASONS` e `ReleaseReason`; il
+secondo due righe; il terzo almeno la riga dell'import e quella della guardia dell'invariante 32; il
+quarto quattro righe. Se il **primo** non trova niente, il Task 1 non è atterrato e qui non si
+comincia: sono l'unica dipendenza esterna dello schema, e `npm run typecheck` lo direbbe comunque,
+per nome. Se manca il **secondo**, non è atterrato il Task 3 e `buildContent` non ha da dove
+leggere. Se manca il **terzo**, non è un blocco: il Passo 10 aggiunge `repairWindow` all'import lui
+stesso. Se manca il **quarto**, si può fare tutto il task tranne l'harness dei Passi 12 e 13, e va
+detto invece di saltarlo in silenzio.
+
+Poi i due numeri. **Si leggono adesso e si segnano**, e non si prendono da nessuna tabella:
+
+```bash
+npm test 2>&1 | grep -E '^ *Tests '
+```
+
+Chiamalo **N**. È il totale della suite *con dentro* quello che i sei task prima di questo hanno
+aggiunto, e non un numero che si può conoscere in anticipo. A fine task dovrà dire **N+10**, e mai
+meno di N: un totale **più basso** non è una guardia che ha retto, è un file che Vitest ha
+scartato perché non compila.
+
+```bash
+npm test -- src/shared/snapshot.test.ts 2>&1 | grep -E '^ *Tests '
+```
+
+Chiamalo **S**. Su `main` a `24fc400` vale **24**, ed è probabile che valga ancora 24 — nessuno dei
+sei task precedenti tocca questo file — ma si legge invece di crederci. Al Passo 4 dovrà dire
+**S+10** con **7 rossi**; al Passo 9 **S+10** tutti verdi.
+
+Infine, chi dipende dalla versione del formato, perché nessun test la fissa a un numero e potresti
+crederla libera quando non lo è:
+
+```bash
+grep -rn "SNAPSHOT_FORMAT_VERSION" src/ | grep -v node_modules
+```
+
+Misurato su `main`: **dieci righe in cinque file** — la dichiarazione in `src/shared/snapshot.ts`,
+due usi in `src/main/services/snapshot.ts`, tre in `src/main/services/snapshot-io.ts`, due in
+`src/shared/snapshot.test.ts`, due in `src/shared/workbook.test.ts`. Se il Task 4 è passato, il
+fissato `tools/fixtures/riparazione.ts` ne aggiunge una fuori da `src/`. Il fatto che conta non è
+il totale, è che **nessuna di quelle righe scrive il letterale `1`**: tutte usano il simbolo. Il
+salto a 2 non rompe niente per costruzione, ed è questa la ragione, non la fiducia.
+
+- [ ] **Passo 2: i fissati della finestra, nel file di test**
+
+In `src/shared/snapshot.test.ts`, subito dopo la riga
+
+```ts
+const content: SnapshotContent = { league, teams, purchases }
+```
+
+aggiungi (una riga vuota sopra e una sotto):
+
+```ts
+/* ----------------------------------------- la finestra di riparazione, §9 */
+
+/**
+ * Una finestra e i suoi due svincoli, con i numeri scelti perché uno scambio si
+ * veda.
+ *
+ * Il `CLAUDE.md` lo chiede per nome — «due campi di un fissato con lo stesso
+ * valore»: uno scambio fra due campi che valgono uguale è invisibile per
+ * costruzione, e qui i campi scambiabili sono parecchi. Quindi `baseVersion` è 4
+ * e non 1, `minBid` è 12 e non 1 come quello della lega — sono due minimi
+ * diversi apposta, e confonderli è precisamente l'errore che questa fase vieta —
+ * le sequenze sono 9 e 17, e i prezzi 28 e 45 non compaiono altrove nel file.
+ *
+ * Le due politiche valgono **diverso** per la stessa ragione: con `half` e `half`
+ * uno scambio fra `refundStillInSerieA` e `refundGoneFromSerieA` non cambierebbe
+ * una virgola della stringa.
+ *
+ * Resta una sola uguaglianza, ed è voluta: sulla riga di Politano `refund` e
+ * `pricePaid` valgono tutti e due 28, perché la politica `all` rimborsa per
+ * definizione l'intero. Uno scambio fra quei due campi **su quella riga** questa
+ * prova non lo vede; lo vede sulla riga di Zaccagni, dove 45 e 23 sono la metà
+ * arrotondata al più vicino.
+ *
+ * Gli svincoli sono scritti **al rovescio** rispetto all'ordine di `uuid`:
+ * `f2a8` prima di `e9c4`. Con l'array già ordinato, riordinarlo sul posto non lo
+ * cambia e la mutazione che toglie la copia sopravvive — è lo stesso motivo per
+ * cui il fissato degli acquisti, più in alto, viene rovesciato a mano.
+ */
+const releases: SnapshotRelease[] = [
+  {
+    uuid: 'f2a8',
+    teamUuid: 'bb02',
+    playerIdentityKey: 'fc-4176',
+    playerName: 'Politano',
+    playerTeam: 'Napoli',
+    purchaseUuid: 'dd55',
+    sequence: 9,
+    pricePaid: 28,
+    refund: 28,
+    slotRole: 'A',
+    reason: 'gone_from_serie_a',
+  },
+  {
+    uuid: 'e9c4',
+    teamUuid: 'aa01',
+    playerIdentityKey: 'fc-2792',
+    playerName: 'Zaccagni',
+    playerTeam: 'Lazio',
+    purchaseUuid: 'cc44',
+    sequence: 17,
+    pricePaid: 45,
+    refund: 23,
+    slotRole: 'C',
+    reason: 'still_in_serie_a',
+  },
+]
+
+const finestraVuota: SnapshotRepair = {
+  baseVersion: 4,
+  minBid: 12,
+  refundStillInSerieA: 'half',
+  refundGoneFromSerieA: 'all',
+  releases: [],
+}
+
+const conFinestraVuota: SnapshotContent = { ...content, repair: finestraVuota }
+const conSvincoli: SnapshotContent = { ...content, repair: { ...finestraVuota, releases } }
+```
+
+E sostituisci il blocco di import in testa al file con questo — `snapshotFile` fra `hashOf` e
+`snapshotReport`, i due tipi nuovi in fondo alla lista dei `type`:
+
+```ts
+import { describe, expect, it } from 'vitest'
+import {
+  canonicalize,
+  canonicalJson,
+  hashOf,
+  snapshotFile,
+  snapshotReport,
+  SNAPSHOT_FORMAT,
+  SNAPSHOT_FORMAT_VERSION,
+  type SnapshotContent,
+  type SnapshotFile,
+  type SnapshotRelease,
+  type SnapshotRepair,
+} from './snapshot'
+```
+
+- [ ] **Passo 3: i dieci test, prima del codice**
+
+Sempre in `src/shared/snapshot.test.ts`, **subito prima** della riga
+
+```ts
+describe('l’impronta, invariante 15', () => {
+```
+
+(l'apostrofo è quello tipografico `’`, e `grep -n "invariante 15" src/shared/snapshot.test.ts` la
+trova). Il blocco nuovo sta lì, con una riga vuota sopra e una sotto, quindi **dopo** la chiusura
+del `describe` della serializzazione canonica e **prima** di quello dell'impronta.
+
+```ts
+describe('la quarta chiave, la riparazione di gennaio', () => {
+  /**
+   * La proprietà in due metà, e la seconda è quella che si dimentica.
+   *
+   * «L'impronta di uno snapshot copre anche gli svincoli, e un'annata senza
+   * finestra produce l'impronta di prima **byte per byte**.» La prima metà la
+   * provano le due stringhe d'oro qui sotto; la seconda la prova la stringa
+   * d'oro che sta **già** nel file, dentro il test `ha esattamente questa
+   * forma`, e che questo blocco non riscrive. Un test d'oro riscritto è il modo
+   * esatto in cui la proprietà che doveva difendere si perde: la nuova stringa
+   * combacia sempre con sé stessa.
+   */
+
+  /**
+   * Tre contenuti, tre impronte. Il caso di mezzo è quello che una prova a due
+   * casi non vede: una finestra aperta con zero svincoli è uno stato legittimo —
+   * il gesto che chiude gli svincoli lo benedice — e porta `minBid` e le due
+   * politiche, che nel file non stanno da nessun'altra parte. Senza questa
+   * prova, «omesso» e «vuoto» potrebbero collassare sulla stessa stringa e
+   * nessuno se ne accorgerebbe fino al primo confronto fra due macchine.
+   */
+  it('nessuna finestra, finestra vuota e finestra con svincoli sono tre stringhe diverse', () => {
+    const tre = [canonicalize(content), canonicalize(conFinestraVuota), canonicalize(conSvincoli)]
+    expect(new Set(tre).size).toBe(3)
+  })
+
+  /**
+   * `repair: undefined` e la chiave assente sono la stessa cosa, e devono
+   * restare la stessa stringa: un chiamante può benissimo costruire l'oggetto
+   * con la chiave a `undefined` invece di ometterla, ed è un dettaglio di
+   * scrittura, non un contenuto diverso.
+   */
+  it('una chiave repair indefinita dà la stringa di un’annata senza riparazione', () => {
+    expect(canonicalize({ ...content, repair: undefined })).toBe(canonicalize(content))
+  })
+
+  /**
+   * La forma esatta di una finestra a zero svincoli, scritta per intero.
+   *
+   * Stessa ragione della stringa d'oro che c'era già — un'uguaglianza fra due
+   * uscite della stessa funzione prova che è deterministica, non *quale* forma
+   * produce, e la forma è il contratto. Qui in più fissa due cose che nessun
+   * confronto potrebbe fissare: che la quarta chiave si chiama `repair` e sta
+   * fra `purchases` e `teams` (le chiavi vanno in ordine alfabetico, quindi la
+   * sua posizione è una conseguenza del nome), e che `releases` esiste come
+   * array vuoto invece di sparire.
+   *
+   * Se questa riga cambia, o è un errore o è un `formatVersion` nuovo.
+   */
+  it('una finestra a zero svincoli ha esattamente questa forma', () => {
+    expect(canonicalize(conFinestraVuota)).toBe(
+      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
+        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
+        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
+        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
+        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
+        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
+        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
+        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
+        '"refundStillInSerieA":"half","releases":[]},' +
+        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
+        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
+    )
+  })
+
+  /**
+   * E la forma esatta con gli svincoli dentro, che fissa l'ordine delle undici
+   * chiavi di uno svincolo e il fatto che l'array è ordinato per `uuid` — nel
+   * fissato è scritto al contrario, quindi `e9c4` che compare prima di `f2a8` è
+   * un riordino avvenuto e non un array copiato così com'era.
+   */
+  it('una finestra con svincoli ha esattamente questa forma', () => {
+    expect(canonicalize(conSvincoli)).toBe(
+      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
+        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
+        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
+        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
+        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
+        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
+        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
+        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
+        '"refundStillInSerieA":"half","releases":[' +
+        '{"playerIdentityKey":"fc-2792","playerName":"Zaccagni","playerTeam":"Lazio",' +
+        '"pricePaid":45,"purchaseUuid":"cc44","reason":"still_in_serie_a","refund":23,' +
+        '"sequence":17,"slotRole":"C","teamUuid":"aa01","uuid":"e9c4"},' +
+        '{"playerIdentityKey":"fc-4176","playerName":"Politano","playerTeam":"Napoli",' +
+        '"pricePaid":28,"purchaseUuid":"dd55","reason":"gone_from_serie_a","refund":28,' +
+        '"sequence":9,"slotRole":"A","teamUuid":"bb02","uuid":"f2a8"}]},' +
+        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
+        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
+    )
+  })
+
+  /**
+   * L'ordine in cui il `select` restituisce gli svincoli non è un contenuto,
+   * esattamente come non lo è quello degli acquisti: due persone che hanno
+   * registrato la stessa riparazione lo hanno diverso.
+   */
+  it('gli svincoli in ordine diverso nell’array danno la stessa stringa', () => {
+    const alrovescio: SnapshotContent = {
+      ...content,
+      repair: { ...finestraVuota, releases: [...releases].reverse() },
+    }
+    expect(canonicalize(alrovescio)).toBe(canonicalize(conSvincoli))
+  })
+
+  /** `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica. */
+  it('non riordina l’array degli svincoli che gli passi', () => {
+    const comeErano = [...releases]
+    canonicalize(conSvincoli)
+    expect(releases).toEqual(comeErano)
+  })
+
+  /**
+   * Un credito, che è il passo più piccolo che esista qui, su un campo che vive
+   * **solo** dentro la quarta chiave. Senza, un `repair` che entrasse
+   * nell'impronta con metà dei campi sembrerebbe a posto: la stringa cambierebbe
+   * comunque, perché gli altri campi ci sono.
+   */
+  it('un rimborso cambiato di un credito cambia la stringa', () => {
+    const meno: SnapshotContent = {
+      ...content,
+      repair: {
+        ...finestraVuota,
+        releases: releases.map((r) => (r.uuid === 'e9c4' ? { ...r, refund: 22 } : r)),
+      },
+    }
+    expect(canonicalize(meno)).not.toBe(canonicalize(conSvincoli))
+  })
+
+  /**
+   * Facoltativa vuol dire **assente**, non `null`.
+   *
+   * Le due cose si somigliano e si comportano all'opposto: una chiave assente
+   * sparisce dalla stringa canonica, una chiave a `null` ci entra come
+   * `"repair":null` e cambia l'impronta di ogni annata senza riparazione, cioè
+   * di tutte quelle già cristallizzate. Lo schema deve dire di no, così il
+   * rifiuto arriva come `SNAPSHOT_INVALID` invece che come un'impronta che non
+   * combacia con niente.
+   */
+  it('un file senza repair resta valido, e uno con repair a null no', () => {
+    const settembre: unknown = {
+      format: SNAPSHOT_FORMAT,
+      formatVersion: 1,
+      producedBy: { instanceUuid: '9f2c', label: 'PC di Edoardo', role: 'admin' },
+      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+      ...content,
+    }
+    expect(snapshotFile.safeParse(settembre).success).toBe(true)
+    expect(snapshotFile.safeParse({ ...(settembre as object), repair: null }).success).toBe(false)
+  })
+
+  /**
+   * E la quarta chiave dev'essere **guardata**, non solo trasportata.
+   *
+   * Uno `z.enum` scritto male, o un `z.string()` al suo posto, non fallisce
+   * niente: le due stringhe d'oro qui sopra non passano dallo schema, e nessuna
+   * altra prova di questo file guarda dentro un `repair`. Un file di gennaio con
+   * una ragione che non esiste entrerebbe, e la chiave esterna o il `CHECK`
+   * `player_release_reason` lo respingerebbero **da dentro la transazione**
+   * dell'import, cioè come `UNKNOWN` — dopo che l'anteprima aveva detto di sì.
+   *
+   * Nei due versi, perché uno schema che rifiuta tutto passerebbe metà di questa
+   * prova.
+   */
+  it('un file con una ragione di svincolo che non esiste viene rifiutato', () => {
+    const busta = {
+      format: SNAPSHOT_FORMAT,
+      formatVersion: SNAPSHOT_FORMAT_VERSION,
+      producedBy: { instanceUuid: '9f2c', label: 'PC di Edoardo', role: 'admin' },
+      snapshot: { uuid: '4b81', version: 2, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+    }
+    expect(snapshotFile.safeParse({ ...busta, ...conSvincoli }).success).toBe(true)
+    expect(
+      snapshotFile.safeParse({
+        ...busta,
+        ...conSvincoli,
+        repair: {
+          ...finestraVuota,
+          releases: releases.map((r) => ({ ...r, reason: 'sparito_nel_nulla' })),
+        },
+      }).success,
+    ).toBe(false)
+  })
+
+  /**
+   * Il salto di versione, e la ragione per cui un'**aggiunta** lo merita.
+   *
+   * La regola di casa è l'opposta — un campo aggiunto è additivo, il lettore lo
+   * tratta come opzionale e il numero non si muove — e qui si alza lo stesso
+   * perché `snapshotFile` non è `.strict()`: un'app della versione 1 che leggesse
+   * un file di gennaio non fallirebbe, **butterebbe via `repair` in silenzio** e
+   * scriverebbe nel database la fotografia potata con accanto la `contentHash`
+   * originale copiata dal file. Un'impronta che non descrive più il suo
+   * contenuto, in un sistema che non la ricontrolla mai.
+   *
+   * La seconda metà misura proprio quella potatura, che è il fatto su cui la
+   * decisione si regge: uno schema non `.strict()` scarta le chiavi che non
+   * conosce e restituisce un oggetto valido.
+   */
+  it('il formato è alla versione 2, perché un lettore vecchio taglierebbe il file in silenzio', () => {
+    expect(SNAPSHOT_FORMAT_VERSION).toBe(2)
+
+    const conIgnota = snapshotFile.parse({
+      format: SNAPSHOT_FORMAT,
+      formatVersion: SNAPSHOT_FORMAT_VERSION,
+      producedBy: { instanceUuid: '9f2c', label: null, role: 'admin' },
+      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+      ...content,
+      unaChiaveCheNonConosco: { e: 'sparisce senza dire niente' },
+    })
+    expect('unaChiaveCheNonConosco' in conIgnota).toBe(false)
+  })
+})
+```
+
+- [ ] **Passo 4: eseguire i test e guardare che il rosso sia quello giusto**
+
+```bash
+npm test -- src/shared/snapshot.test.ts 2>&1 | grep -E '^ *Tests '
+```
+
+Atteso: `Tests  7 failed | <S+3> passed (<S+10>)`, con **S** il numero letto al Passo 1. Se S vale
+24, la riga dice `Tests  7 failed | 27 passed (34)`.
+
+Il **totale** è la prima cosa da leggere, prima dei falliti: se dice ancora S, il blocco nuovo non è
+stato caricato; se dice **meno** di S+10, Vitest ha scartato il file per un errore di sintassi e
+nessuna di queste prove è stata eseguita — che non è una guardia inerte, è una prova non eseguita.
+
+I sette falliti, uno per uno, e per quale motivo:
+
+1. `nessuna finestra, finestra vuota e finestra con svincoli sono tre stringhe diverse` — oggi
+   `canonicalize` ricostruisce tre chiavi e la quarta non la guarda, quindi le tre stringhe sono
+   **una sola**: `Set` di dimensione 1.
+2. `una finestra a zero svincoli ha esattamente questa forma` — manca il pezzo `"repair":{…}`.
+3. `una finestra con svincoli ha esattamente questa forma` — idem.
+4. `un rimborso cambiato di un credito cambia la stringa` — due stringhe identiche, perché nessuna
+   delle due porta il rimborso.
+5. `un file senza repair resta valido, e uno con repair a null no` — la prima metà passa, la
+   seconda no: `repair` è oggi una chiave sconosciuta, e uno schema non `.strict()` la scarta
+   invece di rifiutarla, quindi `success` è `true` dove il test vuole `false`. È lo stesso
+   comportamento che l'ultimo test misura, letto qui dal lato che fa danno.
+6. `un file con una ragione di svincolo che non esiste viene rifiutato` — la prima metà passa
+   (`repair` viene potato e il resto è valido), la seconda no, per la stessa ragione del punto 5.
+7. `il formato è alla versione 2…` — la costante vale ancora 1.
+
+E **tre passano per la ragione sbagliata**, il che va detto adesso e non scoperto dopo:
+`una chiave repair indefinita…`, `gli svincoli in ordine diverso…` e `non riordina l’array degli
+svincoli che gli passi` sono verdi perché in questo momento nessuno guarda gli svincoli. Diventano
+prove vere al Passo 8, e il giro delle mutazioni è il posto dove si verifica che lo siano diventate.
+
+Il typecheck a questo punto **fallisce** — `SnapshotRelease` e `SnapshotRepair` non esistono, e
+`repair` non è una proprietà di `SnapshotContent`. È previsto: Vitest transpila senza controllare i
+tipi. Non eseguirlo qui, si esegue al Passo 9.
+
+- [ ] **Passo 5: i due schemi nuovi, in `src/shared/snapshot.ts`**
+
+Sostituisci l'import della riga 2 con:
+
+```ts
+import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, type ClassicRole } from './domain'
+```
+
+Poi, **subito prima** del docblock che comincia con `Le tre parti che l'impronta copre` (cioè prima
+di `export const snapshotContent`), inserisci i due schemi:
+
+```ts
+/**
+ * Uno svincolo, come il file lo congela.
+ *
+ * Undici campi, e nessuno è deducibile a posteriori. `pricePaid` e `slotRole`
+ * perché il listone di gennaio riscrive `player.role_classic` e le quotazioni, e
+ * uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da
+ * quello che si è liberato. `purchaseUuid` e `sequence` perché dicono **quale**
+ * acquisto è stato annullato — sono contenuto, non un timbro: nominano una riga
+ * che dal database è sparita, e senza di loro l'annullamento di uno svincolo non
+ * potrebbe più essere l'inverso esatto dell'acquisto che ha cancellato.
+ * `reason` perché è la conferma dell'utente, e `player.delisted_at` si azzera al
+ * prossimo import del listone, quindi non è la memoria di niente.
+ *
+ * Il nome del giocatore è denormalizzato come negli acquisti, e per lo stesso
+ * motivo del §7: il file deve restare leggibile da chi lo apre senza avere il
+ * listone.
+ */
+export const snapshotRelease = z.object({
+  uuid: z.string(),
+  teamUuid: z.string(),
+  playerIdentityKey: z.string(),
+  playerName: z.string(),
+  playerTeam: z.string().nullable(),
+  purchaseUuid: z.string(),
+  sequence: z.number().int(),
+  pricePaid: z.number().int(),
+  refund: z.number().int(),
+  slotRole: z.enum(CLASSIC_ROLES),
+  reason: z.enum(RELEASE_REASONS),
+})
+
+/**
+ * La finestra di riparazione: quattro campi più i suoi svincoli.
+ *
+ * **Nessun orario.** Nessuno dei venti campi che il file congelava prima è un
+ * orario, e non è un caso: con `closedAt` qui dentro, due macchine che
+ * registrano la stessa riparazione produrrebbero due `contentHash` diversi, e
+ * cadrebbe l'unica proprietà per cui `contentHash` esiste. I timbri della
+ * finestra vivono nella busta, dove `createdAt` vive già.
+ *
+ * **`baseVersion` invece sì**, e non è un'eccezione alla riga qui sopra: dice su
+ * quale versione cristallizzata la riparazione si appoggia, non quando è
+ * successa, ed è uguale su ogni macchina. C'è anche una ragione pratica, ed è
+ * dirimente: `repair_window.base_version` è `NOT NULL`, quindi senza il campo
+ * nel file chi importa non ha da dove prenderla.
+ *
+ * **`minBid` non è quello della lega.** `snapshotLeague.minBid` è il minimo
+ * dell'asta di agosto, che l'invariante 16 congela; questo è il pavimento della
+ * riparazione, che la lega sceglie a gennaio. Sono due numeri diversi con lo
+ * stesso nome, e il file deve saperli dire tutti e due o due fotografie della
+ * stessa annata con minimi diversi non sarebbero nemmeno rappresentabili.
+ *
+ * **La regola per chi scrive questa chiave**, e riguarda la finestra e non gli
+ * svincoli: `repair` si omette quando non c'è **nessuna riga** in
+ * `repair_window` per l'annata; con una finestra aperta e zero svincoli si
+ * scrive `releases: []`. Sono tre contenuti diversi e tre impronte diverse —
+ * nessuna finestra, finestra vuota, finestra con svincoli — e una finestra a
+ * zero svincoli è uno stato legittimo che porta comunque `minBid` e le due
+ * politiche. Chi la scrive è `buildContent` in `src/main/services/snapshot.ts`,
+ * ed è l'unico posto dell'applicazione che la scriva.
+ */
+export const snapshotRepair = z.object({
+  baseVersion: z.number().int(),
+  minBid: z.number().int(),
+  refundStillInSerieA: z.enum(REFUND_POLICIES),
+  refundGoneFromSerieA: z.enum(REFUND_POLICIES),
+  releases: z.array(snapshotRelease),
+})
+```
+
+- [ ] **Passo 6: la quarta chiave dentro `snapshotContent`, e il commento che diventerebbe falso**
+
+Il docblock di `snapshotContent` cita il documento 1 §7 alla lettera — «`contentHash` copre solo
+`league`, `teams` e `purchases`» — e da questo task quella frase è falsa in un documento e in un
+commento insieme. Il documento lo aggiusta il Task 14; il commento è qui. Sostituisci il blocco
+intero, docblock e schema:
+
+```ts
+/**
+ * Le quattro parti che l'impronta copre, e nient'altro.
+ *
+ * Il §7 ne elencava tre — «`contentHash` copre `league`, `teams` e `purchases`,
+ * non i metadati di produzione. Così due istanze che hanno registrato la stessa
+ * asta producono lo stesso hash anche se firmato da persone diverse» — e la
+ * quarta, `repair`, non cambia la regola ma la estende: la riparazione di
+ * gennaio è contenuto, perché chi ha svincolato chi e per quanto è *cosa è
+ * successo*, non *chi lo ha scritto*. Il tipo rende vero il resto per
+ * costruzione: chi calcola l'impronta non ha in mano i metadati e non può
+ * infilarceli per sbaglio.
+ *
+ * `repair` è **facoltativa e non nullable**, e la differenza si vede solo
+ * nell'impronta: una chiave assente sparisce dalla forma canonica, una chiave a
+ * `null` ci entra e sposterebbe l'impronta di ogni annata senza riparazione,
+ * cioè di tutte quelle già cristallizzate.
+ */
+export const snapshotContent = z.object({
+  league: snapshotLeague,
+  teams: z.array(snapshotTeam),
+  purchases: z.array(snapshotPurchase),
+  repair: snapshotRepair.optional(),
+})
+```
+
+E la lista dei tipi esportati, che diventa di sette righe. Le due nuove vanno **prima** di
+`SnapshotContent`, che ora le usa:
+
+```ts
+export type SnapshotLeague = z.infer<typeof snapshotLeague>
+export type SnapshotTeam = z.infer<typeof snapshotTeam>
+export type SnapshotPurchase = z.infer<typeof snapshotPurchase>
+export type SnapshotRelease = z.infer<typeof snapshotRelease>
+export type SnapshotRepair = z.infer<typeof snapshotRepair>
+export type SnapshotContent = z.infer<typeof snapshotContent>
+export type SnapshotFile = z.infer<typeof snapshotFile>
+```
+
+`snapshotFile` non si tocca: è un `.extend()` di `snapshotContent` e la chiave gli arriva da sé.
+Vale anche per `snapshotDetail` in `src/shared/contracts.ts:852`, che lo trasporta sull'IPC.
+
+- [ ] **Passo 7: la versione del formato, e perché un'aggiunta la alza**
+
+Sostituisci il docblock e il valore di `SNAPSHOT_FORMAT_VERSION` (il docblock comincia con
+«`formatVersion` **1**, e si alza solo per un cambiamento…»):
+
+```ts
+/**
+ * `formatVersion` **2**, e il salto è per un'**aggiunta**, che di regola non lo
+ * meriterebbe.
+ *
+ * La regola di casa è quella del dataset, e il `CLAUDE.md` la scrive per esteso:
+ * un campo aggiunto è additivo, il lettore lo tratta come opzionale e il numero
+ * non si muove. La 1 diceva questo, ed era giusta.
+ *
+ * Qui si alza lo stesso perché la premessa non regge: `snapshotFile` è uno
+ * `z.object` **non `.strict()`**, quindi un'applicazione della versione 1 che
+ * aprisse un file di gennaio non fallirebbe. Butterebbe via `repair` in
+ * silenzio, scriverebbe nel database la fotografia potata, e ci appiccicherebbe
+ * accanto la `contentHash` copiata dal file — un'impronta che non descrive più
+ * il suo contenuto, in un sistema che non la ricontrolla mai. Con la 2 quel file
+ * muore su `SNAPSHOT_FORMAT_TOO_NEW`, che è l'unico messaggio dell'app che dice
+ * «Aggiorna Fanta Help».
+ *
+ * Sale sui file prodotti **da qui in avanti**, e non tocca niente di ciò che è
+ * già in archivio: il numero sta nella busta e non nel contenuto che si hascia,
+ * quindi le fotografie di settembre restano versione 1 con la loro impronta. E i
+ * file della 1 continuano a entrare: il controllo in `snapshot-io.ts` rifiuta
+ * solo ciò che dichiara **più** di quanto questa app conosca.
+ */
+export const SNAPSHOT_FORMAT_VERSION = 2
+```
+
+- [ ] **Passo 8: `canonicalize`, la quarta chiave per spread condizionale**
+
+Sostituisci il docblock e il corpo di `canonicalize` (il docblock comincia con «La forma canonica
+del contenuto di uno snapshot.»):
+
+```ts
+/**
+ * La forma canonica del contenuto di uno snapshot.
+ *
+ * Oltre alle chiavi, **tre array vengono riordinati**. Gli acquisti per `uuid`,
+ * come dice l'invariante 15: l'ordine in cui sono stati registrati è l'ordine di
+ * una serata, e due persone che hanno registrato la stessa asta lo hanno
+ * diverso. Le squadre per `uuid`, che l'invariante non nomina perché dà per
+ * scontato ciò che vale per gli acquisti: senza, la stessa lega letta con un
+ * `ORDER BY` diverso darebbe due impronte, e lo scopo dichiarato del §7 — «due
+ * istanze che hanno registrato la stessa asta producono lo stesso hash» —
+ * cadrebbe sul primo confronto. L'ordine vero delle squadre non si perde: sta
+ * dentro ogni squadra, in `orderIndex`. E gli svincoli, per la stessa ragione
+ * degli acquisti: un array lasciato nell'ordine del `select` reintroduce nella
+ * quarta chiave la fragilità che le altre tre hanno risolto.
+ *
+ * Riordinare copie, non gli array che arrivano: `sort` muta, e il chiamante ci
+ * scrive dentro il file che poi pubblica.
+ *
+ * **Le chiavi si ricostruiscono a mano, una per una**, e questa è la riga da
+ * ricordare: un campo aggiunto al solo `snapshotContent` sarebbe invisibile
+ * all'impronta, perché qui non ci arriva. Vale per la quarta chiave come per la
+ * quinta che verrà.
+ */
+export function canonicalize(content: SnapshotContent): string {
+  const byUuid = <T extends { uuid: string }>(items: readonly T[]): T[] =>
+    [...items].sort((a, b) => (a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0))
+
+  return canonicalJson({
+    league: content.league as unknown as Json,
+    teams: byUuid(content.teams) as unknown as Json,
+    purchases: byUuid(content.purchases) as unknown as Json,
+    // Chiave **omessa** e non chiave a `null`: un'annata senza riparazione deve
+    // dare la stringa di prima, carattere per carattere. La prova che lo regge è
+    // la stringa d'oro che sta nel file di test da prima di questo campo.
+    ...(content.repair === undefined
+      ? {}
+      : {
+          repair: {
+            ...content.repair,
+            releases: byUuid(content.repair.releases),
+          } as unknown as Json,
+        }),
+  })
+}
+```
+
+Lo spread condizionale dentro l'oggetto passato a `canonicalJson` compila sotto la configurazione
+stretta di questo progetto — **verificato applicando la modifica su `main` e lanciando
+`npm run typecheck`, verde su `typecheck:node` e su `typecheck:web`** — perché il ramo vuoto è `{}`
+e non `{ repair: undefined }`, che sarebbe una proprietà opzionale non assegnabile a `Json`.
+
+- [ ] **Passo 9: verde, tipi, e la stringa d'oro che non si è mossa**
+
+```bash
+npm test -- src/shared/snapshot.test.ts 2>&1 | grep -E '^ *Tests ' && npm run typecheck
+```
+
+Atteso: `Tests  <S+10> passed (<S+10>)` e typecheck silenzioso su `typecheck:node` e
+`typecheck:web`.
+
+E la verifica che vale più di tutte, perché è l'unica che dice che «un'annata senza finestra dà
+l'impronta di prima» tiene davvero:
+
+```bash
+git diff -U0 -- src/shared/snapshot.test.ts | grep '^-' | grep -v '^---'
+```
+
+Atteso: **soltanto** le righe del blocco di import che hai sostituito. Se compare una riga che
+comincia per `-` e contiene `"league":{"auctionFormat"`, hai riscritto la stringa d'oro esistente:
+rimettila com'era e rifai le aggiunte accanto. Riscriverla è precisamente il modo in cui la
+proprietà si perde — la stringa nuova combacerebbe sempre con sé stessa, e non direbbe più niente su
+ciò che l'app produceva ieri.
+
+- [ ] **Passo 10: il produttore — `buildContent` impara a emettere la quarta chiave**
+
+Questo è il passo per cui il task esiste, e senza il quale tutto il resto è un tipo che nessuno
+riempie. `buildContent` è l'unico posto dell'applicazione che costruisca un `SnapshotContent`, e il
+suo unico chiamante è `crystallise`.
+
+Prima l'import degli schemi. In `src/main/services/snapshot.ts` il blocco
+`import { … } from '@shared/snapshot'` **non cambia**: `buildContent` restituisce un
+`SnapshotContent` e i due tipi nuovi non gli servono per nome.
+
+Il blocco `import { … } from '../db/schema'` invece sì. Deve contenere `playerRelease` e
+`repairWindow` (quest'ultimo l'ha già messo il Task 5 per la guardia dell'invariante 32; se non
+c'è, mettilo tu). In ordine alfabetico, `playerRelease` sta fra `player` e `purchase`:
+
+```ts
+import {
+  appInstance,
+  fantaTeam,
+  league,
+  leagueSlot,
+  leagueSnapshot,
+  player,
+  playerRelease,
+  purchase,
+  repairWindow,
+  serieATeam,
+} from '../db/schema'
+```
+
+Poi, dentro `buildContent`, **subito dopo** il blocco che assegna `const purchases = on.select(…)`
+— cioè dopo la sua riga `.all()` e prima del `return` — inserisci:
+
+```ts
+  /*
+    La quarta chiave, e la regola sta sulla **finestra**, non sugli svincoli.
+
+    `repair` si omette quando non c'è nessuna riga in `repair_window` per questa
+    annata; con una finestra aperta e **zero** svincoli si scrive `releases: []`.
+    Sono tre contenuti diversi e tre impronte diverse — nessuna finestra,
+    finestra vuota, finestra con svincoli — perché una finestra a zero svincoli
+    porta comunque `minBid` e le due politiche, che nel file non stanno da
+    nessun'altra parte: `snapshotLeague.minBid` è il minimo dell'asta di agosto,
+    un altro numero con lo stesso nome.
+
+    Chiave **omessa** per spread condizionale e non chiave scritta a `undefined`,
+    così `'repair' in file` è falso e chi legge il file non deve distinguere fra
+    «non c'era» e «c'era e non diceva niente».
+
+    `idx_repair_league` è UNIQUE su `league_id`, quindi questo `.get()` è una
+    riga o nessuna e non il primo di molti.
+  */
+  const repairRow = on
+    .select({
+      id: repairWindow.id,
+      baseVersion: repairWindow.baseVersion,
+      minBid: repairWindow.minBid,
+      refundStillInSerieA: repairWindow.refundStillInSerieA,
+      refundGoneFromSerieA: repairWindow.refundGoneFromSerieA,
+    })
+    .from(repairWindow)
+    .where(eq(repairWindow.leagueId, leagueId))
+    .get()
+
+  /*
+    Gli undici campi di uno svincolo, e nessuno ricalcolato.
+
+    `pricePaid`, `slotRole`, `purchaseUuid` e `sequence` si leggono da
+    `player_release` e **non** da `purchase`: quella riga è stata cancellata per
+    davvero quando lo svincolo è avvenuto, ed è per questo che la tabella se li è
+    copiati. Un `join` su `purchase` qui non troverebbe niente.
+
+    Il club è un `leftJoin` per la stessa ragione degli acquisti qui sopra:
+    `player.serie_a_team_id` è NOT NULL, ma la chiave esterna la fa rispettare
+    `PRAGMA foreign_keys`, e un file toccato da qualcos'altro può avere un
+    riferimento rotto. Con un join interno lo svincolo **sparirebbe** dalla
+    fotografia, e sarebbe una riga in meno che nessuno potrà più correggere.
+
+    L'`ORDER BY` è per la leggibilità del JSON che finisce su disco, non per
+    l'impronta: `canonicalize` riordina per `uuid` comunque. La sequenza è quella
+    dell'acquisto annullato, quindi mette gli svincoli nell'ordine in cui quei
+    giocatori erano stati comprati.
+  */
+  const releases = repairRow
+    ? on
+        .select({
+          uuid: playerRelease.uuid,
+          teamUuid: fantaTeam.uuid,
+          playerIdentityKey: player.identityKey,
+          playerName: player.name,
+          playerTeam: serieATeam.name,
+          purchaseUuid: playerRelease.purchaseUuid,
+          sequence: playerRelease.sequence,
+          pricePaid: playerRelease.pricePaid,
+          refund: playerRelease.refund,
+          slotRole: playerRelease.slotRole,
+          reason: playerRelease.reason,
+        })
+        .from(playerRelease)
+        .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+        .innerJoin(player, eq(playerRelease.playerId, player.id))
+        .leftJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
+        .where(eq(playerRelease.windowId, repairRow.id))
+        .orderBy(asc(playerRelease.sequence))
+        .all()
+    : []
+```
+
+E il `return` in fondo alla funzione diventa:
+
+```ts
+  return {
+    league: { ...row, defenseModifier: row.defenseModifier === 1, slots },
+    teams,
+    purchases: purchases.map((p) => ({ ...p, slotRole: p.slotRole as ClassicRole })),
+    ...(repairRow === undefined
+      ? {}
+      : {
+          repair: {
+            baseVersion: repairRow.baseVersion,
+            minBid: repairRow.minBid,
+            refundStillInSerieA: repairRow.refundStillInSerieA,
+            refundGoneFromSerieA: repairRow.refundGoneFromSerieA,
+            releases,
+          },
+        }),
+  }
+```
+
+Tre cose su questo blocco, tutte e tre misurate e non ricordate:
+
+1. **Le due colonne `slotRole` e `reason` non hanno bisogno di nessun cast.** Sono dichiarate con
+   l'opzione `enum` in `schema.ts`, e drizzle porta il tipo ristretto fin dentro la proiezione del
+   `select`. Il `as ClassicRole` sulla riga degli acquisti qui sopra è un residuo: **misurato**,
+   togliendolo `npm run typecheck:node` resta verde. Questo task non lo toglie — non è suo — ma non
+   lo imita.
+2. **`asc` e `eq` sono già importati** in testa al file (`import { and, asc, desc, eq, sql } from
+   'drizzle-orm'`). Non aggiungere import da drizzle.
+3. **`repairRow` e non `window`.** Un identificatore chiamato `window` in un file del main è un
+   nome che il prossimo lettore leggerà due volte, e `crystallise` ha già una sua variabile locale
+   `repair` per la guardia dell'invariante 32: due nomi uguali in due funzioni dello stesso file
+   sono la cosa che si confonde rileggendo.
+
+- [ ] **Passo 11: tipi, suite intera, e la prova che i due file che «non si toccano» davvero non si sono toccati**
+
+```bash
+npm run typecheck && npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Atteso: typecheck silenzioso, e **N+10** test, tutti verdi, con **N** il numero letto al Passo 1.
+Nessun altro file cambia comportamento: `workbook.test.ts` costruisce il suo `SnapshotFile` senza
+`repair`, e con una chiave facoltativa continua a validare.
+
+Poi la verifica che `contracts.ts` non serviva davvero, invece della dichiarazione che non serviva:
+
+```bash
+git status --porcelain
+```
+
+Atteso: **tre** file modificati e nient'altro — `src/shared/snapshot.ts`,
+`src/shared/snapshot.test.ts`, `src/main/services/snapshot.ts`. Se compare `src/shared/contracts.ts`
+o `src/main/services/snapshot-io.ts`, hai fatto il lavoro di un altro task e va tolto: il primo
+riceve la chiave per estensione, il secondo è del Task 12.
+
+- [ ] **Passo 12: l'harness, il verso che deve funzionare**
+
+I test girano su Node e non possono aprire il database: il guardrail del `CLAUDE.md` lo vieta, e ha
+ragione. Quindi tutto quello che il Passo 10 decide — un nome di colonna sbagliato, un join sulla
+tabella sbagliata, la regola dell'omissione applicata agli svincoli invece che alla finestra — non
+ha **nessun** test che possa accorgersene. Si vede solo qui.
+
+`crystallise`, `openWindow`, `closeReleases`, `closeWindow` e `releasePlayer` hanno tutti la firma
+`(input, db, actorUuid)` e **non leggono niente da `ctx`**: nessun `readGrid`, nessun `backup`,
+nessun `chooseSnapshot`. È il motivo per cui questo harness può chiamarli direttamente senza che
+un rifiuto arrivi dalla parte sbagliata.
+
+```bash
+mkdir -p /tmp/fanta-snapshot
+cp /home/edoardocicognani/Code/fanta-help/.claude/skills/prova-servizio/harness.ts \
+   /tmp/fanta-snapshot/h-snapshot-repair.ts
+```
+
+Poi **sostituisci tutto quello che sta sotto il commento `/* ------- le prove */`** con questo. Il
+preambolo del modello resta com'è: porta il database in memoria con lo schema vero — tutte le
+migrazioni di `drizzle/`, la `0005` compresa — `foreign_keys = ON`, due stagioni, la squadra di
+Serie A numero 1, e gli aiutanti `player()` e `prova()`.
+
+```ts
+import { createLeague } from '/home/edoardocicognani/Code/fanta-help/src/main/services/league'
+import {
+  closeReleases,
+  closeWindow,
+  openWindow,
+  releasePlayer,
+} from '/home/edoardocicognani/Code/fanta-help/src/main/services/repair'
+import { crystallise } from '/home/edoardocicognani/Code/fanta-help/src/main/services/snapshot'
+
+/* ---------------------------------------------------------------- la semina */
+
+// I prezzi sono tutti diversi e a una e due cifre: «metà» si vede solo se
+// arrotonda davvero, e su un fissato dove ogni prezzo vale 1 metà di 1 fa 1 e
+// non mostra niente. 47 -> 24 è l'arrotondamento al più vicino.
+const SOMMER = player('2026-27', 1, 'Sommer', 'P')
+const DIMARCO = player('2026-27', 1, 'Dimarco', 'D')
+const BARELLA = player('2026-27', 1, 'Barella', 'C')
+const PALEARI = player('2026-27', 1, 'Paleari', 'P')
+
+const QUANDO = 1_757_000_000_000
+
+// Paleari è fuori dal listone di gennaio: è lui a giustificare
+// `gone_from_serie_a`, che è la ragione con la politica «tutto».
+conn.prepare('update player set delisted_at=? where id=?').run(QUANDO, PALEARI)
+
+/**
+ * Un'annata in revisione con quattro acquisti, con uuid e sequenze scelti da me.
+ *
+ * Gli acquisti si seminano in SQL e non con `assign`: qui serve poter asserire
+ * che `purchaseUuid` e `sequence` nello snapshot sono **copie congelate** della
+ * riga cancellata, e con uuid generati a caso non ci sarebbe niente da
+ * confrontare.
+ */
+function semina(nome: string): { id: number; gg: number; nf: number } {
+  const lega = createLeague(
+    {
+      name: nome,
+      seasonId: '2026-27',
+      mode: 'classic',
+      auctionFormat: 'call',
+      budget: 500,
+      minBid: 1,
+      slots: { P: 1, D: 1, C: 1, A: 1 },
+      teams: [
+        { name: 'Gambe Grosse', manager: 'Edoardo', color: '#C67DBD', isMine: true },
+        { name: 'Notte Fonda', manager: null, color: '#4C9F70', isMine: false },
+      ],
+    },
+    db,
+  )
+  const gg = lega.teams.find((t: any) => t.name === 'Gambe Grosse').id
+  const nf = lega.teams.find((t: any) => t.name === 'Notte Fonda').id
+
+  let seq = 0
+  const compra = (team: number, playerId: number, prezzo: number, ruolo: string): void => {
+    seq += 1
+    conn
+      .prepare(
+        'insert into purchase (uuid,league_id,fanta_team_id,player_id,price,slot_role,sequence,created_at,updated_at)' +
+          ' values (?,?,?,?,?,?,?,?,?)',
+      )
+      .run(`${nome}-p${seq}`, lega.id, team, playerId, prezzo, ruolo, seq, QUANDO, QUANDO)
+  }
+  compra(gg, SOMMER, 47, 'P')
+  compra(gg, DIMARCO, 45, 'D')
+  compra(nf, BARELLA, 30, 'C')
+  compra(nf, PALEARI, 12, 'P')
+
+  // `crystallise` esige un'annata da cui si possa passare a `closed`.
+  conn.prepare("update league set status='review' where id=?").run(lega.id)
+  return { id: lega.id, gg, nf }
+}
+
+const senza = semina('Senza riparazione')
+const vuota = semina('Finestra vuota')
+const piena = semina('Finestra con svincoli')
+
+const REGOLE = {
+  minBid: 12,
+  refundStillInSerieA: 'half' as const,
+  refundGoneFromSerieA: 'all' as const,
+}
+
+/** L'id dell'acquisto di un giocatore, per nome, dentro un'annata. */
+function acquistoDi(leagueId: number, nome: string): number {
+  return (
+    conn
+      .prepare(
+        'select p.id as id from purchase p join player pl on pl.id = p.player_id' +
+          ' where p.league_id = ? and pl.name = ?',
+      )
+      .get(leagueId, nome) as any
+  ).id
+}
+
+/* ----------------------------------------------------------------- le prove */
+
+/*
+  1 — Nessuna finestra: la chiave non c'è, e non c'è nemmeno nel JSON scritto su
+  disco. È la metà dell'invariante che nessun test di Vitest può guardare, perché
+  guarda il file che `crystallise` **salva**, non la stringa canonica.
+*/
+prova('senza finestra: la quarta chiave è assente, non vuota', () => {
+  const d = crystallise({ leagueId: senza.id }, db, ME)
+  return (
+    `formatVersion ${d.file.formatVersion}` +
+    ` · 'repair' in file: ${'repair' in d.file}` +
+    ` · nel JSON: ${JSON.stringify(d.file).includes('"repair"')}` +
+    ` · acquisti ${d.file.purchases.length}`
+  )
+})
+
+/*
+  2 — Finestra aperta e zero svincoli: la chiave c'è, `releases` è un array
+  vuoto, e i quattro campi della finestra ci sono tutti. È lo stato che il gesto
+  della chiusura degli svincoli benedice, ed è quello che una prova a due casi
+  non distinguerebbe da «nessuna finestra».
+*/
+prova('finestra a zero svincoli: releases è [] e le regole ci sono', () => {
+  crystallise({ leagueId: vuota.id }, db, ME)
+  const w = openWindow({ leagueId: vuota.id, ...REGOLE }, db, ME)
+  closeReleases({ windowId: w.id }, db, ME)
+  closeWindow({ windowId: w.id }, db, ME)
+  const d = crystallise({ leagueId: vuota.id }, db, ME)
+  return `versione ${d.version} · repair ${JSON.stringify((d.file as any).repair)}`
+})
+
+/*
+  3 — Due svincoli veri, fatti dal servizio vero.
+
+  Le righe non sono scritte a mano: le scrive `releasePlayer`, che è l'unica cosa
+  che le scriverà in produzione. Un fissato inventato qui sarebbe il doppione più
+  gentile della cosa che imita — concorderebbe con le mie aspettative per
+  costruzione — e non direbbe niente su un nome di colonna sbagliato.
+
+  `teamUuid` viene risolto contro le squadre del file: un join sulla tabella
+  sbagliata darebbe un uuid che esiste e appartiene a qualcun altro, che è
+  esattamente il modo in cui un errore così non si vede.
+*/
+prova('finestra con due svincoli: undici campi, e sono copie congelate', () => {
+  crystallise({ leagueId: piena.id }, db, ME)
+  const w = openWindow({ leagueId: piena.id, ...REGOLE }, db, ME)
+  releasePlayer(
+    { windowId: w.id, purchaseId: acquistoDi(piena.id, 'Sommer'), reason: 'still_in_serie_a' },
+    db,
+    ME,
+  )
+  releasePlayer(
+    { windowId: w.id, purchaseId: acquistoDi(piena.id, 'Paleari'), reason: 'gone_from_serie_a' },
+    db,
+    ME,
+  )
+  closeReleases({ windowId: w.id }, db, ME)
+  closeWindow({ windowId: w.id }, db, ME)
+
+  const d = crystallise({ leagueId: piena.id }, db, ME)
+  const r = (d.file as any).repair
+  const squadra = (uuid: string): string =>
+    d.file.teams.find((t: any) => t.uuid === uuid)?.name ?? '??? uuid sconosciuto'
+
+  return (
+    `versione ${d.version} · acquisti rimasti ${d.file.purchases.length}` +
+    ` · baseVersion ${r.baseVersion} · minBid ${r.minBid}` +
+    ` · ${r.refundStillInSerieA}/${r.refundGoneFromSerieA}` +
+    ` · svincoli ${r.releases.length}\n` +
+    r.releases
+      .map(
+        (x: any) =>
+          `       ${x.playerName} · ${x.playerTeam} · ${squadra(x.teamUuid)} · ${x.playerIdentityKey}` +
+          ` · acquisto ${x.purchaseUuid} seq ${x.sequence}` +
+          ` · pagato ${x.pricePaid} rimborso ${x.refund} ruolo ${x.slotRole} · ${x.reason}`,
+      )
+      .join('\n')
+  )
+})
+```
+
+```bash
+bash .claude/skills/prova-servizio/run.sh /tmp/fanta-snapshot/h-snapshot-repair.ts
+```
+
+Atteso, riga per riga:
+
+```
+OK   senza finestra: la quarta chiave è assente, non vuota  formatVersion 2 · 'repair' in file: false · nel JSON: false · acquisti 4
+OK   finestra a zero svincoli: releases è [] e le regole ci sono  versione 2 · repair {"baseVersion":1,"minBid":12,"refundStillInSerieA":"half","refundGoneFromSerieA":"all","releases":[]}
+OK   finestra con due svincoli: undici campi, e sono copie congelate  versione 2 · acquisti rimasti 2 · baseVersion 1 · minBid 12 · half/all · svincoli 2
+       Sommer · Inter · Gambe Grosse · fc-1 · acquisto Finestra con svincoli-p1 seq 1 · pagato 47 rimborso 24 ruolo P · still_in_serie_a
+       Paleari · Inter · Notte Fonda · fc-4 · acquisto Finestra con svincoli-p4 seq 4 · pagato 12 rimborso 12 ruolo P · gone_from_serie_a
+```
+
+Cosa leggere davvero, perché un `OK` da solo non dice niente:
+
+- **`nel JSON: false`** è la riga che vale di più: dice che la chiave non è nemmeno scritta a
+  `undefined`, e che il file di un'annata senza riparazione è quello di prima.
+- **`minBid 12`** e non 1. Se dicesse 1, il produttore sta leggendo `league.min_bid` invece di
+  `repair_window.min_bid` — i due numeri con lo stesso nome — e nessun tipo lo direbbe.
+- **`half/all`** e non `all/half`: le due politiche valgono diverso apposta, e uno scambio fra loro
+  sarebbe invisibile se valessero uguale.
+- **`Gambe Grosse` e `Notte Fonda`**, non `??? uuid sconosciuto` e non due volte la stessa: è il
+  join su `fanta_team` che regge, non la fortuna.
+- **`pagato 47 rimborso 24`** sulla riga di Sommer: prezzo e rimborso sono due numeri diversi,
+  quindi uno scambio fra i due campi si vede. Su Paleari valgono tutti e due 12, perché la politica
+  `all` rimborsa per definizione l'intero: **su quella riga uno scambio non si vede**, e va detto
+  invece di lasciarlo credere coperto.
+- **`acquisto …-p1 seq 1`**: sono le coordinate della riga `purchase` che lo svincolo ha
+  cancellato, e quella riga dal database è sparita. Se comparissero due uuid uguali, o una sequenza
+  ricalcolata, non sarebbero più copie congelate.
+- **`acquisti rimasti 2`**: quattro meno i due svincolati. La fotografia di gennaio mostra le rose
+  come sono adesso, e gli svincolati stanno nella quarta chiave.
+
+- [ ] **Passo 13: l'harness nel verso rotto, che è l'unico verso che prova qualcosa**
+
+Un harness eseguito in un verso solo stampa i numeri giusti anche col codice rotto. Il verso che
+conta è l'altro.
+
+**Prima il salvataggio, e non è una formalità.** `git checkout` su questo file butterebbe via tutto
+il Passo 10:
+
+```bash
+cp src/main/services/snapshot.ts /tmp/fanta-snapshot/snapshot.ts.intatto
+```
+
+Poi rompi la lettura della finestra — la `where` di `buildContent`, che è diversa da quella della
+guardia dell'invariante 32 dentro `crystallise` (quella dice `input.leagueId`):
+
+```bash
+grep -c 'eq(repairWindow.leagueId, leagueId)' src/main/services/snapshot.ts
+perl -0pi -e 's/eq\(repairWindow\.leagueId, leagueId\)/eq(repairWindow.leagueId, -1)/' \
+  src/main/services/snapshot.ts
+bash .claude/skills/prova-servizio/run.sh /tmp/fanta-snapshot/h-snapshot-repair.ts
+```
+
+Il `grep -c` deve dire **1** prima di sostituire: se dicesse 2, l'espressione colpirebbe anche la
+guardia dell'invariante 32 e la prova direbbe un'altra cosa.
+
+Atteso col codice rotto:
+
+```
+OK   senza finestra: … (identica: questa prova non tocca la riga rotta)
+OK   finestra a zero svincoli: …  versione 2 · repair undefined
+RIF  finestra con due svincoli: … -> TypeError :: Cannot read properties of undefined (reading 'baseVersion')
+```
+
+**Se le tre righe restano quelle del Passo 12, l'harness non sta provando niente** e va capito
+perché prima di andare avanti: la sostituzione non ha combaciato, oppure stai eseguendo un file
+diverso da quello che hai modificato.
+
+Poi rimetti a posto, e **con la copia, non con git**:
+
+```bash
+cp /tmp/fanta-snapshot/snapshot.ts.intatto src/main/services/snapshot.ts
+npm run typecheck && npm test 2>&1 | grep -E '^ *Tests '
+```
+
+Atteso: verde, e di nuovo **N+10**.
+
+- [ ] **Passo 14: contare le occorrenze, prima di mutare**
+
+Le mutazioni si ancorano alla riga del dato, e `perl -0pi -e 's///'` senza `/g` colpisce la
+**prima** occorrenza — che in questa repo è quasi sempre dentro un commento, perché i docblock
+citano i valori che spiegano. Qui il rischio è reale: il comparatore per `uuid` compare **anche**
+dentro `snapshotReport`, dove scioglie i pari fra due acquisti, e una mutazione che lo colpisse là
+morirebbe grazie a un test che non c'entra niente — cioè dichiarerebbe coperta una guardia che
+nessuno tocca.
+
+```bash
+grep -c 'const byUuid = <T extends { uuid: string }>(items: readonly T\[\]): T\[\] =>' src/shared/snapshot.ts
+grep -c '\[\.\.\.items\]\.sort' src/shared/snapshot.ts
+grep -c 'a\.uuid < b\.uuid ? -1 : a\.uuid > b\.uuid ? 1 : 0' src/shared/snapshot.ts
+grep -c '\.\.\.(content\.repair === undefined' src/shared/snapshot.ts
+grep -c '^      ? {}$' src/shared/snapshot.ts
+grep -c 'releases: byUuid(content\.repair\.releases)' src/shared/snapshot.ts
+grep -c 'repair: snapshotRepair\.optional()' src/shared/snapshot.ts
+grep -c 'reason: z\.enum(RELEASE_REASONS)' src/shared/snapshot.ts
+grep -c 'export const SNAPSHOT_FORMAT_VERSION = 2' src/shared/snapshot.ts
+```
+
+Attesi, nell'ordine: `1 1 2 1 1 1 1 1 1`. Il **2** della terza riga è quello previsto e spiegato
+sopra, ed è la ragione per cui la mutazione sul verso dell'ordinamento è ancorata alle due righe di
+`byUuid` insieme e non al solo comparatore. Ogni altra riga che risponda diverso da 1 va sistemata
+prima di procedere: allunga l'espressione finché non è unica, o la skill risponderà `SOPRAVVISSUTA`
+per la ragione sbagliata.
+
+Una cosa da dire adesso, perché è una zona che il giro delle mutazioni **non** copre: `/muta` gira
+Vitest, e `src/main/services/snapshot.ts` non ha nessun test che lo esegua. Qualunque mutazione su
+`buildContent` sopravviverebbe, e non perché la guardia sia inerte: perché su Node quel file non si
+può nemmeno importare. Il produttore lo coprono i due versi dell'harness, Passi 12 e 13, e sono
+loro il pezzo di prova — non un elenco più lungo nel TSV.
+
+- [ ] **Passo 15: il giro delle mutazioni**
+
+Otto mutazioni, ognuna una modifica che un lettore distratto potrebbe fare davvero. Il TSV vuole una
+tabulazione vera fra descrizione ed espressione, quindi si scrive con `printf`.
+
+```bash
+TSV="$(mktemp -d)/mutazioni-snapshot.tsv"
+printf '%s\t%s\n' \
+  "la quarta chiave non entra mai (guardia invertita)" 's/\.\.\.\(content\.repair === undefined/...(content.repair !== undefined/' \
+  "chiave a null invece che omessa" 's/      \? \{\}/      ? { repair: null as unknown as Json }/' \
+  "gli svincoli non si riordinano" 's/releases: byUuid\(content\.repair\.releases\)/releases: content.repair.releases/' \
+  "verso dell ordinamento per uuid invertito" 's/const byUuid = <T extends \{ uuid: string \}>\(items: readonly T\[\]\): T\[\] =>\n    \[\.\.\.items\]\.sort\(\(a, b\) => \(a\.uuid < b\.uuid \? -1 : a\.uuid > b\.uuid \? 1 : 0\)\)/const byUuid = <T extends { uuid: string }>(items: readonly T[]): T[] =>\n    [...items].sort((a, b) => (a.uuid > b.uuid ? -1 : a.uuid < b.uuid ? 1 : 0))/' \
+  "la copia sparisce: sort muta l array del chiamante" 's/\[\.\.\.items\]\.sort/(items as T[]).sort/' \
+  "repair obbligatoria invece che facoltativa" 's/repair: snapshotRepair\.optional\(\)/repair: snapshotRepair/' \
+  "la ragione dello svincolo non e piu un elenco chiuso" 's/reason: z\.enum\(RELEASE_REASONS\)/reason: z.string()/' \
+  "il salto di versione tolto" 's/export const SNAPSHOT_FORMAT_VERSION = 2/export const SNAPSHOT_FORMAT_VERSION = 1/' \
+  > "$TSV"
+cat -A "$TSV" | head -3   # deve mostrare un ^I fra le due colonne
+bash .claude/skills/muta/muta.sh src/shared/snapshot.ts "$TSV" src/shared/snapshot.test.ts
+```
+
+Atteso: `base: <S+10> test` e otto `uccisa`, poi `tutte uccise, e il totale non si è mosso`.
+
+Cosa uccide cosa, perché un verde è una prova solo se sai **quale** test è caduto:
+
+1. **guardia invertita** — con una finestra la chiave sparisce e le due stringhe d'oro nuove
+   falliscono; **senza** finestra il ramo esegue `content.repair.releases` su `undefined` e la
+   stringa d'oro **vecchia** muore con un `TypeError`. È la mutazione che dimostra che le due metà
+   della proprietà sono difese da due prove diverse.
+2. **chiave a null** — cade la stringa d'oro **esistente**, quella che nessuno ha toccato: la sua
+   uscita guadagna `"repair":null`. Se questa sopravvivesse, vorrebbe dire che il test d'oro è stato
+   riscritto.
+3. **svincoli non riordinati** — cadono `gli svincoli in ordine diverso…` e la stringa d'oro con
+   svincoli, perché il fissato è scritto al rovescio. È la prova che quei due test, verdi già al
+   Passo 4 per la ragione sbagliata, ora guardano qualcosa.
+4. **verso invertito** — cadono tutte e tre le stringhe d'oro insieme, la vecchia compresa.
+5. **copia sparita** — cade `non riordina l’array degli svincoli che gli passi`, e con lui il
+   gemello sugli acquisti.
+6. **repair obbligatoria** — cade `un file senza repair resta valido…`: un file di settembre
+   smetterebbe di validare, che è il modo peggiore di rompere l'import, perché il rifiuto direbbe
+   «non ha la forma di un resoconto» a un file che ce l'ha.
+7. **ragione non più un elenco chiuso** — cade la seconda metà di `un file con una ragione di
+   svincolo che non esiste viene rifiutato`. È la mutazione che dice che lo schema **guarda** dentro
+   la quarta chiave invece di limitarsi a trasportarla.
+8. **versione tolta** — cade `il formato è alla versione 2…`.
+
+- [ ] **Passo 16: riportare i sopravvissuti invece di archiviarli**
+
+Scrivi l'esito nel messaggio finale del task, mutazione per mutazione. Una `SOPRAVVISSUTA` qui ha
+tre letture possibili, in ordine di frequenza:
+
+1. **il fissato non raggiunge il caso** — quasi sempre perché l'array degli svincoli è capitato già
+   in ordine di `uuid`, e allora riordinarlo non lo cambia. Si controlla che nel fissato `f2a8`
+   stia **prima** di `e9c4`.
+2. **la mutazione ha colpito la prosa** — il file è cambiato, i test passano, e il codice è intatto:
+   si torna al Passo 14 e si allunga l'espressione. `ESPRESSIONE NON APPLICATA` invece dice il
+   contrario, che il `perl` non ha combaciato affatto.
+3. **il totale è calato** — `FILE SCARTATO`: la mutazione ha rotto la sintassi e Vitest ha buttato
+   via il file. Non è una guardia inerte, è una prova non eseguita.
+
+Se una sopravvive e la si copre con un test nuovo, si rilancia il giro intero: il TSV è già lì.
+
+E riporta anche i due versi dell'harness, che sono la sola copertura che `buildContent` ha: cosa ha
+stampato col codice buono e cosa col codice rotto.
+
+- [ ] **Passo 17: il commit, in due comandi separati**
+
+```bash
+git add src/shared/snapshot.ts src/shared/snapshot.test.ts src/main/services/snapshot.ts
+```
+
+```bash
+git commit -m "$(cat <<'EOF'
+L'impronta di uno snapshot copre anche la riparazione, e c'è chi la scrive
+
+`repair` entra come quarta chiave di primo livello: la finestra con `baseVersion`,
+il suo minimo e le due politiche, più gli svincoli con prezzo pagato, rimborso,
+ruolo di slot, uuid e sequenza dell'acquisto annullato, e ragione confermata. Sono
+contenuto — cosa è successo, non chi lo ha scritto — e senza di loro due annate che
+differiscono per otto svincoli si dichiarerebbero identiche.
+
+Nessun orario dentro: `closedAt` è tagliato apposta, perché due macchine che
+registrano la stessa riparazione devono ottenere la stessa impronta, che è l'unica
+cosa per cui `contentHash` esiste.
+
+`canonicalize` guadagna la chiave per spread condizionale, **omessa** e non a
+`null`: un'annata senza finestra continua a dare la stringa di prima carattere per
+carattere, e a dirlo è la stringa d'oro che c'era già e che non è stata toccata.
+Accanto ne stanno due nuove, letterali — finestra a zero svincoli e finestra con
+svincoli — perché con due sole prove il caso di mezzo, che è legittimo, non si
+distinguerebbe da nessuno dei due estremi.
+
+E `buildContent` impara a emetterla, che è la metà senza la quale il resto sarebbe
+un tipo che nessuno riempie: una lettura di `repair_window` per l'annata e una di
+`player_release` in join con la squadra, il giocatore e il suo club. La regola sta
+sulla finestra e non sugli svincoli — chiave assente quando non c'è nessuna riga,
+`releases: []` quando la finestra c'è e nessuno è stato svincolato.
+
+`SNAPSHOT_FORMAT_VERSION` sale a 2 per un'aggiunta, contro la regola di casa, e il
+docblock dice perché: `snapshotFile` non è `.strict()`, quindi senza il salto
+un'app vecchia accetterebbe un file di gennaio, ne butterebbe via la riparazione in
+silenzio e le appiccicherebbe accanto l'impronta originale. Le fotografie in
+archivio non si muovono: il numero sta nella busta, non nel contenuto che si hascia.
+
+Otto mutazioni con /muta, tutte uccise. Il produttore, che Vitest non può toccare,
+è provato con /prova-servizio nei due versi: col codice buono stampa i due svincoli
+con le loro copie congelate, con la lettura della finestra rotta la chiave sparisce.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+EOF
+)"
+```
+
+Nessun trailer `Release:`: questo passo cambia il formato di ciò che l'app scrive, ma non aggiunge
+niente che l'utente possa vedere o premere, quindi pesa `patch`, che è il pavimento e non un default
+nascosto. Il `minor` della fase arriva col commit dei gesti.
+
+---
+
+### Task 8: Il bruciato attraversa sei punti, e tre non sono sottrazioni
 
 I crediti bruciati da uno svincolo — `price_paid − refund` — devono uscire dal budget di una
 squadra ovunque quel budget venga speso, letto, fotografato o confrontato. La spec §7 elenca i
@@ -6232,70 +8228,105 @@ volta, e due consumano il risultato senza sottrarre niente. Chi li cercasse tutt
 che sono i due che sbagliano in silenzio: una matrice pluriennale che sotto-conta, e uno storico
 dei prezzi da cui il prezzo di agosto **sparisce** il giorno che qualcuno svincola.
 
-Il sesto è anche il difetto più grave dell'intera Fase 10, e non riguarda gennaio: riguarda
-l'asta di **agosto dell'anno prossimo**, dove `series.priceHistory` stampa «l'anno scorso 47 a
-Gambe Grosse» accanto al giocatore che si sta chiamando. Cancellando la riga `purchase` lo
-svincolo porta via quel 47 dallo storico che la Fase 9 ha appena costruito, con numeri plausibili
-e niente che fallisca.
+Il sesto è anche il difetto più grave dell’intera fase, e non riguarda gennaio: riguarda l’asta di
+**agosto dell’anno prossimo**, dove `series.priceHistory` stampa «l’anno scorso 47 a Gambe Grosse»
+accanto al giocatore che si sta chiamando. Cancellando la riga `purchase` lo svincolo porta via
+quel 47 dallo storico pluriennale, con numeri plausibili e niente che fallisca.
 
-Il quarto punto è l'unico che **non si tocca**, e il task scrive nel suo docblock perché: chi
-arrivasse lì cercando «la quinta sottrazione» la aggiusterebbe, e `planTotals` risponde a un'altra
-domanda.
+Il quarto punto è l’unico che **non si tocca**, e il suo docblock — che spiega perché — l’ha già
+scritto il Task 1. Questo task non lo riscrive: lo **verifica**, e ne misura l’unico numero che
+quel docblock asserisce senza averlo misurato. Un numero asserito dentro un commento è la trappola
+della proporzione asserita applicata a una percentuale, e si smonta nell’unico modo che vale:
+eseguendola.
+
+**Nota sull’ordine.** Il Task 7 viene prima e ha già scritto la quarta chiave `repair` dentro
+`snapshotContent`, i due schemi `snapshotRelease`/`snapshotRepair`, i loro tipi, e i fissati
+`releases`, `finestraVuota`, `conFinestraVuota`, `conSvincoli` in cima a `src/shared/snapshot.test.ts`.
+Questo task li **consuma**, non li riscrive — riscriverli darebbe due dichiarazioni dello stesso
+nome nello stesso file, che è un `TS2451` e non un doppione innocuo.
 
 **File:**
-- Modifica: `src/main/services/auction.ts:66-100` (`rosterState`: una `select` in più e il tipo di
-  ritorno), `:111-160` (`auctionState`: `spent` smette di essere un derivato, nascono `released`,
-  `refunded`, `sunk`), e l'import di testa `:1-29`
-- Modifica: `src/shared/contracts.ts:657-690` (`auctionTeam` guadagna tre campi)
-- Modifica: `src/shared/snapshot.ts:220-231` (`TeamReport`), `:261-292` (`snapshotReport`), e
-  l'import di riga 2
-- Modifica: `src/shared/domain.ts:1262-1268` (il docblock di `planTotals`, **nessuna riga di
-  codice**) e `src/shared/domain.ts:2132-2147` (il docblock di `groupRebuys`, che dichiara un
-  doppione impossibile che dopo questo task diventa possibile)
-- Modifica: `src/main/services/comparison.ts:196-206` (la lettura dello snapshot per annata) e
-  `:230-247` (la cella `spent`)
-- Modifica: `src/main/services/price-history.ts:52-88` (il docblock e `readSeriesPurchases`, che
-  diventa acquisti ∪ svincoli) e l'import di riga 7
-- Modifica: `src/renderer/src/components/PastPrices.tsx:36-37` (il docblock che dichiara «al più
-  un acquisto per annata») e `:46` (la `key` della riga)
-- Test: `src/shared/snapshot.test.ts` — in fondo al `describe` «i numeri del resoconto», più un
-  fissato `releases` accanto agli altri tre in cima al file. Vitest è l'unico posto in cui
-  l'aritmetica di questo task si prova: `rosterState`, `auctionState`, `seriesSpending` e
-  `readSeriesPurchases` toccano il database, e il guardrail li tiene fuori. Per quelli l'harness
-  di `/prova-servizio`, **eseguito nei due versi** ai Passi 12 e 15.
+- Modifica: `src/main/services/auction.ts` — l’import da `@shared/domain` e quello da `../db/schema`
+  in testa (righe 4-15 e 20-29 su `main`); `rosterState` (`:60-100`: il docblock, la `select` in
+  più e il tipo di ritorno); `auctionState` (`:111-178`: una `select` in più, tre campi nuovi
+  nell’oggetto reso, e `spent` che smette di essere un derivato alla riga 153)
+- Modifica: `src/shared/contracts.ts` — dentro `auctionTeam` (`:656-690` su `main`), la riga
+  `spent: z.number().int(),` e tre campi nuovi accanto. **Non** `auctionState`, che è l’oggetto
+  subito sotto (`:692`) e appartiene al Task 9
+- Modifica: `src/shared/snapshot.ts` — l’import da `./domain` in testa; il docblock e il corpo di
+  `TeamReport`; l’inizializzazione dentro `snapshotReport` e un ciclo nuovo dopo quello degli
+  acquisti. **I numeri di riga di questo file non valgono più**: il Task 7 ha inserito due schemi
+  sopra `snapshotContent` e tutto ciò che sta sotto si è spostato. Ancorati al testo
+- Modifica: `src/shared/snapshot.test.ts` — cinque `it` in fondo al `describe('i numeri del
+  resoconto, documento 2 §4.11', …)`. **Nessun fissato nuovo in cima**: quelli del Task 7 bastano
+- Modifica: `src/main/services/comparison.ts` — la lettura dello snapshot per annata (`:196-206`) e
+  la cella `spent` (`:230-247`)
+- Modifica: `src/main/services/price-history.ts` — l’import da `drizzle-orm` (riga 1) e quello da
+  `../db/schema` (riga 7); il docblock e il corpo di `readSeriesPurchases` (`:52-88`)
+- Modifica: `src/shared/domain.ts` — **solo** il docblock di `groupRebuys` (`:2132-2147` su `main`,
+  spostato più in basso dai Task 1 e 2: ancorati al testo). Nessuna riga di codice
+- Modifica: `src/renderer/src/components/PastPrices.tsx` — le due righe del docblock che parlano di
+  `key` (`:36-37`) e la `key` stessa (`:48`)
+- Test: `src/shared/snapshot.test.ts`. Vitest è l’unico posto in cui l’aritmetica di questo task si
+  prova: `rosterState`, `auctionState`, `seriesSpending` e `readSeriesPurchases` toccano il
+  database, e il guardrail li tiene fuori. Per quelli l’harness di `/prova-servizio`, **eseguito
+  nei due versi** ai Passi 13 e 15
+- Temporaneo, non committato: il TSV delle mutazioni e l’harness, sotto la cartella temporanea
+  della sessione
 
 **Interfacce:**
 
 *Consuma*, dai task precedenti di questa fase:
-- `src/shared/domain.ts`: `export function sunkOf(pricePaid: number, refund: number): number` e
-  `export function creditsOf(budget: number, spent: number, sunk: number): number` — le due
-  funzioni pure dell'aritmetica, già scritte e già provate. Questo task **non le riscrive e non
-  le duplica**: le importa. `refundOf` non serve qui — il rimborso lo calcola e lo congela
-  `repair.release`, e da questo momento in poi è un dato, non una formula.
-- `src/main/db/schema.ts`: le tabelle Drizzle `playerRelease` (`player_release`) e `repairWindow`
-  (`repair_window`) della migrazione `0005`, con i campi `id`, `uuid`, `windowId`, `fantaTeamId`,
-  `playerId`, `purchaseUuid`, `pricePaid`, `refund`, `slotRole`, `reason`, `sequence`, `boughtAt`,
-  `createdAt` sulla prima e `leagueId`, `phase`, `minBid`, `baseVersion`, `baseSequence` sulla
-  seconda. `playerRelease.slotRole` è attesa tipizzata come `purchase.slotRole`
-  (`text('slot_role', { enum: ROLES })`, `schema.ts:401`): se arriva come `text` nuda il
-  compilatore lo dice al Passo 4, e la riparazione è un `as ClassicRole` con accanto il perché.
-- `src/shared/snapshot.ts`: la quarta chiave `repair` dentro `snapshotContent`, opzionale, con
-  `releases: { uuid, teamUuid, playerIdentityKey, playerName, playerTeam, purchaseUuid, sequence,
-  pricePaid, refund, slotRole, reason }[]`. **È una precondizione dura** e il Passo 1 la verifica
-  prima di ogni altra cosa: senza quel campo il punto 3 non compila.
+- Dal **Task 1**, in `src/shared/domain.ts`:
+  - `export function sunkOf(pricePaid: number, refund: number): number`
+  - `export function creditsOf(budget: number, spent: number, sunk: number): number`
 
-*Consuma*, dal codice che c'era già:
+  Questo task **non le riscrive e non le duplica**: le importa. `refundOf` non serve qui — il
+  rimborso lo calcola e lo congela il servizio dello svincolo, e da questo momento in poi è un
+  dato, non una formula.
+- Dal **Task 1**, sempre in `src/shared/domain.ts`: il docblock sopra `export type PlanTotals`, che
+  è il punto 4 del §7 e dichiara perché `planTotals` non diventa `creditsOf`. Questo task lo
+  **legge e lo misura**, non lo scrive.
+- Dal **Task 3**, in `src/main/db/schema.ts`: le tabelle Drizzle `playerRelease` (`player_release`)
+  e `repairWindow` (`repair_window`) della migrazione `0005`, coi campi `id`, `uuid`, `windowId`,
+  `fantaTeamId`, `playerId`, `purchaseUuid`, `pricePaid`, `refund`, `slotRole`, `reason`,
+  `sequence`, `boughtAt`, `createdAt` sulla prima e `id`, `uuid`, `leagueId`, `phase`, `openedFrom`,
+  `baseVersion`, `baseSequence`, `minBid`, `refundStillInSerieA`, `refundGoneFromSerieA`,
+  `openedAt`, `releasesClosedAt`, `closedAt` sulla seconda. `playerRelease.slotRole` è attesa
+  tipizzata come `purchase.slotRole` (`text('slot_role', { enum: ROLES })`, `schema.ts:401`): se
+  arriva come `text` nuda il compilatore lo dice al Passo 14, e la riparazione è un
+  `as ClassicRole` con accanto il perché.
+- Dal **Task 7**, in `src/shared/snapshot.ts`: la quarta chiave `repair` dentro `snapshotContent`,
+  opzionale, cioè `SnapshotContent` che guadagna
+  `repair?: { baseVersion: number; minBid: number; refundStillInSerieA: RefundPolicy;
+  refundGoneFromSerieA: RefundPolicy; releases: SnapshotRelease[] }`, dove `SnapshotRelease` è
+  `{ uuid, teamUuid, playerIdentityKey, playerName, playerTeam, purchaseUuid, sequence, pricePaid,
+  refund, slotRole, reason }`. Il Passo 1 verifica che ci sia; non c’è nessuna condizione di stop,
+  perché il Task 7 gira prima e la scrive.
+- Dal **Task 7**, in `src/shared/snapshot.test.ts`, in cima al file: i fissati `releases`
+  (`SnapshotRelease[]` di due righe — Politano, `bb02`, `28 → 28`, ruolo `A`, `gone_from_serie_a`;
+  Zaccagni, `aa01`, `45 → 23`, ruolo `C`, `still_in_serie_a`), `finestraVuota` (`SnapshotRepair`
+  con `baseVersion: 4`, `minBid: 12`, `refundStillInSerieA: 'half'`, `refundGoneFromSerieA: 'all'`,
+  `releases: []`), `conFinestraVuota` e `conSvincoli`. E i fissati che c’erano già: `league` (budget
+  500), `teams` (`aa01` Real Fanta `orderIndex 0`, `bb02` Bomber Team `orderIndex 1`), `purchases`
+  (`cc19` → `aa01`, Martinez L., 47, `A`; `dd20` → `bb02`, Dimarco, 31, `D`) e `content`.
+
+*Consuma*, dal codice che c’era già:
 - `RosterState = { credits, filled, slots }` e `maxBid(r: RosterState, minBid: number): number` da
   `@shared/domain` — **nessuno dei due cambia**, ed è il punto: il tipo di ritorno di `rosterState`
   si allarga per intersezione, quindi ogni chiamante che oggi passa `state` a `maxBid`, a
-  `checkPurchase` o a `rosterAnomalies` continua a compilare senza una riga toccata.
+  `checkPurchase`, a `freeSlots` o a `rosterAnomalies` continua a compilare senza una riga toccata.
+  Il Task 2 ha cambiato il **quarto argomento** di `checkPurchase` in `BidBounds`: quelle chiamate
+  le ha già riscritte lui, e questo task non le rivede.
 - `snapshotReport(content: SnapshotContent): SnapshotReport` e `TeamReport` da `@shared/snapshot`,
-  letti da tre posti: `ReportView.tsx:165`, `workbook.ts:65`, `comparison.ts:204`.
+  letti da tre posti: `ReportView.tsx:283/321/345`, `workbook.ts:65`, `comparison.ts:204`.
 - `readSnapshot(on, leagueId, version?)` e `listSnapshots(on, leagueId)` da
-  `src/main/services/snapshot.ts`.
+  `src/main/services/snapshot.ts` — verificato: `readSnapshot` accetta già una versione facoltativa
+  e senza risponde la più alta (`snapshot.ts:164-178`), quindi il Passo 12 non cambia nessuna firma.
 - `CarriedPurchase` (sette campi) e `readSeriesPurchases(on: Reader, seriesId: number)` da
-  `src/main/services/price-history.ts`, con i suoi due consumatori: `priceHistory` nello stesso
-  file e `seriesRebuys` in `comparison.ts:281`.
+  `src/main/services/price-history.ts`, coi suoi due consumatori: `priceHistory` nello stesso file
+  e `seriesRebuys` in `comparison.ts:273-291`.
+- `groupRebuys(buys, seasonIds)` da `@shared/domain`, che di questo task riceve solo un docblock.
 
 *Produce*, per i task che vengono dopo:
 - `src/main/services/auction.ts`:
@@ -6305,13 +8336,16 @@ domanda.
     slots: Record<ClassicRole, number>, except?: number,
   ): RosterState & { spent: number; sunk: number }
   ```
-  — non esportata (resta interna al servizio d'asta), ma la **forma del ritorno** è il contratto
-  che i task dell'asta di riparazione consumano: `state.credits` è già al netto del bruciato,
+  — non esportata (resta interna al servizio d’asta), ma la **forma del ritorno** è il contratto
+  che i task dell’asta di riparazione consumano: `state.credits` è già al netto del bruciato,
   quindi `maxBid`, `checkPurchase` e `rosterAnomalies` diventano giusti senza cambiare una riga.
 - `src/shared/contracts.ts`, dentro `auctionTeam`, tre campi nuovi obbligatori:
   `released: z.number().int()`, `refunded: z.number().int()`, `sunk: z.number().int()`, e `spent`
-  che smette di essere `budget − credits`. Chi disegna la schermata degli svincoli e il resoconto
-  di gennaio legge questi.
+  che smette di essere `budget − credits`. **Il lettore è uno solo ed è nominato**: la banda della
+  riparazione che il task dell'asta di riparazione disegna nella revisione, che stampa i bruciati
+  per squadra. Tre campi obbligatori che nessuno legge sarebbero la trappola del token dichiarato e
+  mai usato applicata a un contratto — e questo contratto lo attraversano tutti i rendering
+  dell'asta, quindi il costo di sbagliarlo non è teorico.
 - `src/shared/snapshot.ts`:
   ```ts
   export type TeamReport = {
@@ -6323,53 +8357,78 @@ domanda.
   }
   ```
   — additivo: `players`, `spent`, `left` e `byRole[r].spent` conservano il significato di oggi.
-  Il resoconto di gennaio (§6 gesto 11) e il foglio «Svincoli» dell'XLSX leggono i tre campi nuovi.
+  Il resoconto di gennaio e il foglio «Svincoli» dell’XLSX leggono i tre campi nuovi.
 - `src/main/services/price-history.ts`: `readSeriesPurchases` torna **acquisti ∪ svincoli**, con
-  `CarriedPurchase` fermo a sette campi. È l'invariante 34.
+  `CarriedPurchase` fermo a sette campi. È l’invariante 34.
+
+*Non produce, e non è una dimenticanza:*
+- **`repair` su `auction.state`.** Questo task apre `auctionState` e `contracts.ts`, quindi la
+  tentazione c’è; ma quel campo — la finestra con dentro `id`, `phase`, `baseSequence` e le righe di
+  svincolo con la squadra — è del **Task 9**, insieme a `bidMinimum` e `severity`, perché è lì che
+  nasce chi lo legge. I tre campi che questo task aggiunge stanno dentro `auctionTeam`, che è un
+  altro oggetto: `auctionTeam` finisce alla riga 690 di `contracts.ts` e `auctionState` comincia
+  alla 692.
+- **`buildContent` in `src/main/services/snapshot.ts`.** È il **produttore** della quarta chiave, e
+  l’ha scritto il Task 7. Questo task tocca il suo **lettore**, `snapshotReport`, che è un’altra
+  funzione in un altro file (`src/shared/snapshot.ts`, puro, sotto Vitest).
+- **Niente nel renderer.** Questo task calcola, non disegna: i lettori dei tre campi nuovi nascono
+  nei task delle schermate. L’unica eccezione è la `key` di `PastPrices.tsx`, che è una correzione
+  di correttezza e non un pezzo d’interfaccia nuovo.
 
 ---
 
 - [ ] **Passo 1: le tre precondizioni, misurate invece che ricordate**
 
-Questo task si aggancia a tre cose scritte da altri, e ognuna ha un modo silenzioso di non
-esserci. Verificale tutte e tre **prima** di scrivere una riga:
+Questo task si aggancia a tre cose scritte da altri, e ognuna ha un modo silenzioso di non esserci.
+Verificale tutte e tre **prima** di scrivere una riga:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
 grep -n "export function sunkOf\|export function creditsOf" src/shared/domain.ts
-grep -n "repair" src/shared/snapshot.ts | head
 grep -n "export const playerRelease\|export const repairWindow" src/main/db/schema.ts
+grep -n "repair: snapshotRepair\|export const snapshotRelease\|export const snapshotRepair" src/shared/snapshot.ts
+grep -n "^const releases\|^const finestraVuota\|^const conSvincoli\|^const conFinestraVuota" src/shared/snapshot.test.ts
 ```
 
-Atteso: una riga per `sunkOf` e una per `creditsOf`; dentro `snapshot.ts` la chiave
-`repair: snapshotRepair.optional()` dentro `snapshotContent`; due righe di `schema.ts`.
+Esito atteso: una riga per `sunkOf` e una per `creditsOf`; due righe di `schema.ts`; tre righe di
+`snapshot.ts`, fra cui `repair: snapshotRepair.optional(),` dentro `snapshotContent`; quattro righe
+di `snapshot.test.ts`.
 
-Se manca `repair` in `snapshot.ts`, **fermati e dillo**: i Passi 6-9 non compilano, e scriverne
-una versione propria vorrebbe dire due definizioni della stessa cosa, che è la regola 3 di casa.
-Il resto del task (punti 1, 2, 4, 5, 6) è indipendente e si può fare lo stesso.
+Se una delle quattro risposte è vuota, **apri il file nel punto dove quella cosa dovrebbe essere**
+prima di concludere che manchi: il silenzio di un `grep` prova che il pattern non combacia, non che
+la cosa non ci sia — un nome scritto un po’ diverso dà lo stesso identico silenzio. Se davvero
+manca la quarta chiave, il Task 7 non è stato eseguito e i Passi 6-9 non compileranno; il resto del
+task (punti 1, 2, 4, 5, 6) è indipendente e si fa lo stesso.
 
-Poi la linea di partenza dei test, che serve al Passo 8 per distinguere «guardia inerte» da «file
-scartato»:
+Poi la linea di partenza dei test, che serve ai Passi 8 e 9 per distinguere «guardia inerte» da
+«file scartato da Vitest»:
 
 ```bash
-npm test 2>&1 | tail -4
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+npm test -- src/shared/snapshot.test.ts 2>&1 | grep -E '^ *Tests '
 ```
 
-Atteso oggi: `Test Files  19 passed (19)` · `Tests  464 passed (464)`.
+**Segna i due numeri**: chiamali `N` (tutta la suite) e `M` (il solo file dello snapshot). Non
+scriverli in nessun commento e non confrontarli con un numero preso da qui: i task che ti hanno
+preceduto in questa fase hanno già aggiunto prove, quindi il valore assoluto dipende da quanti ne
+sono girati. Quello che conta è che siano **verdi** ora e che alla fine di questo task valgano
+`N+5` e `M+5`, mai meno.
 
 - [ ] **Passo 2: punto 1 — `rosterState` impara a leggere gli svincoli**
 
-Apri `src/main/services/auction.ts` e guarda le righe 66-100 prima di cambiarle: la funzione fa una
+Apri `src/main/services/auction.ts` e guarda `rosterState` prima di cambiarla: la funzione fa una
 `select` sugli acquisti, conta gli slot pieni, somma i prezzi, e chiude con
-`return { credits: budget - spent, filled, slots }` alla riga 99. È la prima delle tre sottrazioni.
+`return { credits: budget - spent, filled, slots }`. È la prima delle tre sottrazioni.
 
-In cima al file, nell'import da `@shared/domain` (riga 4-15, lista alfabetica), aggiungi
-`creditsOf` fra `checkPurchase` e `freeSlots`, e `sunkOf` fra `maxBid` e `totalSlots`. Nell'import
-da `../db/schema` (righe 21-30, anch'esso alfabetico) aggiungi `playerRelease` fra `player` e
-`purchase`, e `repairWindow` fra `purchase` e `serieATeam`.
+In cima al file, nell’import da `@shared/domain` (lista alfabetica), aggiungi `creditsOf` fra
+`checkPurchase` e `freeSlots`, e `sunkOf` fra `maxBid` e `totalSlots`. Nell’import da
+`../db/schema` (anch’esso alfabetico: `auctionLog, fantaTeam, league, leagueSlot, player, purchase,
+serieATeam, target`) aggiungi `playerRelease` fra `player` e `purchase`, e `repairWindow` fra
+`purchase` e `serieATeam`. Il Task 2 può avere aggiunto altri nomi a queste due liste: **inserisci
+i tuoi nell’ordine che trovi, non riscrivere la riga a memoria.**
 
-Poi sostituisci il corpo della funzione. Il docblock del parametro `except` **resta com'è**, parola
-per parola: dice una cosa vera che questo task non cambia.
+Poi sostituisci docblock e corpo della funzione. Il docblock del parametro `except` **resta com’è**,
+parola per parola: dice una cosa vera che questo task non cambia.
 
 ```ts
 /**
@@ -6453,28 +8512,38 @@ politica è «tutto».
 
 - [ ] **Passo 3: punto 2 — `auctionState` smette di girare la sottrazione**
 
-Questo è il punto che nessuno aveva elencato, e il modo in cui sbaglia è il peggiore. Riga 153:
+Questo è il punto che nessuno aveva elencato, e il modo in cui sbaglia è il peggiore. La riga è
+`spent: row.budget - state.credits,` (riga 153 su `main`, dentro `teams.map`):
 
-```ts
-      spent: row.budget - state.credits,
+```bash
+grep -n "row.budget - state.credits" src/main/services/auction.ts
 ```
 
-È la stessa sottrazione **girata**. Finché `credits` era `budget − spent` quel campo valeva
-davvero «spesi»; dal Passo 2 vale «spesi + bruciati», il typecheck tace, il campo continua a
-esistere, e nessuno se ne accorge. Misurato adesso, prima di toccarlo: `auctionTeam.spent` ha
-**zero lettori nel renderer**. I soli `.spent` che l'interfaccia legge sono `cell.spent` in
-`SpendingView.tsx:145`, `team.spent` e `team.byRole[role].spent` in `ReportView.tsx:321` e `:345`,
-e `totals.spent` in `PlansView.tsx:270` — nessuno dei quattro viene da `auction.state`. Un campo
-sbagliato che nessuno legge è precisamente quello che resta sbagliato per un anno.
+Esito atteso: **una riga**. È la stessa sottrazione **girata**. Finché `credits` era
+`budget − spent` quel campo valeva davvero «spesi»; dal Passo 2 vale «spesi + bruciati», il
+typecheck tace, il campo continua a esistere, e nessuno se ne accorge.
 
-Prima il contratto. In `src/shared/contracts.ts`, dentro `auctionTeam` (riga 657 in poi), sostituisci
-la riga `spent: z.number().int(),` con:
+Misuralo adesso, prima di toccarlo, invece di crederci:
+
+```bash
+grep -rn "\.spent" src/renderer/src
+```
+
+Esito atteso: **sei righe**, e nessuna viene da `auction.state`. Sono `cell.spent` in
+`SpendingView.tsx:145` (che viene da `series.spending`), `totals.spent` e
+`totals.byRole[role].spent` in `PlansView.tsx:270` e `:354` (che vengono da `planTotals`), e
+`report.topAttack?.byRole.A.spent`, `team.spent`, `team.byRole[role].spent` in `ReportView.tsx:283`,
+`:321` e `:345` (che vengono da `snapshotReport`). **`auctionTeam.spent` ha zero lettori nel
+renderer**, ed è precisamente il genere di campo che resta sbagliato per un anno.
+
+Prima il contratto. In `src/shared/contracts.ts`, dentro `auctionTeam` — non dentro `auctionState`,
+che è l’oggetto subito sotto — sostituisci la riga `spent: z.number().int(),` con:
 
 ```ts
   /**
    * Quello che la squadra ha davvero speso in acquisti vivi.
    *
-   * Somma vera e non `budget − credits`: dalla Fase 10 i crediti sono
+   * Somma vera e non `budget − credits`: dalla riparazione i crediti sono
    * `budget − spesi − bruciati` (invariante 28), quindi la differenza varrebbe
    * «spesi più bruciati» e li chiamerebbe «spesi». I tre numeri che sommano al
    * budget sono `spent`, `sunk` e `credits`; `refunded` non è un quarto addendo,
@@ -6490,8 +8559,8 @@ la riga `spent: z.number().int(),` con:
   sunk: z.number().int(),
 ```
 
-Poi il servizio. In `auctionState`, dopo la `select` degli acquisti (`const bought = …`, righe
-118-140) e prima di `const rosters = teams.map(…)`, aggiungi:
+Poi il servizio. In `auctionState`, dopo la `select` degli acquisti (`const bought = …`) e prima di
+`const rosters = teams.map(…)`, aggiungi:
 
 ```ts
   /**
@@ -6516,13 +8585,14 @@ Poi il servizio. In `auctionState`, dopo la `select` degli acquisti (`const boug
     .all()
 ```
 
-e dentro `teams.map((team) => { … })`, subito dopo `const state = rosterState(…)`:
+e dentro `teams.map((team) => { … })`, subito dopo `const state = rosterState(on, team.id, row.budget, slots)`:
 
 ```ts
     const gone = releases.filter((r) => r.fantaTeamId === team.id)
 ```
 
-Infine, nell'oggetto reso, sostituisci la riga 153 e le due che la circondano con:
+Infine, nell’oggetto reso, sostituisci le tre righe `spent: row.budget - state.credits,` /
+`credits: state.credits,` / `maxBid: maxBid(state, row.minBid),` con:
 
 ```ts
       spent: state.spent,
@@ -6539,13 +8609,16 @@ Infine, nell'oggetto reso, sostituisci la riga 153 e le due che la circondano co
 npm run typecheck
 ```
 
-Atteso: **verde**. Se `playerRelease.slotRole` non fosse tipizzata con `{ enum: ROLES }` il
-compilatore lo direbbe al Passo 10, non qui — questo passo prova solo che i tre campi nuovi del
-contratto sono riempiti e che nessun chiamante di `rosterState` si è rotto per l'intersezione.
+Esito atteso: **verde**. Questo passo prova due cose e nessun test le prova al posto suo: che i tre
+campi nuovi del contratto sono riempiti in tutti e tre i punti dove `auctionTeam` viene costruito,
+e che nessuno dei tre chiamanti di `rosterState` (`auction.ts:145`, `:445`, `:693` su `main`) si è
+rotto per l’allargamento del tipo di ritorno — l’intersezione è assegnabile a `RosterState`, quindi
+`maxBid`, `checkPurchase`, `freeSlots` continuano a ricevere quello che si aspettano.
 
-Se il typecheck nomina `AssignPanel.tsx`, `ReviewView.tsx` o `Controls.tsx`, **non aggiustarli
-qui**: leggilo come il segnale che stai calpestando il task del pavimento del prezzo, e fermati.
-Questo task non tocca `checkPurchase` e non tocca il renderer dell'asta.
+Se il compilatore nomina `playerRelease.slotRole` come `string` invece che come `'P' | 'D' | 'C' | 'A'`,
+è il Task 3 ad aver scritto `text('slot_role')` senza `{ enum: ROLES }`: **non aggirarlo con un
+`as` qui**, va corretto là, perché quello è lo stesso difetto che il `CLAUDE.md` chiama «`enum` di
+Drizzle» e vale per ogni lettore di quella colonna, non solo per questo.
 
 - [ ] **Passo 5: guarda cosa hai appena cambiato nel renderer senza toccarlo**
 
@@ -6556,97 +8629,53 @@ grep -n "rosterAnomalies(" -A 4 src/renderer/src/features/review/ReviewView.tsx 
   src/renderer/src/features/review/Controls.tsx
 ```
 
-Atteso: due siti che costruiscono un `RosterState` a mano con `{ credits: t.credits, filled:
-t.filled, slots: state.slots }`. Da adesso quel `credits` è al netto del bruciato, quindi
-`OVER_BUDGET` scatta su una squadra che ha bruciato più di quanto le restava — senza che nessuno
-abbia scritto una riga nel renderer. Annotalo: è il caso da guardare a mano quando l'app girerà.
+Esito atteso: due siti — `ReviewView.tsx:220-223` e `Controls.tsx:34-37` — che costruiscono un
+`RosterState` a mano con `{ credits: t.credits, filled: t.filled, slots: state.slots }`. Da adesso
+quel `credits` è al netto del bruciato, quindi `OVER_BUDGET` scatta su una squadra che ha bruciato
+più di quanto le restava — senza che nessuno abbia scritto una riga nel renderer. Annotalo: è il
+caso da guardare a mano quando l’app girerà.
 
-- [ ] **Passo 6: punto 3 — il test rosso del resoconto, con valori d'oro**
+- [ ] **Passo 6: punto 3 — i cinque test rossi del resoconto, sui fissati del Task 7**
 
-TDD, e valori d'oro invece di confronti fra due uscite della stessa funzione: il `CLAUDE.md` lo
+TDD, e valori d’oro invece di confronti fra due uscite della stessa funzione: il `CLAUDE.md` lo
 elenca fra i cinque modi in cui la prova mente.
 
-In `src/shared/snapshot.test.ts`, sotto il fissato `purchases` (riga 76-98) e prima di
-`const content: SnapshotContent = { league, teams, purchases }`, aggiungi il quarto fissato:
+**Nessun fissato nuovo in cima al file.** Il Task 7 ha già scritto `releases`, `finestraVuota`,
+`conFinestraVuota` e `conSvincoli`, e ridichiararli darebbe un `TS2451` — «Cannot redeclare
+block-scoped variable» — che si legge come un errore di sintassi e non come un doppione. Ricontrolla
+i valori aprendo il file: servono per calcolare a mano cosa devono dire i test.
 
-```ts
-/**
- * Una riparazione con due svincoli, uno per politica.
- *
- * I due `refund` sono diversi apposta, e non per varietà: con la stessa cifra
- * uno scambio fra le due politiche sarebbe invisibile per costruzione — è la
- * trappola dei due campi di un fissato con lo stesso valore. `47 → 24` è la
- * risposta 4 della spec (metà, al più vicino), `31 → 31` è «tutto».
- *
- * `Martinez L.` è svincolato da Real Fanta, che l'aveva pagato 47: dopo lo
- * svincolo la sua riga d'acquisto non esiste più, ed è per questo che `spent`
- * non lo conta e `players` nemmeno. È quello che succede nel database, non una
- * semplificazione del fissato.
- */
-const releases: NonNullable<SnapshotContent['repair']>['releases'] = [
-  {
-    uuid: 'ff31',
-    teamUuid: 'aa01',
-    playerIdentityKey: 'fc-2170',
-    playerName: 'Martinez L.',
-    playerTeam: 'Inter',
-    purchaseUuid: 'cc19',
-    sequence: 1,
-    pricePaid: 47,
-    refund: 24,
-    slotRole: 'A',
-    reason: 'still_in_serie_a',
-  },
-  {
-    uuid: 'gg32',
-    teamUuid: 'bb02',
-    playerIdentityKey: 'fc-2431',
-    playerName: 'Dimarco',
-    playerTeam: 'Inter',
-    purchaseUuid: 'dd20',
-    sequence: 2,
-    pricePaid: 31,
-    refund: 31,
-    slotRole: 'D',
-    reason: 'gone_from_serie_a',
-  },
-]
+Con quei fissati i numeri sono questi, e sono **calcolati, non copiati**. Budget 500 per tutti.
+Real Fanta (`aa01`) ha comprato Martinez L. per 47 in `A` e ha svincolato Zaccagni, `C`, pagato 45 e
+rimborsato 23 → bruciati 22, quindi `left = 500 − 47 − 22 = 431`. Bomber Team (`bb02`) ha comprato
+Dimarco per 31 in `D` e ha svincolato Politano, `A`, pagato 28 e rimborsato 28 → bruciati 0, quindi
+`left = 500 − 31 − 0 = 469`. La forma è quella che serve: su Real Fanta la spesa viva sta in un
+reparto (`A`) e il bruciato in un altro (`C`), quindi una somma che li confondesse **non** farebbe
+zero uguale a zero.
 
-/** La stessa lega dopo la riparazione: i due acquisti sono spariti, gli svincoli restano. */
-const riparata: SnapshotContent = {
-  league,
-  teams,
-  purchases: [],
-  repair: {
-    baseVersion: 1,
-    minBid: 1,
-    refundStillInSerieA: 'half',
-    refundGoneFromSerieA: 'all',
-    releases,
-  },
-}
-```
-
-Poi, in fondo al `describe('i numeri del resoconto, documento 2 §4.11', …)` — dopo il test
-dell'acquisto orfano, riga 322 — aggiungi:
+In fondo al `describe('i numeri del resoconto, documento 2 §4.11', …)` — dopo il test dell’acquisto
+orfano, che è l’ultimo — aggiungi:
 
 ```ts
   /**
    * L'identità che regge tutto: `budget = spesi + bruciati + in mano`.
    *
-   * Il rimborso **non è un addendo**: è la parte della spesa che si annulla. Real
-   * Fanta ha pagato 47 e ne ha ripresi 24, quindi ne ha bruciati 23 e ne ha in
-   * mano 477. Bomber Team ha ripreso tutto: zero bruciati, 500 in mano, e i suoi
-   * numeri sono la prova che la politica «tutto» non lascia residui.
+   * Il rimborso **non è un addendo**: è la parte della spesa che si annulla, e
+   * infatti l'ultima riga somma tre numeri e non quattro. Real Fanta ha pagato
+   * 45 per Zaccagni e ne ha ripresi 23, quindi ne ha bruciati 22; Bomber Team ha
+   * ripreso tutto quello che aveva speso per Politano, e i suoi numeri sono la
+   * prova che la politica «tutto» non lascia residui — `sunk` a zero con
+   * `refunded` a 28.
    */
-  it('scala i crediti bruciati da un’annata con una riparazione', () => {
-    const r = snapshotReport(riparata)
-    expect(r.teams.map((t) => [t.name, t.players, t.spent, t.released, t.refunded, t.sunk, t.left])).toEqual([
-      ['Real Fanta', 0, 0, 1, 24, 23, 477],
-      ['Bomber Team', 0, 0, 1, 31, 0, 500],
+  it('scala i crediti bruciati, e tiene in piedi budget = spesi + bruciati + in mano', () => {
+    const r = snapshotReport(conSvincoli)
+    expect(
+      r.teams.map((t) => [t.name, t.players, t.spent, t.released, t.refunded, t.sunk, t.left]),
+    ).toEqual([
+      ['Real Fanta', 1, 47, 1, 23, 22, 431],
+      ['Bomber Team', 1, 31, 1, 28, 0, 469],
     ])
-    expect(r.teams[0].byRole.A).toEqual({ spent: 0, players: 0, sunk: 23 })
-    expect(r.teams[1].byRole.D).toEqual({ spent: 0, players: 0, sunk: 0 })
+    for (const t of r.teams) expect(t.spent + t.sunk + t.left).toBe(500)
   })
 
   /**
@@ -6654,93 +8683,133 @@ dell'acquisto orfano, riga 322 — aggiungi:
    * `sunk` è un campo suo dentro `byRole` invece di finire dentro `spent`:
    * P+D+C+A di `spent` continua a sommare `spent`, e chi vuole «i crediti usciti
    * dal reparto» somma le due colonne.
+   *
+   * Su Real Fanta la spesa viva e il bruciato stanno in **due reparti diversi**
+   * — 47 in attacco, 22 a centrocampo — quindi confonderli sposta il totale per
+   * reparto da 47 a 69. Con i due nello stesso reparto la somma tornerebbe
+   * comunque, e questa prova non proverebbe niente.
    */
   it('tiene il bruciato fuori da `spent`, per reparto e in totale', () => {
-    // Real Fanta ha bruciato 23 in attacco e ha ancora un portiere da 12 in
-    // rosa: senza una spesa viva accanto al bruciato la somma per reparto
-    // farebbe zero uguale a zero, che è vero per qualunque implementazione.
-    const mista: SnapshotContent = {
-      ...riparata,
-      purchases: [
-        {
-          uuid: 'ee21',
-          teamUuid: 'aa01',
-          playerIdentityKey: 'fc-2500',
-          playerName: 'Sommer',
-          playerTeam: 'Inter',
-          price: 12,
-          slotRole: 'P',
-        },
-      ],
-    }
-    const [reale] = snapshotReport(mista).teams
-    const perReparto = (['P', 'D', 'C', 'A'] as const).reduce((n, role) => n + reale.byRole[role].spent, 0)
-    expect([reale.spent, perReparto, reale.sunk, reale.left]).toEqual([12, 12, 23, 465])
-    expect(reale.byRole.A).toEqual({ spent: 0, players: 0, sunk: 23 })
+    const [reale, bomber] = snapshotReport(conSvincoli).teams
+    const perReparto = (t: typeof reale): number =>
+      (['P', 'D', 'C', 'A'] as const).reduce((n, role) => n + t.byRole[role].spent, 0)
+    expect([perReparto(reale), reale.spent]).toEqual([47, 47])
+    expect([perReparto(bomber), bomber.spent]).toEqual([31, 31])
+    expect(reale.byRole.A).toEqual({ spent: 47, players: 1, sunk: 0 })
+    expect(reale.byRole.C).toEqual({ spent: 0, players: 0, sunk: 22 })
+    expect(bomber.byRole.D).toEqual({ spent: 31, players: 1, sunk: 0 })
+    expect(bomber.byRole.A).toEqual({ spent: 0, players: 0, sunk: 0 })
   })
 
   /**
    * «Chi ha chiuso con più crediti in mano» legge `left`, e dopo una
    * riparazione `left` non è più `budget − spent`: senza il bruciato la
    * classifica premierebbe chi ha svincolato di più.
+   *
+   * `conSvincoli` **non basta** a provarlo, ed è misurato: là Bomber Team vince
+   * in tutti e due i modi (469 contro 431 col bruciato, 469 contro 453 senza),
+   * quindi un `richest` che ignorasse `sunk` passerebbe lo stesso. Serve un
+   * fissato in cui il bruciato **cambia il vincitore**: lo stesso svincolo da 45
+   * spostato sulla squadra che aveva speso di meno.
    */
   it('nomina il più ricco al netto del bruciato', () => {
-    expect(snapshotReport(riparata).richest?.name).toBe('Bomber Team')
-  })
-
-  /** Un'annata senza riparazione: i tre campi nuovi sono zero, non `undefined`. */
-  it('senza riparazione i tre campi nuovi valgono zero', () => {
-    const r = snapshotReport(content)
-    expect(r.teams.map((t) => [t.released, t.refunded, t.sunk])).toEqual([
-      [0, 0, 0],
-      [0, 0, 0],
-    ])
-    expect(r.teams[0].byRole.A.sunk).toBe(0)
-  })
-
-  /** Uno svincolo che nomina una squadra che non c'è, come già l'acquisto orfano. */
-  it('scarta uno svincolo orfano invece di sommarlo a nessuno', () => {
-    const orfano: SnapshotContent = {
-      ...riparata,
+    const capovolta: SnapshotContent = {
+      ...content,
       repair: {
-        baseVersion: 1,
-        minBid: 1,
-        refundStillInSerieA: 'half',
-        refundGoneFromSerieA: 'all',
-        releases: [...releases, { ...releases[0], uuid: 'hh33', teamUuid: 'zz99' }],
+        ...finestraVuota,
+        releases: [
+          {
+            uuid: 'ab19',
+            teamUuid: 'bb02',
+            playerIdentityKey: 'fc-2792',
+            playerName: 'Zaccagni',
+            playerTeam: 'Lazio',
+            purchaseUuid: 'cc44',
+            sequence: 17,
+            pricePaid: 45,
+            refund: 23,
+            slotRole: 'C',
+            reason: 'still_in_serie_a',
+          },
+        ],
       },
     }
-    expect(snapshotReport(orfano).teams.reduce((n, t) => n + t.sunk, 0)).toBe(23)
+    // Real Fanta 500 − 47 − 0 = 453, Bomber Team 500 − 31 − 22 = 447.
+    // Ignorando il bruciato sarebbero 453 e 469, e vincerebbe l'altra.
+    expect(snapshotReport(capovolta).richest?.name).toBe('Real Fanta')
+    expect(snapshotReport(conSvincoli).richest?.name).toBe('Bomber Team')
+  })
+
+  /**
+   * I due casi che per questo conto sono lo stesso, e per l'impronta non lo
+   * sono: un'annata senza finestra e una finestra che non ha prodotto svincoli.
+   * `undefined` e `[]` devono dare tre zeri, non tre `undefined` — che è come un
+   * `NaN` entrerebbe in un totale.
+   */
+  it('senza finestra, e con una finestra a zero svincoli, i tre campi valgono zero', () => {
+    for (const c of [content, conFinestraVuota]) {
+      const r = snapshotReport(c)
+      expect(r.teams.map((t) => [t.released, t.refunded, t.sunk])).toEqual([
+        [0, 0, 0],
+        [0, 0, 0],
+      ])
+      expect(r.teams.map((t) => t.left)).toEqual([453, 469])
+      for (const t of r.teams) expect(t.byRole.A.sunk).toBe(0)
+    }
+  })
+
+  /**
+   * Uno svincolo che nomina una squadra che non c'è, come già l'acquisto orfano
+   * qui sopra: si scarta invece di sommarlo a nessuno.
+   *
+   * Quale delle due righe si duplichi non conta — l'orfana viene buttata comunque
+   * — e per questo il fissato la copia per indice invece di riscriverla: la prova
+   * non deve dipendere dall'ordine in cui il file di sopra ha scritto l'array.
+   */
+  it('scarta uno svincolo orfano invece di sommarlo a nessuno', () => {
+    const orfano: SnapshotContent = {
+      ...content,
+      repair: {
+        ...finestraVuota,
+        releases: [...releases, { ...releases[0], uuid: 'cd20', teamUuid: 'zz99' }],
+      },
+    }
+    const r = snapshotReport(orfano)
+    expect(r.teams.reduce((n, t) => n + t.sunk, 0)).toBe(22)
+    expect(r.teams.reduce((n, t) => n + t.released, 0)).toBe(2)
   })
 ```
 
-- [ ] **Passo 7: eseguilo e guarda che fallisca**
+- [ ] **Passo 7: eseguili e guarda che falliscano**
 
 ```bash
-npm test -- snapshot.test.ts 2>&1 | tail -20
+npm test -- src/shared/snapshot.test.ts 2>&1 | tail -20
 ```
 
-Atteso: **rosso**, e leggi *come*. Se il file non compila — `Property 'released' does not exist on
-type 'TeamReport'` — Vitest lo scarta e il totale **cala** da 24: è una prova non eseguita, non una
-guardia inerte, ed è il caso normale qui perché i test citano campi che ancora non esistono.
-Guarda il totale, non solo i falliti.
+Esito atteso: **rosso**, e leggi *come*. Se il file non compila — `Property 'released' does not
+exist on type 'TeamReport'` — Vitest lo scarta e il totale **cala sotto `M`**: è una prova non
+eseguita, non una guardia inerte, ed è il caso normale qui, perché i test citano campi che ancora
+non esistono. Guarda il totale, non solo i falliti.
 
 - [ ] **Passo 8: punto 3 — `snapshotReport` scala il bruciato a rate**
 
-In `src/shared/snapshot.ts`, riga 2, l'import da `./domain` diventa:
+In `src/shared/snapshot.ts`, l’import da `./domain` in testa guadagna `sunkOf`. Su `main` la riga è
+`import { CLASSIC_ROLES, type ClassicRole } from './domain'`; il Task 7 le ha aggiunto
+`REFUND_POLICIES` e `RELEASE_REASONS`. **Apri la riga e inserisci il nome nell’ordine che trovi**,
+fra l’ultima costante e il primo `type`, invece di riscriverla:
 
 ```ts
-import { CLASSIC_ROLES, sunkOf, type ClassicRole } from './domain'
+import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, sunkOf, type ClassicRole } from './domain'
 ```
 
-Poi `TeamReport` (riga 220). Il docblock esistente dice che `left` è `budget − spent`: **è la
-frase da correggere**, non solo i campi.
+Poi `TeamReport`. Il docblock esistente dice che `left` è `budget − spent`: **è la frase da
+correggere**, non solo i campi.
 
 ```ts
 /**
  * Quanto ha speso una squadra, per ruolo e in tutto.
  *
- * `left` sono i crediti rimasti in mano, e dalla Fase 10 sono
+ * `left` sono i crediti rimasti in mano, e dalla riparazione sono
  * `budget − spent − sunk`: l'identità è `budget = spesi + bruciati + in mano`.
  * Il rimborso non compare in quella somma perché non è un addendo — è la parte
  * della spesa che si annulla — e `refunded` sta qui come dettaglio degli
@@ -6778,8 +8847,8 @@ export type TeamReport = {
 }
 ```
 
-Dentro `snapshotReport`, l'inizializzazione (righe 266-274) guadagna i tre campi e il `sunk` per
-reparto:
+Dentro `snapshotReport`, l’inizializzazione (`byUuid.set(team.uuid, { … })`) guadagna i tre campi e
+il `sunk` per reparto:
 
 ```ts
     byUuid.set(team.uuid, {
@@ -6799,8 +8868,8 @@ reparto:
     })
 ```
 
-e subito **dopo** il ciclo sugli acquisti (dopo la riga `role.players += 1` e la sua graffa, riga
-289), prima di `const teams = [...byUuid.values()]…`:
+e subito **dopo** il ciclo sugli acquisti — dopo `role.players += 1` e la sua graffa di chiusura —
+prima di `const teams = [...byUuid.values()]…`:
 
 ```ts
   /**
@@ -6813,7 +8882,7 @@ e subito **dopo** il ciclo sugli acquisti (dopo la riga `role.players += 1` e la
    *
    * La chiave `repair` è omessa per un'annata senza finestra e presente con
    * `releases: []` per una finestra che non ha prodotto svincoli: sono due casi
-   * diversi per l'impronta e lo stesso caso per questo conto.
+   * diversi per l'impronta — l'invariante 33 — e lo stesso caso per questo conto.
    */
   for (const gone of content.repair?.releases ?? []) {
     const team = byUuid.get(gone.teamUuid)
@@ -6829,37 +8898,60 @@ e subito **dopo** il ciclo sugli acquisti (dopo la riga `role.players += 1` e la
 ```
 
 ```bash
-npm test -- snapshot.test.ts 2>&1 | tail -6
+npm test -- src/shared/snapshot.test.ts 2>&1 | grep -E '^ *Tests '
 ```
 
-Atteso: `Tests  29 passed (29)` — i 24 di prima più i cinque nuovi.
+Esito atteso: verde, e il totale vale `M+5`. Se dice `M`, il file è stato scartato e non hai una
+suite verde: hai una suite che non ha eseguito i test nuovi.
 
-- [ ] **Passo 9: rompi le due guardie nuove e verifica che i test se ne accorgano**
+- [ ] **Passo 9: rompi le guardie nuove e verifica che i test se ne accorgano**
 
 Il `CLAUDE.md` lo impone, e qui la posta è alta: uno scambio fra `refund` e `pricePaid` produce
-numeri plausibili in tutte e due le direzioni.
+numeri plausibili in tutte e due le direzioni, e `refunded` e `sunk` sono due campi vicini che una
+mano distratta somma con la variabile sbagliata.
 
-Scrivi le mutazioni in un TSV nella cartella temporanea della sessione:
+Prima conta le occorrenze, perché `perl -0pi -e 's///'` senza `/g` sostituisce la **prima** e in
+questa repo la prima è spesso dentro un commento:
+
+```bash
+mkdir -p /tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad
+grep -c "team\.left -= sunk" src/shared/snapshot.ts
+grep -c "const sunk = sunkOf(gone.pricePaid, gone.refund)" src/shared/snapshot.ts
+grep -c "team\.byRole\[gone\.slotRole\]\.sunk += sunk" src/shared/snapshot.ts
+grep -c "team\.refunded += gone\.refund" src/shared/snapshot.ts
+```
+
+Esito atteso: **`1` quattro volte**. Se una risponde `0`, il pattern non combacia con quello che hai
+scritto e la mutazione corrispondente non verrà mai applicata — che si legge come guardia inerte ed
+è tutta un’altra cosa. Se una risponde `2` o più, ancora l’espressione al contesto prima di
+lanciare.
+
+Poi scrivi le mutazioni in un TSV nella cartella temporanea della sessione — cinque righe,
+`descrizione`, una tabulazione, l’espressione per `perl -0pi -e`:
 
 ```
 il bruciato non scala i crediti rimasti	s/    team\.left -= sunk\n//
-bruciato e rimborso scambiati	s/const sunk = sunkOf\(gone\.pricePaid, gone\.refund\)/const sunk = sunkOf(gone.refund, gone.pricePaid)/
+bruciato e rimborso scambiati dentro sunkOf	s/const sunk = sunkOf\(gone\.pricePaid, gone\.refund\)/const sunk = sunkOf(gone.refund, gone.pricePaid)/
 il bruciato finisce dentro la spesa del reparto	s/team\.byRole\[gone\.slotRole\]\.sunk \+= sunk/team.byRole[gone.slotRole].spent += sunk/
+i recuperati contano il bruciato invece del rimborso	s/team\.refunded \+= gone\.refund/team.refunded += sunk/
 gli svincoli orfani si sommano lo stesso	s/    if \(!team\) continue\n    const sunk = sunkOf/    const sunk = sunkOf/
 ```
 
-Attenzione alla terza riga: l'espressione è ancorata alla riga del dato e non al valore nudo,
-perché `sunk` compare cinque volte in quel blocco e `perl -0pi -e 's///'` senza `/g` sostituisce la
-**prima**. Contale prima di lanciare:
+L’ultima è ancorata alla riga che segue e non al solo `if (!team) continue`, che compare **due
+volte** in quel file: la prima è nel ciclo degli acquisti, e mutare quella ucciderebbe grazie a un
+test preesistente, dichiarando coperta una guardia che nessuno dei test nuovi tocca. È la mutazione
+che uccide per la ragione sbagliata.
 
 ```bash
-grep -c "sunk" src/shared/snapshot.ts
-bash .claude/skills/muta/muta.sh src/shared/snapshot.ts /tmp/…/mutazioni.tsv src/shared/snapshot.test.ts
+bash .claude/skills/muta/muta.sh src/shared/snapshot.ts \
+  /tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad/mutazioni-snapshot.tsv \
+  src/shared/snapshot.test.ts
 ```
 
-Atteso: quattro `uccisa (N falliti)`. Una `SOPRAVVISSUTA` va capita prima di andare avanti; un
+Esito atteso: cinque `uccisa (N falliti)`. Una `SOPRAVVISSUTA` va capita prima di andare avanti; un
 `FILE SCARTATO` vuol dire che la mutazione ha rotto la sintassi e non è mai stata eseguita — il
-totale cala da 29 e non è una guardia inerte.
+totale cala sotto `M+5` e non è una guardia inerte. E controlla **quale** test cade per ognuna: un
+verde è una prova solo se sai chi l’ha dato.
 
 - [ ] **Passo 10: commit dei primi tre punti**
 
@@ -6871,15 +8963,15 @@ git add src/main/services/auction.ts src/shared/contracts.ts src/shared/snapshot
 git commit -m "$(cat <<'EOF'
 I crediti bruciati escono dal budget nei primi tre punti che li attraversano
 
-`rosterState` legge gli svincoli e chiude con `creditsOf`, e da lì il numero
+`rosterState` legge gli svincoli e chiude con `creditsOf`, e da li' il numero
 netto arriva a `maxBid`, `checkPurchase` e `rosterAnomalies` senza che nessuno
 dei tre cambi una riga. `auctionState` smette di girare la sottrazione: `spent`
-era `budget − credits`, e appena i crediti perdono il bruciato quel campo vale
-«spesi piu' bruciati» senza che niente fallisca — misurato, non lo legge nessun
-componente, che e' il modo in cui sarebbe rimasto sbagliato per un anno. Il
-resoconto scala `left` una rata per volta, un acquisto o uno svincolo, e tiene
-il bruciato fuori da `spent` cosi' i quattro reparti continuano a sommare il
-totale.
+era `budget - credits`, e appena i crediti perdono il bruciato quel campo vale
+«spesi piu' bruciati» senza che niente fallisca — misurato, non lo legge nessuno
+dei sei `.spent` del renderer, che e' il modo in cui sarebbe rimasto sbagliato
+per un anno. Il resoconto scala `left` una rata per volta, un acquisto o uno
+svincolo, e tiene il bruciato fuori da `spent` cosi' i quattro reparti
+continuano a sommare il totale.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
@@ -6888,12 +8980,56 @@ EOF
 ```
 
 Se il permesso su `git add` viene negato, **non è stato eseguito niente**: guarda `git status`
-prima di rilanciare, o il commit successivo prende l'indice vecchio e sembra riuscito senza i file.
+prima di rilanciare, o il commit successivo prende l’indice vecchio e sembra riuscito senza i file.
 
-- [ ] **Passo 11: punto 4 — misura il 290% invece di citarlo**
+- [ ] **Passo 11: punto 4 — verifica il docblock che c’è già, e misura il numero che asserisce**
 
-`planTotals` è la quinta sottrazione **che non è la stessa domanda**, e il docblock deve dirlo con
-un numero misurato, non con un aggettivo. Calcolalo:
+`planTotals` è la quinta sottrazione **che non è la stessa domanda**, e il §7 punto 4 chiede che il
+suo docblock lo dica. Quel docblock **c’è già**: l’ha scritto il Task 1, sopra `export type
+PlanTotals`. Questo task non ne scrive un secondo — due docblock che dicono la stessa cosa in due
+punti dello stesso file sono peggio di nessuno, perché il giorno che uno dei due cambia l’altro
+resta a promettere il contrario.
+
+Verifica che ci sia e che sia dove deve:
+
+```bash
+grep -B 16 "export type PlanTotals" src/shared/domain.ts | grep -c "creditsOf\|290%\|PlansView.tsx:246\|twenty-five"
+grep -B 16 "export type PlanTotals" src/shared/domain.ts
+```
+
+Esito atteso: il primo comando dice **4** — le quattro righe di commento che nominano `creditsOf`, il
+290%, `PlansView.tsx:246` e la griglia da venticinque caselle — e il secondo te le fa leggere, che
+è la metà che conta: trovare qualcosa non prova che sia la cosa cercata. Su `main` a `24fc400` lì
+c’è una riga sola, `/** What the bar of document 2 §4.7 shows above a plan. */`, e il primo comando
+direbbe **0**.
+
+Se dice 0, il Task 1 non ha scritto quel docblock: **allora scrivilo tu**, sopra
+`export type PlanTotals` e al posto di quella riga sola, perché è il punto 4 del §7 e nessun altro
+task lo rivendica:
+
+```ts
+/**
+ * What the bar of document 2 §4.7 shows above a plan.
+ *
+ * `remaining` is `budget - spent` and stays that way. Invariant 28 gives the credits left to a
+ * **roster** a single implementation, `creditsOf` at the foot of this file, and this is not it: a
+ * plan weighs an intention against the whole grid — `slotsTotal` is `totalSlots(slots)`, all
+ * twenty-five cells — while `creditsOf` weighs money already spent, and money burned by a release,
+ * against one team. There is no team here to burn anything: `plan` carries no `fanta_team_id` at
+ * all, and `PlansView.tsx:246` hands this function `league.budget`.
+ *
+ * Handing it the credits left after a January repair would compare the money of three slots with
+ * the cost of twenty-five; the repair spec §7 point 4 measures the result, `byRole.C.budgetShare`
+ * coming out at 290%. Written here because the mistake is not visible from the call site.
+ */
+```
+
+Se invece dice 4, **non toccare niente**: c’è già, ed è là che va. Due docblock che dicono la stessa
+cosa in due punti dello stesso file sono peggio di nessuno.
+
+Poi la parte che tocca a questo task in ogni caso: quel docblock asserisce **290%**, e nessuno l’ha
+eseguito. Un numero asserito dentro un commento è un giudizio travestito da misura, e si smonta
+misurandolo. `domain.ts` è puro, quindi si esegue senza Vitest e senza l’app:
 
 ```bash
 npx tsx -e "
@@ -6906,59 +9042,50 @@ const items = [
   ...Array.from({length:5},()=>({slotRole:'A' as const, estPrice:41})),
   {slotRole:'A' as const, estPrice:40},
 ]
-console.log('griglia', planTotals(items, DEFAULT_SLOTS, 500).slotsTotal)
-console.log('col budget  ', planTotals(items, DEFAULT_SLOTS, 500).byRole.C.budgetShare)
-console.log('coi residui ', planTotals(items, DEFAULT_SLOTS, 50).byRole.C.budgetShare)
+console.log('griglia    ', planTotals(items, DEFAULT_SLOTS, 500).slotsTotal)
+console.log('speso in C ', planTotals(items, DEFAULT_SLOTS, 500).byRole.C.spent)
+console.log('col budget ', planTotals(items, DEFAULT_SLOTS, 500).byRole.C.budgetShare)
+console.log('coi residui', planTotals(items, DEFAULT_SLOTS, 50).byRole.C.budgetShare)
 "
 ```
 
-Atteso, verificato: `griglia 25` · `col budget 0.29` · `coi residui 2.9`. Cioè il 29% diventa il
-**290%** passando i crediti residui al posto del budget — un piano da 145 crediti di centrocampo
-confrontato con i 50 rimasti in mano.
+Esito atteso, verificato su `main` a `24fc400`:
 
-Ora scrivi il docblock. Va **sopra** `export function planTotals` (riga 1269), sotto il tipo
-`PlanTotals`, e non cambia una riga di codice:
-
-```ts
-/**
- * I totali del piano, e la sottrazione che **non** è quella dei crediti.
- *
- * `budget − spent` è scritto qui e resta scritto qui: non diventa `creditsOf` e
- * non impara cosa sia uno svincolo. Le ragioni sono due, e la prima da sola non
- * basterebbe.
- *
- * Un piano non ha una squadra. `plan` non ha nessun `fanta_team_id`, e il suo
- * unico chiamante passa il budget della lega (`PlansView.tsx:246`,
- * `planTotals(items, slots, league.budget)`): non c'è nessuna rosa da cui
- * leggere né una spesa né un bruciato.
- *
- * E `slotsTotal` è `totalSlots(slots)`, cioè la griglia **intera** da 25 caselle,
- * non gli slot ancora liberi. Passare qui i crediti residui confronterebbe i
- * soldi di tre slot col costo di venticinque: misurato su un piano da 500
- * crediti con 145 di centrocampo, `byRole.C.budgetShare` passa da 0,29 a **2,9**,
- * cioè un centrocampo al 290% del budget in una barra che disegna percentuali.
- *
- * Chi arriva qui cercando «la quinta sottrazione dei crediti» ha trovato la
- * funzione sbagliata: quella è `creditsOf`, e i suoi consumatori stanno in
- * `auction.ts` e in `snapshot.ts`.
- */
+```
+griglia     25
+speso in C  145
+col budget  0.29
+coi residui 2.9
 ```
 
-- [ ] **Passo 12: punto 5 — la matrice pluriennale, e l'intestazione che diceva già la verità**
+Cioè il 29% diventa il **290%** passando i crediti residui al posto del budget — un piano da 145
+crediti di centrocampo confrontato con i 50 rimasti in mano, e una barra che disegna percentuali.
+Il numero del docblock è vero: **non cambiare niente**, né il commento né il codice. Se invece
+uscisse un altro numero, è il docblock a essere sbagliato e va corretto con quello misurato.
 
-Apri `src/main/services/comparison.ts:196-206`. Prima di cambiare qualcosa, **verifica il fatto
-che la spec dà per da fare**:
+`npx tsx` e non `node --experimental-strip-types`: `domain.ts` sta in `shared` e il caricatore ESM
+di Node non risolve gli import senza estensione né l’alias `@shared`, mentre `tsx` — che il progetto
+ha già — fa tutti e due. E `npx` prende il binario locale, che c’è: senza, scaricherebbe un
+pacchetto qualsiasi da internet.
+
+- [ ] **Passo 12: punto 5 — la matrice pluriennale, e l’intestazione che diceva già la verità**
+
+Apri `src/main/services/comparison.ts:196-206`. Prima di cambiare qualcosa, **verifica il fatto che
+la spec dà per da fare**:
 
 ```bash
 sed -n '43,58p' src/renderer/src/features/comparison/frame.tsx
-grep -n "listSnapshots(on, a.leagueId)\[0\]?.version" src/main/services/comparison.ts
+grep -n "version: listSnapshots(on, a.leagueId)\[0\]?.version" src/main/services/comparison.ts
+grep -n "readSnapshot(db, a.leagueId)" src/main/services/comparison.ts
 ```
 
-Atteso: `AnnataHead` stampa già `versione ${annata.version}` sotto ogni colonna (`frame.tsx:54`,
-montata da `SpendingView.tsx:103` e da `RebuysView.tsx:104`), e `frameOf` calcola quel `version`
-come `listSnapshots(…)[0]?.version`, cioè la più alta. **L'intestazione che la spec §7 punto 5
-chiede esiste già**, ed è arrivata con la Fase 9. Ma esiste come *accordo*: due letture
-indipendenti che dicono «l'ultima» e che oggi coincidono. Rendila un'identità — una riga sola:
+Esito atteso: `AnnataHead` stampa già `versione ${annata.version}` sotto ogni colonna
+(`frame.tsx:54`, montata da `SpendingView.tsx:103` e da `RebuysView.tsx:104`); `frameOf` calcola
+quel `version` come `listSnapshots(…)[0]?.version ?? null` (`comparison.ts:95`), cioè la più alta; e
+`seriesSpending` chiama `readSnapshot(db, a.leagueId)` **senza versione** (`comparison.ts:201`),
+che risponde anch’essa la più alta. **L’intestazione che la spec §7 punto 5 chiede esiste già**, ed
+è arrivata con la fase precedente. Ma esiste come *accordo*: due letture indipendenti che dicono
+«l’ultima» e che oggi coincidono. Rendila un’identità — una riga sola:
 
 ```ts
     if (a.version === null) return null
@@ -6971,7 +9098,7 @@ indipendenti che dicono «l'ultima» e che oggi coincidono. Rendila un'identità
     const detail = readSnapshot(db, a.leagueId, a.version)
 ```
 
-Poi la cella, righe 236-246:
+Poi la cella. Sostituisci il `return { kind: 'spent', … }` in fondo a `frame.annate.map` con:
 
 ```ts
       return {
@@ -6987,10 +9114,11 @@ Poi la cella, righe 236-246:
          * colonna è «quanti crediti sono usciti di tasca in quell'annata», e i
          * bruciati sono usciti.
          *
-         * I quattro reparti la seguono perché la vista li disegna sotto il
-         * totale nella stessa colonna (`SpendingView.tsx:127-150`): sommando
-         * `spent` in alto e `spent + sunk` in basso, P+D+C+A non farebbe il
-         * totale sotto gli occhi di chi guarda.
+         * I quattro reparti la seguono perché la vista li disegna nella stessa
+         * colonna, sopra il totale (`SpendingView.tsx:120-135` le righe dei
+         * reparti, `:137-149` la riga «totale»): sommando `spent + sunk` sotto e
+         * `spent` sopra, P+D+C+A non farebbe il totale sotto gli occhi di chi
+         * guarda.
          *
          * Su una fotografia versione 1 `sunk` vale zero e la cifra è identica a
          * quella di prima: nessun file già pubblicato cambia numero.
@@ -7006,24 +9134,31 @@ Poi la cella, righe 236-246:
 ```
 
 ```bash
-npm run typecheck && npm test 2>&1 | tail -4
+npm run typecheck && npm test 2>&1 | grep -E '^ *Tests '
 ```
 
-Atteso: verde, `Tests  469 passed (469)`.
+Esito atteso: verde, e il totale è `N+5` — lo stesso del Passo 8, perché questo passo non aggiunge
+prove. Se è più basso di `N`, un file non compila.
 
-- [ ] **Passo 13: punto 6 — l'harness che mostra il difetto, prima di aggiustarlo**
+- [ ] **Passo 13: punto 6 — l’harness che mostra il difetto, prima di aggiustarlo**
 
-È il verso rotto, e va eseguito **adesso**, con la union ancora da scrivere: un harness che stampa
-i numeri giusti li stamperebbe identici col codice rotto.
+È il verso rotto, e va eseguito **adesso**, con la union ancora da scrivere: un harness che stampa i
+numeri giusti li stamperebbe identici col codice rotto, e allora non prova niente. Il `CLAUDE.md`
+lo dice per esteso — «un harness eseguito in un verso solo» — e il numero che vale è quello del
+verso rotto.
 
 ```bash
-cp .claude/skills/prova-servizio/harness.ts /tmp/…/scratchpad/h34.ts
+S=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad
+cp .claude/skills/prova-servizio/harness.ts "$S/h34.ts"
 ```
 
 In fondo al file, al posto del `console.log` finale, scrivi:
 
 ```ts
-import { priceHistory, readSeriesPurchases } from '/home/edoardocicognani/Code/fanta-help/src/main/services/price-history'
+import {
+  priceHistory,
+  readSeriesPurchases,
+} from '/home/edoardocicognani/Code/fanta-help/src/main/services/price-history'
 
 /*
   Due annate della stessa lega pluriennale, lo stesso giocatore in tutte e due i
@@ -7031,23 +9166,30 @@ import { priceHistory, readSeriesPurchases } from '/home/edoardocicognani/Code/f
   vecchia una riparazione che se l'è portato via.
 
   Le righe si seminano con SQL grezzo e non con i servizi: qui non si prova
-  nessuna scrittura, si prova una lettura, e passare da `repair.release` legherebbe
-  questa misura a un altro task.
+  nessuna scrittura, si prova una lettura, e passare da `repair.release`
+  legherebbe questa misura a un altro task. E niente `ctx`: `readSeriesPurchases`
+  e `priceHistory` leggono **solo** dal loro `Reader`, quindi non c'è nessuna
+  funzione da riempire e nessun rifiuto finto da inseguire.
+
+  Le colonne sono quelle vere, controllate in `schema.ts`: `fanta_team` non ha
+  `created_at`/`updated_at`, `league_series` li ha tutti e due, e `source_id` è
+  un intero.
 */
 conn.exec(`
-  insert into league_series (id,uuid,name,created_at) values (1,'s1','Lega degli amici',1);
+  insert into league_series (id,uuid,name,created_at,updated_at)
+  values (1,'s1','Lega degli amici',1,1);
 
   insert into league (id,uuid,series_id,season_id,name,mode,auction_format,budget,min_bid,defense_modifier,status,created_at,updated_at)
   values (1,'l1',1,'2025-26','Annata vecchia','classic','call',500,1,0,'closed',1,1),
          (2,'l2',1,'2026-27','Annata nuova','classic','call',500,1,0,'auction',1,1);
 
-  insert into fanta_team (id,uuid,league_id,name,manager,color,is_mine,order_index,created_at,updated_at)
-  values (1,'t1',1,'Gambe Grosse',null,null,1,0,1,1),
-         (2,'t2',1,'Notte Fonda',null,null,0,1,1,1);
+  insert into fanta_team (id,uuid,league_id,name,manager,is_mine,order_index,color)
+  values (1,'t1',1,'Gambe Grosse',null,1,0,null),
+         (2,'t2',1,'Notte Fonda',null,0,1,null);
 
   insert into player (id,season_id,serie_a_team_id,identity_key,source_id,name,name_normalized,role_classic,penalty_taker)
-  values (900,'2025-26',2,'fc-900','900','Dimarco','dimarco','D',0),
-         (901,'2026-27',1,'fc-900','900','Dimarco','dimarco','D',0);
+  values (900,'2025-26',2,'fc-900',900,'Dimarco','dimarco','D',0),
+         (901,'2026-27',1,'fc-900',900,'Dimarco','dimarco','D',0);
 
   insert into repair_window (id,uuid,league_id,phase,opened_from,base_version,base_sequence,min_bid,refund_still_in_serie_a,refund_gone_from_serie_a,opened_at,releases_closed_at,closed_at)
   values (1,'w1',1,'done','closed',1,1,1,'half','all',1,2,3);
@@ -7067,32 +9209,55 @@ prova('priceHistory sull’annata nuova', () =>
 )
 ```
 
+La finestra è in fase `done` con tutti e due i timbri valorizzati perché il CHECK
+`repair_window_phase_times` non accetta altro; il rimborso 24 su un prezzo 47 perché
+`player_release_refund` vuole `refund <= price_paid`. Se uno dei due `insert` viene rifiutato, il
+messaggio nomina il vincolo: è il database vero, non un doppione gentile.
+
 ```bash
-bash .claude/skills/prova-servizio/run.sh /tmp/…/scratchpad/h34.ts
+bash .claude/skills/prova-servizio/run.sh "$S/h34.ts"
 ```
 
-Atteso **adesso**, ed è il difetto:
+Esito atteso **adesso**, ed è il difetto:
 
 ```
 --- acquisti ∪ svincoli, come li vede il giunto
---- lo storico che l'asta di agosto stampa accanto al giocatore
+--- lo storico che l’asta di agosto stampa accanto al giocatore
 OK   priceHistory sull’annata nuova  []
 ```
 
-Zero righe: il giocatore è stato pagato 47 crediti nel 2025-26, la lega lo ricorda in
-`player_release`, e la colonna «l'anno scorso» è **vuota**. Nessun errore, nessun rifiuto, nessun
-test rosso. Scrivi l'uscita da qualche parte: è il verso rotto, e il Passo 15 la confronta.
+Zero righe sotto la prima intestazione, e una lista vuota sotto la seconda: il giocatore è stato
+pagato 47 crediti nel 2025-26, la lega lo ricorda in `player_release`, e la colonna «l’anno scorso»
+è **vuota**. Nessun errore, nessun rifiuto, nessun test rosso. **Copia l’uscita da qualche parte**:
+è il verso rotto, e il Passo 15 la confronta.
 
 - [ ] **Passo 14: punto 6 — il giunto diventa acquisti ∪ svincoli**
 
-In `src/main/services/price-history.ts`, riga 7, l'import da `../db/schema` diventa:
+In `src/main/services/price-history.ts`, riga 7, l’import da `../db/schema` diventa:
 
 ```ts
 import { fantaTeam, league, player, playerRelease, purchase, repairWindow } from '../db/schema'
 ```
 
-Poi il docblock di `readSeriesPurchases` (righe 52-69). La frase da correggere è quella che
-dichiara «Un giocatore ha al più un acquisto per annata»: dopo la Fase 10 ne ha al più uno **vivo**.
+E riga 1: l’ordinamento smette di essere in SQL, quindi `asc` resta senza usi. È usato **solo**
+dentro `readSeriesPurchases` — verificalo, non crederci:
+
+```bash
+grep -n "asc(" src/main/services/price-history.ts
+```
+
+Esito atteso: **una riga**, quella dell’`orderBy` che stai per togliere. Quindi:
+
+```ts
+import { and, desc, eq, lt } from 'drizzle-orm'
+```
+
+`desc` resta, perché lo usa ancora l’elenco delle annate precedenti. Lasciando `asc` il typecheck va
+rosso con `TS6133` — `noUnusedLocals` è acceso in `tsconfig.node.json` — e l’errore parla di un
+import, non della funzione che hai riscritto.
+
+Poi il docblock di `readSeriesPurchases`. La frase da correggere è quella che dichiara «Un giocatore
+ha al più un acquisto per annata»: dopo questa fase ne ha al più uno **vivo**.
 
 ```ts
 /**
@@ -7127,9 +9292,11 @@ dichiara «Un giocatore ha al più un acquisto per annata»: dopo la Fase 10 ne 
  * dentro l'annata la sequenza, che le due metà condividono — lo svincolo tiene
  * **congelata** quella dell'acquisto che ha cancellato. Quindi dentro una
  * stagione l'ordine resta quello in cui l'asta è andata, e una ripresa di
- * gennaio viene dopo l'acquisto di agosto invece che a caso. `sequence` ordina e
- * basta: fuori da qui non serve a nessuno dei due consumatori, e aggiungerla a
- * `CarriedPurchase` la farebbe passare per un dato.
+ * gennaio viene dopo l'acquisto di agosto invece che a caso. Si ordina in
+ * memoria e non con due `orderBy`: un `ORDER BY` per query non ordina l'unione,
+ * e due liste ordinate concatenate non sono una lista ordinata. `sequence`
+ * ordina e basta: fuori da qui non serve a nessuno dei due consumatori, e
+ * aggiungerla a `CarriedPurchase` la farebbe passare per un dato.
  */
 export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurchase[] {
   const bought = on
@@ -7197,29 +9364,26 @@ export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurcha
 }
 ```
 
-L'ordinamento è in memoria e non più in SQL, e le due `orderBy` spariscono: un `ORDER BY` per
-query non ordina l'unione, e due liste ordinate concatenate non sono una lista ordinata.
-
-- [ ] **Passo 15: rilancia l'harness, nel verso giusto**
+- [ ] **Passo 15: rilancia l’harness, nel verso giusto, e guarda anche il doppione**
 
 ```bash
-bash .claude/skills/prova-servizio/run.sh /tmp/…/scratchpad/h34.ts
+bash .claude/skills/prova-servizio/run.sh "$S/h34.ts"
 ```
 
-Atteso adesso:
+Esito atteso adesso:
 
 ```
 --- acquisti ∪ svincoli, come li vede il giunto
   2025-26  Dimarco  47  Gambe Grosse
---- lo storico che l'asta di agosto stampa accanto al giocatore
+--- lo storico che l’asta di agosto stampa accanto al giocatore
 OK   priceHistory sull’annata nuova  [{"playerId":901,"seasonId":"2025-26","price":47,"teamName":"Gambe Grosse"}]
 ```
 
 Il 47 è tornato. **La differenza fra questa uscita e quella del Passo 13 è la prova**: i numeri di
 adesso, presi da soli, sarebbero identici a quelli di un codice che non ha mai perso niente.
 
-Poi il caso del doppione, che il Passo 16 documenta. Aggiungi in fondo all'harness un acquisto di
-gennaio nella **stessa** annata, fatto da un'altra squadra, con una sequenza più alta:
+Poi il caso del doppione, che il Passo 16 documenta. Aggiungi in fondo all’harness un acquisto di
+gennaio nella **stessa** annata, fatto da un’altra squadra, con una sequenza più alta:
 
 ```ts
 conn.exec(`
@@ -7232,15 +9396,23 @@ for (const row of readSeriesPurchases(db, 1)) {
 }
 ```
 
-Atteso, **in quest'ordine**:
+L’`insert` passa proprio perché lo svincolo ha cancellato la riga d’acquisto: `idx_purchase_player`
+è UNIQUE su `(league_id, player_id)` e la coppia `(1, 900)` è libera.
+
+```bash
+bash .claude/skills/prova-servizio/run.sh "$S/h34.ts"
+```
+
+Esito atteso, **in quest’ordine**:
 
 ```
+--- la stessa annata con lo svincolo e la ripresa
   2025-26  Dimarco  47  Gambe Grosse
   2025-26  Dimarco  90  Notte Fonda
 ```
 
 Agosto prima, gennaio dopo, perché la sequenza congelata dello svincolo è più bassa di quella
-dell'acquisto nuovo. Due righe per la stessa annata: è il fatto che il Passo 16 va a scrivere nei
+dell’acquisto nuovo. Due righe per la stessa annata: è il fatto che il Passo 16 va a scrivere nei
 tre docblock che dichiarano il contrario.
 
 - [ ] **Passo 16: i tre docblock che dichiarano un doppione impossibile**
@@ -7250,16 +9422,30 @@ davvero qualcosa.
 
 *Primo*, già riscritto al Passo 14 (`price-history.ts`).
 
-*Secondo*, `src/shared/domain.ts:2132-2147`, il docblock di `groupRebuys`. Dice per esteso: «at
-most one purchase per cell … There is no branch for the duplicate because there is no duplicate».
-Il ramo continua a non esserci — `cells[at] = buy` sovrascrive — ma adesso il doppione esiste, e
-quale delle due righe sopravviva dipende dall'ordine in cui arrivano. Sostituisci il secondo
-capoverso con:
+*Secondo*, il docblock di `groupRebuys` in `src/shared/domain.ts` — su `main` è alle righe
+2132-2147, ma i Task 1 e 2 hanno aggiunto codice sopra, quindi trovalo per testo:
+
+```bash
+grep -n "One cell per annata" src/shared/domain.ts
+grep -n "branch for the duplicate" src/shared/domain.ts
+```
+
+Esito atteso: **due righe**, la prima e l’ultima del capoverso da sostituire — su `main` la 2135 e
+la 2139, spostate più in basso dai task precedenti. Due `grep` e non uno, e non è pignoleria: il
+capoverso va a capo in mezzo alla frase, e `grep -n "There is no branch for the duplicate"` non
+combacia con niente perché «There is no» e «branch» stanno su due righe diverse. L’elenco vuoto si
+leggerebbe come «il docblock non c’è più», che è la faccia peggiore del silenzio di un `grep`.
+
+Dice per esteso: «at most one purchase per cell … There is no branch for the duplicate because
+there is no duplicate». Il ramo continua a non esserci — `cells[at] = buy` sovrascrive — ma adesso
+il doppione esiste, e quale delle due righe sopravviva dipende dall’ordine in cui arrivano.
+Sostituisci quel capoverso — dalla riga `* One cell per annata` fino alla riga
+`* branch for the duplicate because there is no duplicate.` inclusa — con:
 
 ```
  * One cell per annata, and **the last row wins** when an annata holds two.
  *
- * Until phase 10 there could not be two: `player` is unique on
+ * Until the repair window there could not be two: `player` is unique on
  * `(season_id, source_id)`, `identity_key` is `fc-<source_id>`, and
  * `idx_purchase_player` is UNIQUE on `(league_id, player_id)`. A repair window
  * breaks the pair, not the index: a released player leaves a frozen row behind
@@ -7273,11 +9459,34 @@ capoverso con:
  * not lost — comparison 3 prints both rows.
 ```
 
-*Terzo*, `src/renderer/src/components/PastPrices.tsx`. La spec lo dà a riga 32; sul checkout è la
-**37**, dentro il docblock che va da 4 a 42 — aprilo e guarda, non contare. La riga dice:
-«`key={r.seasonId}`: unico perché l'invariante 18 dà un'annata per stagione per lega e
-`idx_purchase_player` un acquisto per giocatore per annata». Da adesso è falsa, e non è una nota:
-è la chiave di React di una lista che può avere due righe uguali. Sostituisci quelle due righe con:
+**Nessuna riga di codice cambia in `domain.ts`.** Dimostralo invece di leggerlo nel diff, come
+chiede il `CLAUDE.md`:
+
+```bash
+D=$(mktemp -d)
+git show HEAD:src/shared/domain.ts > "$D/prima.ts"
+node_modules/.bin/esbuild --minify "$D/prima.ts" > "$D/prima.min.js"
+node_modules/.bin/esbuild --minify src/shared/domain.ts > "$D/dopo.min.js"
+wc -c "$D/prima.min.js" "$D/dopo.min.js"
+sha256sum "$D/prima.min.js" "$D/dopo.min.js"
+```
+
+Esito atteso: due file **non vuoti** con lo **stesso** sha256. Se sono vuoti e l’hash è
+`e3b0c442…`, esbuild ha fallito e l’hash è quello della stringa vuota — che sembra esattamente la
+prova che cercavi. Guarda `wc -c` prima dell’hash.
+
+*Terzo*, `src/renderer/src/components/PastPrices.tsx`. Le due righe stanno dentro il docblock che va
+da 4 a 43 — aprilo e guarda, non contare:
+
+```bash
+grep -n "key={r.seasonId}" src/renderer/src/components/PastPrices.tsx
+```
+
+Esito atteso: **due righe**, la 36 (dentro il docblock) e la 48 (il codice). La riga 36-37 dice:
+«`key={r.seasonId}`: unico perché l’invariante 18 dà un’annata per stagione per lega e
+`idx_purchase_player` un acquisto per giocatore per annata». Da adesso è falsa, e non è una nota: è
+la chiave di React di una lista che può avere due righe **uguali in tutto**. Sostituisci quelle due
+righe con:
 
 ```
  * `key`: la stagione non basta più. Un giocatore ha al più un acquisto **vivo**
@@ -7285,13 +9494,13 @@ capoverso con:
  * agosto congelata nello svincolo, quella di gennaio di chi se l'è ripreso — e
  * le due possono coincidere in tutto: il pavimento di chi ricompra un giocatore
  * che aveva già è esattamente la cifra che aveva pagato, quindi stessa
- * stagione, stessa squadra, stesso prezzo. Nemmeno i tre campi insieme sarebbero
- * unici; la posizione lo è, e questa lista non viene mai riordinata sul posto —
- * `byPlayerNewestFirst` la ricostruisce a ogni giocatore. Le due righe escono
- * nell'ordine in cui i fatti sono successi, agosto prima.
+ * stagione, stessa squadra, stesso prezzo, e nemmeno i tre campi insieme
+ * sarebbero unici. La posizione lo è, e questa lista non viene mai riordinata
+ * sul posto — `byPlayerNewestFirst` la ricostruisce a ogni giocatore. Le due
+ * righe escono nell'ordine in cui i fatti sono successi, agosto prima.
 ```
 
-e la riga 46:
+e la riga 48:
 
 ```tsx
       {rows.map((r, i) => (
@@ -7299,38 +9508,54 @@ e la riga 46:
 ```
 
 ```bash
-npm run typecheck && npm run lint && npm test 2>&1 | tail -4
+npm run typecheck && npm run lint && npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
 ```
 
-Atteso: verde, `Tests  469 passed (469)`.
+Esito atteso: verde tutte e tre, e il totale è `N+5`.
 
 - [ ] **Passo 17: rileggi la tua modifica come se fosse di un altro**
 
-Tre controlli che costano un minuto e prendono i difetti che il typecheck non vede.
+Quattro controlli che costano un minuto e prendono i difetti che il typecheck non vede.
 
 Uno: nessuna delle sei sedi è rimasta indietro.
 
 ```bash
 grep -n "budget - spent\|budget - state.credits\|row.budget -" src/main/services/auction.ts
-grep -rn "found.spent" src/main/services/comparison.ts
+grep -n "found.spent" src/main/services/comparison.ts
+grep -n "orderBy" src/main/services/price-history.ts
 ```
 
-Atteso: **nessuna riga** dal primo comando (`creditsOf` ha preso il posto della sottrazione e
-`spent` non è più un derivato); dal secondo, solo la riga `found.spent + found.sunk`.
+Esito atteso: **nessuna riga** dal primo (`creditsOf` ha preso il posto della sottrazione e `spent`
+non è più un derivato); dal secondo, **una sola** riga, `found.spent + found.sunk`; dal terzo, **una
+sola** riga, quella dell’elenco delle annate precedenti — se ce ne sono due, l’`orderBy` del giunto
+è rimasto e l’ordinamento è fatto due volte in due posti che possono divergere.
 
 Due: la parola «bruciati» non è ancora arrivata a schermo, e va bene così — questo task calcola,
-non disegna. Verifica che non ci sia finita per sbaglio del testo inglese:
+non disegna.
 
 ```bash
-grep -rn "sunk\|released\|refunded" src/renderer/src --include=*.tsx
+grep -rn "\.sunk\|\.released\|\.refunded" src/renderer/src
 ```
 
-Atteso: **niente**. I lettori di quei tre campi nascono nei task delle schermate.
+Esito atteso: **niente**. I lettori dei tre campi nuovi nascono nei task delle schermate. E il
+pattern è scritto col punto davanti apposta: `released` nudo combacerebbe dentro parole più lunghe,
+che è il modo in cui un conteggio esce gonfio e nessuna delle due cifre sembra assurda.
 
-Tre: i giudizi di quantità. Rileggi i docblock che hai scritto cercando ogni frase che dice
-«sempre», «mai», «al più uno», «nessuno»: ognuna è un numero travestito da aggettivo. Le due di
-questo task sono misurate — «zero lettori di `auctionTeam.spent`» al Passo 3 e il 290% al Passo 11
-— e le altre sono citazioni di indici che si possono aprire in `schema.ts`.
+Tre: che i tre campi nuovi del contratto siano riempiti una volta sola.
+
+```bash
+grep -n "released:\|refunded:\|sunk:" src/main/services/auction.ts src/shared/contracts.ts
+```
+
+Esito atteso: tre righe in `auction.ts` (dentro `auctionState`) e tre in `contracts.ts` (dentro
+`auctionTeam`). Se in `contracts.ts` ce ne fossero sei, ne hai scritta una copia dentro
+`auctionState`, che è del Task 9.
+
+Quattro: i giudizi di quantità. Rileggi i docblock che hai scritto cercando ogni frase che dice
+«sempre», «mai», «al più uno», «nessuno», «la maggior parte»: ognuna è un numero travestito da
+aggettivo. Quelle di questo task sono misurate — i sei `.spent` del renderer al Passo 3, il 290% al
+Passo 11, l’unico `asc(` al Passo 14, le due righe dell’harness al Passo 15 — e le altre sono
+citazioni di indici che si aprono in `schema.ts`. Se ne hai scritta una nuova, misurala o toglila.
 
 - [ ] **Passo 18: il commit dei tre punti restanti**
 
@@ -7345,18 +9570,22 @@ Il prezzo di agosto non si perde piu' quando qualcuno svincola
 Il giunto pluriennale leggeva la sola tabella viva, e uno svincolo la riga la
 cancella per davvero: da quel momento «l'anno scorso 47 a Gambe Grosse»
 diventava una colonna vuota durante l'asta dell'anno dopo, senza niente che
-fallisse. Adesso legge acquisti unione svincoli, ordinati per la sequenza che lo
-svincolo tiene congelata, quindi dentro un'annata agosto viene prima di gennaio.
-Tre docblock dichiaravano che un doppione per annata non puo' esistere — il
+fallisse. Misurato coi due versi dell'harness, che sull'annata nuova rispondeva
+lista vuota e adesso risponde 47. Ora legge acquisti unione svincoli, ordinati
+in memoria per la sequenza che lo svincolo tiene congelata — due `ORDER BY` non
+ordinano un'unione — quindi dentro un'annata agosto viene prima di gennaio.
+
+Tre docblock dichiaravano che un doppione per annata non puo' esistere: il
 giunto, `groupRebuys` e la lista dei prezzi passati, che ci appoggiava sopra la
-chiave di React — e adesso dicono quale delle due righe vince e perche'.
+chiave di React di due righe che possono coincidere in tutto. Adesso dicono
+quale delle due vince e perche', e la chiave porta la posizione.
 
 La matrice della spesa somma i bruciati al totale e ai quattro reparti, o le
 righe non farebbero piu' la somma sotto gli occhi di chi guarda, e legge la
-versione che la sua intestazione dichiara invece di richiedere «l'ultima».
-`planTotals` resta la sottrazione che non e' quella dei crediti, e il suo
-docblock adesso lo dice col numero misurato: passandogli i residui, il
-centrocampo uscirebbe al 290% del budget.
+versione che la sua intestazione dichiara invece di richiedere «l'ultima»:
+erano due letture indipendenti che coincidevano per accordo. `planTotals` resta
+la sottrazione che non e' quella dei crediti, e il 290% che il suo docblock
+asseriva e' stato eseguito: 0,29 col budget, 2,9 coi residui.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
@@ -7364,176 +9593,364 @@ EOF
 )"
 ```
 
-**Criterio di fine.** `npm run typecheck` e `npm run lint` verdi, `npm test` a 469, l'harness del
-Passo 15 che stampa il 47 dove il Passo 13 stampava `[]`, e i sei punti del §7 tutti visitati: tre
-cambiati, uno documentato apposta per non essere cambiato, e i due che consumavano il risultato
-senza sottrarre riportati a dire la verità.
+**Criterio di fine.** `npm run typecheck` e `npm run lint` verdi; `npm test` a `N+5` e mai sotto
+`N`; il giro delle mutazioni con cinque `uccisa` e nessuna sopravvissuta; l’harness del Passo 15 che
+stampa il 47 dove il Passo 13 stampava `[]`, e le due righe nell’ordine agosto-gennaio; e i sei
+punti del §7 tutti visitati — tre cambiati, uno verificato e misurato apposta per non essere
+cambiato, e i due che consumavano il risultato senza sottrarre riportati a dire la verità.
 
 ---
 
-### Task 8: Chi si può comprare a gennaio, e a che prezzo minimo
+### Task 9: Chi si può comprare a gennaio, e a che prezzo minimo
 
-Fin qui la finestra esiste, si apre, congela gli svincoli e li chiude. Ma l'asta
-di gennaio è ancora l'asta di agosto: `assign` compra chiunque a qualunque
-prezzo sopra il minimo dell'annata, `purchase.delete` restituisce il 100% dei
-crediti con due clic, e il pannello calcola da sé se una violazione blocca. Sono
-tre invarianti che mancano — la **29** (chi si può comprare), la **30** (a che
-prezzo minimo) e la **31** (chi rifiuta e chi avvisa) — più la **25**, che chiude
-la porta di servizio della risposta 9.
+Fin qui la finestra di riparazione esiste, si apre, congela gli svincoli e li chiude. Ma
+l'asta di gennaio è ancora l'asta di agosto: `assign` compra chiunque a qualunque prezzo
+sopra il minimo dell'annata, `purchase.delete` restituisce il 100% dei crediti con due clic,
+il pannello d'assegnazione decide da sé se una violazione blocca, e la board stampa una
+puntata massima calcolata con un minimo che non è più quello in vigore. Sono tre invarianti
+che mancano — la **29** (chi si può comprare), la **30** (a che prezzo minimo) e la **31**
+(chi rifiuta e chi avvisa) — più la **25**, che chiude la porta di servizio: cancellare un
+acquisto restituisce il prezzo intero e non lascia nessuna riga, cioè fa a mano e meglio
+quello che lo svincolo fa a metà e per iscritto.
 
-E una di queste è una **correzione**, non un'aggiunta. `handlers.ts:168` e
-`contracts.ts:59` dichiarano oggi che un giocatore uscito dal listone «nobody can
-buy one»: è falso e misurato — Paleari è stato marcato `delisted_at` il 5
-settembre 2026 alle 21:18Z e comprato il giorno dopo alle 12:59Z. `assign` non
-guarda `delistedAt` da nessuna parte (`auction.ts:419-425`). Chi progettasse
-leggendo `contracts.ts`, che è il documento del confine, concluderebbe il
-contrario di quello che il codice fa. I due commenti vanno riscritti qui, nello
-stesso task che scrive per la prima volta un divieto vero.
+E una di queste è una **correzione**, non un'aggiunta. `handlers.ts:168` e `contracts.ts:59`
+dichiarano oggi che un giocatore uscito dal listone «nobody can buy one»: è falso e misurato
+— Paleari è stato marcato `delisted_at` il 5 settembre 2026 alle 21:18Z e comprato il giorno
+dopo alle 12:59Z. `assign` non guarda `delistedAt` da nessuna parte. Chi progettasse leggendo
+`contracts.ts`, che è il documento del confine, concluderebbe il contrario di quello che il
+codice fa. I due commenti si riscrivono qui, nello stesso task che scrive per la prima volta
+un divieto vero.
+
+Questo task è anche il posto dove `auction.state` smette di essere il contratto dell'asta di
+agosto: guadagna **tre** campi — `bidMinimum`, `severity` e `repair` — e da qui in avanti
+nessun componente del renderer deduce da sé né il minimo, né la severità, né se una finestra
+è aperta. I primi due li usa già questo task; il terzo lo spedisce questo task e lo consuma
+la revisione, e non è rimandabile: senza, la schermata dell'asta di gennaio non avrebbe
+nessun modo di sapere chi ha svincolato chi e per quanto.
+
+---
 
 **File:**
-- Modifica: `src/main/services/repair.ts` — `requireBuyableInWindow`, se i task
-  precedenti non l'hanno già lasciata (Passo 1 lo accerta)
-- Modifica: `src/main/services/auction.ts:2` (import di drizzle), `:4-15`
-  (import da `@shared/domain`), `:17` (import da `@shared/types`), `:20-29`
-  (import dello schema e del servizio), `:111-116` (`auctionState`, la testa),
-  `:146` (`maxBid` della board), `:217-228` (l'oggetto di risposta),
-  `:295-318` (le guardie), `:405-449` (`assign`), `:609-625` (`purchaseOf`),
-  `:645-696` (`updatePurchase`), `:740-745` (`deletePurchase`)
-- Modifica: `src/shared/errors.ts:497` (i quattro codici, in fondo a
-  `errorMessages`, prima del `} as const`)
-- Modifica: `src/shared/contracts.ts:59` (il commento che mente),
-  `src/shared/contracts.ts:702` (i due campi nuovi di `auctionState`)
-- Modifica: `src/main/ipc/handlers.ts:165-169` (l'altra metà dello stesso
-  commento)
-- Modifica: `src/renderer/src/features/auction/AssignPanel.tsx:8` (import),
-  `:252-286` (il ternario che sparisce), `:526` (il segnaposto del prezzo)
+
+- Modifica: `src/shared/domain.ts` — `inSerieAInRepair`, subito dopo `checkPurchase`
+- Modifica: `src/shared/domain.test.ts` — un `describe` nuovo, fra quello di `checkPurchase` e
+  quello delle anomalie della rosa
+- Modifica: `src/shared/errors.ts` — l'import da `./domain` in cima (riga 14-21 su `main`) e
+  quattro codici in fondo a `errorMessages`, subito prima del `} as const`
+- Modifica: `src/main/services/repair.ts` — `requireBuyableInWindow`, in fondo al file
+- Modifica: `src/main/services/auction.ts` — gli import in cima (`:1-28` su `main`), tre
+  aiutanti nuovi in fondo alla sezione `/* ---- reading */`, `auctionState` (`:111-246`),
+  `editablePhase` e `severityOf` (`:294-321`), `assign` (`:405-449`), `purchaseOf`
+  (`:609-625`), `updatePurchase` (`:645-696`), `deletePurchase` (`:740-745`)
+- Modifica: `src/shared/contracts.ts` — il docblock di `playersByRole` (`:50-60`), i tre
+  `z.enum` della riparazione spostati sopra il banner `/* --- the auction */` (`:645`), e i
+  tre campi nuovi dentro `auctionState` (`:692-702`)
+- Modifica: `src/main/ipc/handlers.ts` — il docblock di `dataset.list` (`:163-169`)
+- Modifica: `src/renderer/src/features/auction/AssignPanel.tsx` — l'import (`:8`), il blocco
+  di `violation` (`:252-286`), il segnaposto del prezzo (`:526`)
 - Modifica: `src/renderer/src/features/review/Controls.tsx:36`
 - Modifica: `src/renderer/src/features/review/ReviewView.tsx:222` e `:225`
-- Test: nessun `*.test.ts` nuovo — le funzioni pure di questo task non esistono
-  (l'aritmetica è già in `bidBounds`, che ha i suoi test dal Task 2), e quello
-  che qui si può sbagliare vive tutto dentro una transazione. Restano verdi
-  `src/main/ipc/coverage.test.ts` (nessun canale nuovo: **72 restano 72**) e
-  `src/shared/domain.test.ts`. La prova vera è l'harness di `/prova-servizio` del
-  Passo 13, scritto **nei due versi**.
+- Test: `src/shared/domain.test.ts`, **due `it` nuovi**. Nessun canale IPC nuovo, quindi
+  `src/main/ipc/coverage.test.ts` deve restare verde **senza cambiare numero**. La prova vera
+  di tutto il resto è l'harness di `/prova-servizio` del Passo 15, eseguito **nei due versi**:
+  quello che questo task può sbagliare vive dentro una transazione, e Vitest gira su Node.
+- Temporaneo, non committato: l'harness e il TSV delle mutazioni, sotto
+  `/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad`
+
+*(I numeri di riga sono quelli di `main` prima di questa fase. I task precedenti hanno
+allungato `contracts.ts`, `errors.ts`, `auction.ts` e `domain.ts`: l'ancoraggio che conta è
+il frammento citato, non il numero.)*
+
+---
 
 **Interfacce:**
 
-*Consuma, dai task precedenti:*
-- Da `@shared/domain`: `bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds`,
-  il tipo `BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }`,
-  la firma nuova `checkPurchase(r: RosterState, role: ClassicRole, price: number, bid: BidBounds, severity: 'blocking' | 'advisory'): Violation[]`,
-  il tipo `RepairPhase` e la costante `REPAIR_PHASES`.
-- Da `@shared/types`: `RepairWindow` (i tredici campi della finestra:
-  `id, uuid, leagueId, phase, openedFrom, baseVersion, baseSequence, minBid,
-  refundStillInSerieA, refundGoneFromSerieA, openedAt, releasesClosedAt, closedAt`).
-- Da `../db/schema`: le tabelle `repairWindow` e `playerRelease` della migrazione
-  `0005`, con le colonne `repairWindow.leagueId`, `repairWindow.phase`,
-  `repairWindow.minBid`, `repairWindow.baseSequence`, `playerRelease.windowId`,
-  `playerRelease.playerId`, `playerRelease.fantaTeamId`, `playerRelease.pricePaid`,
-  `playerRelease.reason`.
-- Da `@shared/errors`: `raise`, e il messaggio `BELOW_REPURCHASE_FLOOR` con il suo
-  ramo dentro `violationMessage` (li porta il task che ha scritto la quinta
-  variante di `Violation`).
-- Dal codice di oggi: `frozen`, `maxBid`, `checkPurchase` da `@shared/domain`;
-  `and`, `eq`, `ne`, `desc`, `sql` da `drizzle-orm`; `Reader`/`Writer` come li
-  scrive `auction.ts:46-47`.
+*Consuma, dai task precedenti della fase:*
+
+- Da `@shared/domain`: `bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds`;
+  il tipo `BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }`;
+  la firma nuova `checkPurchase(r: RosterState, role: ClassicRole, price: number, bid: BidBounds, severity: 'blocking' | 'advisory'): Violation[]`;
+  `type RepairPhase` e `REPAIR_PHASES`; `type ReleaseReason` e `RELEASE_REASONS`.
+- Da `@shared/errors`: il messaggio `BELOW_REPURCHASE_FLOOR` e il suo ramo dentro
+  `violationMessage`; i codici `REPAIR_RELEASES_CLOSED` e `PLAYER_ALREADY_RELEASED`, che
+  questo task **non solleva** ma nomina in due docblock come i gemelli dal lato opposto del
+  confine.
+- Da `@shared/types`: `RepairWindow` — i tredici campi della finestra (`id, uuid, leagueId,
+  phase, openedFrom, baseVersion, baseSequence, minBid, refundStillInSerieA,
+  refundGoneFromSerieA, openedAt, releasesClosedAt, closedAt`).
+- Da `@shared/contracts`: i tre `z.enum` `REFUND_POLICY`, `REPAIR_PHASE` e `RELEASE_REASON`,
+  che questo task **sposta** (non riscrive) sopra `auctionState`.
+- Da `src/main/services/repair.ts`: `windowOf(on: Reader, leagueId: number): WindowRow | null`,
+  dove `WindowRow` è `typeof repairWindow.$inferSelect` — dentro `main` gira la **riga grezza**, e
+  `toWindow` è l'unico punto che la traduce nel tipo del confine. Non è `RepairWindow`, che è quello
+  che esce dal contratto
+  e `requireReleasePhase`.
+- Da `src/main/db/schema.ts`: le tabelle `repairWindow` e `playerRelease` della migrazione
+  `0005`, con le colonne `repairWindow.leagueId`, `repairWindow.phase`, `repairWindow.minBid`,
+  `repairWindow.baseSequence`, `playerRelease.windowId`, `playerRelease.playerId`,
+  `playerRelease.fantaTeamId`, `playerRelease.pricePaid`, `playerRelease.reason`,
+  `playerRelease.sequence`.
+- Dal codice di oggi: `frozen`, `maxBid`, `freeSlots`, `totalSlots`, `canStartAuction`,
+  `canTransition` da `@shared/domain`; `raise`, `DomainError`, `violationMessage` da
+  `@shared/errors`; `and`, `eq`, `ne`, `desc`, `sql` da `drizzle-orm`; `Reader`/`Writer` come
+  li scrive `auction.ts:46-47`.
 
 *Produce, per i task successivi:*
-- `auction.state` guadagna due campi: **`bidMinimum: number`** — il minimo in
-  vigore, quello della finestra finché è aperta e quello dell'annata altrimenti —
-  e **`severity: 'blocking' | 'advisory'`**, l'invariante 31. Da qui in avanti
-  **nessun componente del renderer legge più `state.league.minBid`** per
-  giudicare un prezzo, e nessuno decide da sé la severità.
-- In `src/main/services/repair.ts`: `requireBuyableInWindow(on: Reader, win: RepairWindow | null, leagueId: number, playerId: number): void`,
-  che è l'invariante 29 in una funzione sola.
-- In `src/main/services/auction.ts`, interni al file e non esportati:
-  `repairWindowOf(on, leagueId)`, `bidMinimumOf(leagueMinBid, win)`,
-  `paidByThisTeam(on, win, teamId, playerId)`, `requirePurchaseFromWindow(win, sequence)`,
-  e le due firme cambiate `editablePhase(row, win, doing)` e
-  `severityOf(status, win)`.
-- I quattro codici `PLAYER_GONE_FROM_SERIE_A`, `PURCHASE_LOCKED_BY_REPAIR`,
-  `PURCHASE_FROM_BEFORE_REPAIR`, `REPAIR_BIDDING_NOT_OPEN`.
+
+- In `src/shared/domain.ts`:
+  `export function inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean`
+  — l'invariante 29 come funzione pura, e **la sola** definizione di «è in Serie A a gennaio»
+  del progetto. Ha tre lettori: `requireBuyableInWindow` qui sotto (che è quello che rifiuta
+  davvero), e — nel task dell'asta di riparazione — il filtro dei risultati del pannello e il
+  conteggio della banda che gli sta sopra. Questo task ne rifornisce uno e non promette gli
+  altri due: li rifornisce chi li scrive.
+- In `src/main/services/repair.ts`:
+  `export function requireBuyableInWindow(on: Reader, win: RepairWindow | null, leagueId: number, playerId: number): void`,
+  scritta **in termini di `inSerieAInRepair`** e non con una seconda copia della regola.
+- `auction.state` guadagna tre campi, e tutti e tre esistono perché il renderer smetta di
+  dedurli:
+  - **`bidMinimum: number`** — il minimo in vigore: quello della finestra finché la
+    riparazione è aperta, quello dell'annata altrimenti.
+  - **`severity: 'blocking' | 'advisory'`** — l'invariante 31.
+  - **`repair: { id: number; phase: RepairPhase; baseSequence: number; releases: { playerId: number; fantaTeamId: number; teamName: string; pricePaid: number; reason: ReleaseReason }[] } | null`**
+    — la finestra **aperta** con i suoi svincoli, ognuno con la squadra che l'ha fatto. È la
+    forma da cui la revisione costruisce il contesto del pannello: il pavimento del riacquisto
+    (`pricePaid` di **quella** squadra), la popolazione comprabile (`reason` dato a
+    `inSerieAInRepair`), e il confine fra gli acquisti di gennaio e quelli di agosto
+    (`baseSequence`).
+- In `src/main/services/auction.ts`, interni al file e non esportati: `openRepairWindowOf(on, leagueId)`,
+  `bidMinimumOf(leagueMinBid, win)`, `paidByThisTeam(on, win, teamId, playerId)`,
+  `requirePurchaseFromWindow(win, sequence)`, e le due firme cambiate
+  `editablePhase(row, win, doing)` e `severityOf(status, win)`.
+- In `src/shared/errors.ts`, quattro codici: `PLAYER_GONE_FROM_SERIE_A`,
+  `PURCHASE_LOCKED_BY_REPAIR` (`{ phase: RepairPhase }`), `PURCHASE_FROM_BEFORE_REPAIR`,
+  `REPAIR_BIDDING_NOT_OPEN`.
 
 **Cosa questo task NON fa, e perché.**
 
-- **Non aggiunge `repair` a `auction.state`.** Il §11 della spec lo prevede — la
-  finestra con i suoi svincoli, perché il pannello possa chiamare `bidBounds` col
-  prezzo vero e spegnere il bottone *prima* dell'Invio. Qui il pannello chiama
-  `bidBounds(state.bidMinimum, null)`, cioè conosce il pavimento di lega e non
-  quello di riacquisto: fuori dalla finestra è esatto, dentro è **permissivo**, e
-  il servizio rifiuta per davvero con la frase giusta. È la regola 2 nel verso che
-  tollera — l'interfaccia spegne il bottone per cortesia, il servizio è l'unico a
-  decidere — e il campo che chiude il buco arriva col task della schermata di
-  riparazione, additivo su un contratto che questo task lascia pronto.
-- **Non tocca `rosterState`.** I crediti restano `budget − spesi`: il
-  «bruciato» dell'invariante 28 è del task degli svincoli, e sommarcelo qui
-  scriverebbe la stessa sottrazione in due posti.
-- **Non tocca `undo`.** L'invariante 35 (`Ctrl/Cmd+Z` sugli acquisti nati nella
-  finestra) è di un altro task: qui `undo` continua a passare da
-  `requireOpenAuction` e in `review` risponde `AUCTION_NOT_OPEN`.
-- **Non tocca i documenti.** Le invarianti 25 e 29-31 entrano nel `docs/01` §5
-  col task dei documenti, in un colpo solo e con la numerazione contata lì.
+- **Non tocca `rosterState`.** A questo punto i crediti sono **già al netto del bruciato** —
+  `rosterState` chiama `creditsOf(budget, spent, sunk)` da quando è passato il task
+  dell'aritmetica, che ti precede — e riscriverci sopra la stessa sottrazione la metterebbe in
+  due posti. Qui la si legge e basta.
+- **Non tocca `undo`.** L'invariante 35 (`Ctrl/Cmd+Z` sugli acquisti nati nella finestra) è di
+  un altro task: qui `undo` continua a passare da `requireOpenAuction` e in `review` risponde
+  `AUCTION_NOT_OPEN`.
+- **Non ridisegna `AssignPanel`.** Il pannello qui riceve `bidBounds(state.bidMinimum, null)`:
+  conosce il pavimento di lega e non quello di riacquisto. Fuori dalla finestra è esatto,
+  dentro è **permissivo**, e il servizio rifiuta per davvero con la frase giusta. È la regola 2
+  del `CLAUDE.md` nel verso che tollera. Il dato che chiude il buco — `state.repair` — lo
+  spedisce questo task; a tradurlo in una mappa `giocatore → prezzo pagato` e a passarlo al
+  pannello è la revisione, nel task dell'asta di riparazione.
+- **Non tocca i documenti.** Le invarianti 25 e 29-31 entrano nel `docs/01` §5 col task dei
+  documenti, in un colpo solo e con la numerazione contata lì.
 
 ---
 
-- [ ] **Passo 1: la ricognizione, cioè cosa i task prima hanno davvero lasciato**
+- [ ] **Passo 1: la ricognizione, e i due numeri contro cui leggerai tutto il resto**
 
-Chi esegue questo task non ha visto gli altri. Tre cose devono già esserci, e se
-mancano le scrive questo task: leggile prima di aggiungere una riga.
+Chi esegue questo task non ha visto gli altri. Prima i due numeri, perché senza averli scritti
+prima non si distingue una guardia inerte da un file che Vitest ha buttato via.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-grep -n "export function bidBounds\|export type BidBounds\|BELOW_REPURCHASE_FLOOR" src/shared/domain.ts src/shared/errors.ts
-grep -n "bid: BidBounds\|minBid: number," src/shared/domain.ts | head
-grep -n "checkPurchase(" src/main/services/auction.ts src/renderer/src/features/auction/AssignPanel.tsx
-grep -n "requireBuyableInWindow\|requireReleasePhase" src/main/services/repair.ts
+git status --porcelain
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+npm test -- src/main/ipc/coverage.test.ts 2>&1 | grep -E '^ *Tests '
+```
+
+`git status --porcelain` non deve stampare niente. **Segna i due totali** — chiamiamoli `N`
+(la suite intera) e `C` (la sola copertura dei canali): alla fine del task la suite deve dire
+**N+2**, e `C` deve essere **identico**, perché questo task non aggiunge nessun canale. Non
+scrivere numeri assoluti da nessuna parte: i task prima di questo ne hanno già aggiunti, e il
+numero assoluto giusto oggi è quello sbagliato domani.
+
+Poi la ricognizione di quello che i task precedenti devono aver lasciato:
+
+```bash
+grep -n "export function bidBounds\|export type BidBounds\|export function inSerieAInRepair" src/shared/domain.ts
+grep -n "bid: BidBounds\|export function checkPurchase" -A 6 src/shared/domain.ts | head -20
+grep -n "BELOW_REPURCHASE_FLOOR\|REPAIR_RELEASES_CLOSED\|PLAYER_ALREADY_RELEASED" src/shared/errors.ts
 grep -n "PLAYER_GONE_FROM_SERIE_A\|PURCHASE_LOCKED_BY_REPAIR\|PURCHASE_FROM_BEFORE_REPAIR\|REPAIR_BIDDING_NOT_OPEN" src/shared/errors.ts
+grep -n "export function windowOf\|export function requireReleasePhase\|requireBuyableInWindow" src/main/services/repair.ts
+grep -n "const REFUND_POLICY\|const REPAIR_PHASE\|const RELEASE_REASON\|const auctionState" src/shared/contracts.ts
+grep -n "export const repairWindow\|export const playerRelease" src/main/db/schema.ts
 ```
 
 Cosa fare con le risposte:
 
-1. **`bidBounds` e `BidBounds` devono esistere in `domain.ts`**, e `checkPurchase`
-   deve avere `bid: BidBounds` come quarto parametro. Se il quarto parametro è
-   ancora `minBid: number`, il task che doveva sdoppiarlo non è atterrato:
-   **fermati e dillo**, perché cambiarlo qui vuol dire anche riscrivere tredici
-   siti di `domain.test.ts`, che è lavoro di quel task e non di questo.
-2. **I tre chiamanti di produzione** (`auction.ts:447`, `auction.ts:695`,
-   `AssignPanel.tsx:279`) sono già stati adattati da quel task, quasi certamente
-   nella forma minima `bidBounds(row.minBid, null)`. Va bene: questo task
-   sostituisce quel `null` col prezzo vero e quel `row.minBid` col minimo della
-   finestra. Se invece li trovi ancora a `row.minBid` nudo, il file non compila e
-   il typecheck te l'ha già detto.
-3. **`requireBuyableInWindow` in `repair.ts`**: se c'è già, confronta il corpo con
-   quello del Passo 3 e **fai vincere questo**, perché l'invariante 29 è di questo
-   task e ha una forma precisa che tutte e tre le proposte della progettazione
-   avevano sbagliato (filtravano su `delisted_at` e basta). Se non c'è, il Passo 3
-   la scrive.
-4. **I quattro codici d'errore**: quelli che ci sono già si lasciano stare — ma
-   **rileggi le frasi** contro il Passo 2, perché sono citate parola per parola
-   dal §6 della spec. Quelli che mancano si aggiungono.
+1. **`bidBounds` e `BidBounds` devono esistere in `domain.ts`**, e `checkPurchase` deve avere
+   `bid: BidBounds` come quarto parametro. Se il quarto parametro è ancora `minBid: number`,
+   il task che doveva sdoppiarlo non è atterrato: **fermati e dillo**, perché cambiarlo qui
+   vuol dire riscrivere anche tredici siti di `domain.test.ts`, che è lavoro di quel task.
+2. **`inSerieAInRepair` non deve esistere**: la scrive questo task, ai Passi 2 e 3. Se c'è già,
+   qualcuno ha fatto due volte lo stesso lavoro: leggi il corpo, e se è diverso da quello del
+   Passo 3, **fai vincere questo** e salta il Passo 3.
+3. **I tre chiamanti di produzione di `bidBounds`** — `assign`, `updatePurchase`,
+   `AssignPanel.tsx` — sono stati adattati dal task del pavimento nella forma minima
+   `bidBounds(row.minBid, null)`, con un commento che dice per esteso che il `null` è
+   provvisorio e che «il task che legge gli svincoli mette qui il prezzo pagato da **questa**
+   squadra per **questo** giocatore». Quel task è questo, e i tre `null` sono il Passo 9, il
+   Passo 10 e il Passo 14. Finché ci sono, il ramo `repurchase` di `bidBounds` non nasce mai in
+   produzione: lo esercitano soltanto i test.
+4. **`windowOf` e `requireReleasePhase` devono esistere in `repair.ts`.** Se mancano, il
+   servizio della finestra e la lavagna degli svincoli non sono stati eseguiti: **fermati e
+   dillo**. Non riscriverli qui — `windowOf` legge tredici colonne e le rimappa, e una seconda
+   copia riceverebbe metà dei campi il giorno che ne nasce uno nuovo.
+5. **`REPAIR_RELEASES_CLOSED` e `PLAYER_ALREADY_RELEASED` devono già esserci** in `errors.ts`.
+   Questo task non li solleva, ma li **nomina** in due docblock come i gemelli dei propri
+   codici, e un docblock che rimanda a un codice che non esiste è la stessa affermazione di
+   completezza falsa che il `CLAUDE.md` elenca fra le trappole. Se mancano, si ferma per la
+   stessa ragione del punto 4: sono del task degli svincoli, che deve girare prima.
+6. **I quattro codici del Passo 5 non devono esistere**: se ce n'è già uno, leggi la sua frase
+   contro il Passo 5 e tieni quella del Passo 5, che è citata parola per parola dalla spec §6.
+   Aggiungerne uno doppio dentro `errorMessages` non è un merge, è un errore di compilazione.
 
-Infine, guarda se `repair.ts` importa da `auction.ts`:
+Infine, la direzione degli import fra i due servizi:
 
 ```bash
-grep -n "^import\|from '\./auction'" src/main/services/repair.ts
+grep -n "^import\|from '\./auction'" src/main/services/repair.ts | head -20
 ```
 
-Se lo importa, da questo task in poi il ciclo esiste nei due versi
-(`auction.ts` importerà `requireBuyableInWindow` da `repair.ts`). Non è un
-problema per il bundle — sono dichiarazioni di funzione, issate, e nessuno dei
-due file ha effetti al primo livello — ma è la ragione per cui il Passo 13
-importa **tutti e due** i servizi nello stesso harness: un ciclo che si rompe si
-rompe all'esecuzione, non al typecheck.
+Da questo task in poi `auction.ts` importa da `repair.ts` (`windowOf` e
+`requireBuyableInWindow`). Se `repair.ts` importasse a sua volta da `auction.ts`, il ciclo
+esisterebbe nei due versi: non è un problema per il bundle — sono dichiarazioni di funzione,
+issate, e nessuno dei due file ha effetti al primo livello — ma è la ragione per cui l'harness
+del Passo 15 importa **tutti e due** i servizi. Un ciclo che si rompe si rompe all'esecuzione,
+non al typecheck.
 
 ---
 
-- [ ] **Passo 2: i quattro codici d'errore**
+- [ ] **Passo 2: la prova che fallisce — l'invariante 29 come funzione pura**
 
-In `src/shared/errors.ts`, in fondo a `errorMessages`, subito **prima** del
-`} as const` della riga 497. Salta le voci che il Passo 1 ha trovato già scritte.
+L'invariante 29 dice quale insieme si compra dentro la finestra: **chi è in Serie A a gennaio
+e non è di nessuno**, dove «in Serie A» è la **ragione confermata** dove esiste e
+`player.delisted_at IS NULL` dove non c'è nessuno svincolo.
 
-Prima, l'import in cima al file guadagna un tipo — `RepairPhase` viene da
-`./domain`, che questo file già importa (riga 14-21):
+In `src/shared/domain.test.ts`, fra il `})` che chiude
+`describe('il controllo di un acquisto, documento 6 §4', …)` e il
+`describe('le anomalie di una rosa in revisione, documento 2 §4.10', …)`:
+
+```ts
+describe('chi è in Serie A a gennaio, invariante 29', () => {
+  /**
+   * I quattro casi sono 2×2 e non tre: la conferma vince in tutti e due i versi,
+   * ed è il punto dell'invariante. Con un verso solo provato, la metà che la
+   * spec §5 chiama «una correzione e non un'aggiunta» resterebbe scoperta.
+   */
+  it('senza svincolo decide il listone', () => {
+    expect(inSerieAInRepair(false, null)).toBe(true)
+    expect(inSerieAInRepair(true, null)).toBe(false)
+  })
+
+  it('con uno svincolo decide la ragione confermata, anche contro il listone', () => {
+    expect(inSerieAInRepair(true, 'still_in_serie_a')).toBe(true)
+    expect(inSerieAInRepair(false, 'gone_from_serie_a')).toBe(false)
+  })
+})
+```
+
+Aggiungi `inSerieAInRepair` all'import da `./domain` in cima al file, in ordine alfabetico fra
+`groupRebuys` e `lineageThreads`.
+
+```bash
+npm test -- src/shared/domain.test.ts 2>&1 | tail -20
+```
+
+Esito atteso: **rosso**, e per un errore di *tipo* — `inSerieAInRepair` non esiste. Leggilo e
+vai avanti: è la forma che prende qui il «prima il test» del documento 6.
+
+---
+
+- [ ] **Passo 3: la funzione, e il totale che sale di due**
+
+In `src/shared/domain.ts`, subito dopo `checkPurchase` e prima del docblock di
+`rosterAnomalies`:
+
+```ts
+/**
+ * Invariante 29: chi si può comprare dentro la finestra di riparazione.
+ *
+ * «In Serie A a gennaio» ha due fonti che possono dire il contrario l'una
+ * dell'altra, e la conferma dell'utente vince **in tutti e due i versi**. Un
+ * giocatore che qualcuno ha svincolato dichiarando «non è più in Serie A» non si
+ * ricompra nemmeno se il listone di gennaio è in ritardo e lo porta ancora; uno
+ * svincolato come «resta in Serie A» si ricompra anche se il listone lo ha già
+ * tolto. Il listone decide solo dove nessuno ha svincolato niente.
+ *
+ * Era il difetto comune alle tre proposte della progettazione: filtravano tutte
+ * su `delisted_at`, e su quello la conferma dell'utente avrebbe spostato i
+ * **crediti** e non la **disponibilità**. Il gesto che chiede all'utente di
+ * confermare esiste proprio perché il listone può sbagliarsi: qui è dove quella
+ * conferma serve a qualcosa.
+ *
+ * Qui e non nel servizio perché i lettori sono più d'uno e stanno in due
+ * processi. Il primo è `requireBuyableInWindow` in `src/main/services/repair.ts`,
+ * che è quello che rifiuta davvero; gli altri stanno nel pannello
+ * d'assegnazione, che deve filtrare i risultati e contare la banda sopra la
+ * lista con la **stessa** popolazione, o mostrerebbe un giocatore che l'Invio
+ * poi rifiuta.
+ *
+ * Il primo argomento è ignorato quando il secondo c'è, ed è voluto: chi chiama
+ * per una riga di svincolo passa `false` e non il `delisted` vero, così chi
+ * legge la chiamata non crede che il listone abbia voce in capitolo.
+ */
+export function inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean {
+  return released === null ? !delisted : released === 'still_in_serie_a'
+}
+```
+
+`ReleaseReason` è già importata in questo file? No: è **definita** in questo file, dal task
+delle tre funzioni dei soldi. Non aggiungere nessun import — `domain.ts` è puro e questo task
+non gli aggiunge dipendenze.
+
+```bash
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Esito atteso: verde, e il totale è **N+2**. Se è salito di meno, o è calato, il file di test
+non ha compilato: guarda il totale, non solo i falliti.
+
+---
+
+- [ ] **Passo 4: rompila apposta**
+
+```
+/muta src/shared/domain.ts
+```
+
+Il TSV delle mutazioni, nella cartella temporanea della sessione — le tre righe sono
+`descrizione`, una **tabulazione vera**, e l'espressione per `perl -0pi -e`:
+
+```bash
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad
+cat > "$SCRATCH/mutazioni-29.tsv" <<'EOF'
+la conferma è rovesciata	s/released === 'still_in_serie_a'/released !== 'still_in_serie_a'/g
+la conferma non conta, decide sempre il listone	s/return released === null \? !delisted : released === 'still_in_serie_a'/return !delisted/g
+il listone è rovesciato	s/released === null \? !delisted/released === null ? delisted/g
+EOF
+```
+
+Il `/g` non è decorativo: senza, `perl -0pi -e` sostituisce la **prima** occorrenza, e in
+questo file la prima è quasi sempre dentro un docblock che cita il valore che spiega — la
+mutazione non avviene, i test passano, e lo strumento la riporta come sopravvissuta.
+
+```bash
+bash .claude/skills/muta/muta.sh src/shared/domain.ts "$SCRATCH/mutazioni-29.tsv" src/shared/domain.test.ts
+```
+
+Tutte e tre devono uscire **`uccisa`**. Se la seconda sopravvive, il caso che manca è il verso
+che il Passo 2 chiama «la conferma vince anche contro il listone»: senza quello, una funzione
+che ignora del tutto lo svincolo passa i test. Se una esce `ESPRESSIONE NON APPLICATA`, il
+`perl` non ha combaciato e la mutazione non è mai avvenuta — non è una guardia inerte, è una
+prova non eseguita; conta prima le occorrenze con `grep -c`.
+
+---
+
+- [ ] **Passo 5: i quattro codici d'errore**
+
+In `src/shared/errors.ts`, prima l'import in cima al file (riga 14-21 su `main`), che guadagna
+un tipo. Se `RepairPhase` c'è già perché un task precedente ce l'ha messa, lascia la riga
+com'è:
 
 ```ts
 import {
@@ -7547,10 +9964,11 @@ import {
 } from './domain'
 ```
 
-Poi i quattro:
+Poi i quattro codici, in fondo a `errorMessages`, subito **prima** del `} as const`:
 
 ```ts
-  /* l'asta di riparazione — Fase 10, invarianti 25 e 29 */
+
+  /* l'asta di riparazione, le guardie dell'asta — Fase 10, invarianti 25 e 29 */
   /**
    * Invariante 29: a gennaio si compra chi è in Serie A a gennaio.
    *
@@ -7558,7 +9976,9 @@ Poi i quattro:
    * guardato `delisted_at`, e sul database di sviluppo un giocatore marcato il 5
    * settembre è stato comprato il 6. Fuori da una finestra di riparazione resta
    * così, ed è voluto — l'invariante 10 tiene il delistato in tabella proprio
-   * perché il suo acquisto di agosto deve sopravvivergli.
+   * perché il suo acquisto di agosto debba sopravvivergli, e in revisione
+   * normale spostarlo da una squadra all'altra è esattamente quello che il
+   * documento 2 §4.10 esiste per fare.
    *
    * Constata e basta, come `PLAYER_ALREADY_OWNED`: non c'è niente da fare, e
    * l'unica azione possibile — reimportare il listone — è di due schermate e di
@@ -7566,93 +9986,88 @@ Poi i quattro:
    */
   PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: a gennaio non si compra.',
   /**
-   * Invariante 25, la risposta 9: dentro la finestra gli acquisti non si tolgono
-   * e non si correggono.
+   * Invariante 25: dentro la finestra gli acquisti non si cancellano.
    *
    * Due rami e non tre, come `DATASET_LOCKED` qui sopra, e per la stessa
    * ragione: dicono due cose diverse a chi ha in mano due gesti diversi. In
    * `release` la strada c'è ed è un'altra — si svincola, e il rimborso segue la
    * politica che la lega ha deciso; in `bidding` la strada non c'è ancora e
-   * bisogna aspettare.
+   * bisogna aspettare la fine della riparazione.
    *
    * Il terzo valore di `RepairPhase` non ha un ramo perché non arriva mai qui:
    * `editablePhase` solleva questo codice solo mentre la finestra è aperta, e
-   * una finestra `done` non vieta più niente. Una frase in più sarebbe un ramo
-   * irraggiungibile in un file che promette che ogni codice è un rifiuto vero.
+   * per quel file una finestra `done` è come una finestra che non c'è. Una
+   * frase in più sarebbe un ramo irraggiungibile in un file che promette che
+   * ogni codice è un rifiuto vero.
    */
   PURCHASE_LOCKED_BY_REPAIR: (p: { phase: RepairPhase }) =>
     p.phase === 'release'
       ? 'Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando.'
       : 'Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione.',
   /**
-   * L'altra metà dell'invariante 25, e sono due codici e non uno perché dicono
-   * due cose diverse: quello sopra parla del **gesto**, questo dell'**acquisto**.
+   * L'altra metà dell'invariante 25, e sono due codici e non uno perché parlano
+   * di due cose diverse: quello sopra del **gesto**, questo dell'**acquisto**.
    *
-   * In `bidding` correggere si può — sugli acquisti nati dentro la finestra. Su
+   * In `bidding` correggere si può, sugli acquisti nati dentro la finestra. Su
    * quelli di agosto no: cambiarne il prezzo mentre la riparazione è in corso
-   * sposterebbe i crediti che l'asta di gennaio sta spendendo, e la risposta 9
-   * dice che quella correzione aspetta.
+   * sposterebbe i crediti che l'asta di gennaio sta spendendo, e quella
+   * correzione aspetta.
    */
   PURCHASE_FROM_BEFORE_REPAIR: () =>
     'Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa.',
   /**
-   * Il gemello di `REPAIR_RELEASES_CLOSED`, dal lato opposto del confine della
-   * risposta 7.
+   * Il gemello di `REPAIR_RELEASES_CLOSED`, dal lato opposto dello stesso
+   * confine.
    *
    * Quello dice «gli svincoli sono chiusi: adesso si compra» a chi svincola
    * troppo tardi; questo dice a chi compra troppo presto che manca un passo, e
-   * lo nomina. Senza, un `assign` in fase `release` cadrebbe su `AUCTION_NOT_OPEN`
-   * — che in revisione è falso, l'asta non è «non aperta», è un'altra.
+   * lo nomina. Senza, un `assign` in fase `release` cadrebbe su
+   * `AUCTION_NOT_OPEN` — che in revisione è falso: l'asta non è «non aperta», è
+   * un'altra.
    */
   REPAIR_BIDDING_NOT_OPEN: () =>
     'Gli svincoli sono ancora aperti: chiudili prima di comprare.',
 ```
 
+L'apostrofo è quello tipografico ’ (U+2019), come tutto il file.
+
 Controlla che i codici siano quelli e che nessuno sia doppio:
 
 ```bash
-node --input-type=module -e "
-const src = (await import('node:fs')).readFileSync('src/shared/errors.ts','utf8')
-const codes = [...src.matchAll(/^  ([A-Z][A-Z0-9_]+): \(/gm)].map(m => m[1])
-console.log('codici:', codes.length, ' doppi:', codes.filter((c,i)=>codes.indexOf(c)!==i))
-"
+npx tsx -e "void import('/home/edoardocicognani/Code/fanta-help/src/shared/errors').then((m) => { const k = Object.keys(m.errorMessages); console.log('codici:', k.length, ' doppi:', k.filter((c, i) => k.indexOf(c) !== i)) })"
 ```
 
-Il conteggio dei codici sale di quattro rispetto a quello che c'era prima di
-questo passo. Non scriverlo come numero assoluto da nessuna parte: gli altri
-task della fase ne aggiungono altri nove, e il totale della fase lo conta il task
-dei documenti.
+Esito atteso: `doppi: []`, e il conteggio sale di quattro rispetto a prima di questo passo.
+Non scriverlo come numero assoluto da nessuna parte: gli altri task della fase ne aggiungono
+altri, e il totale della fase lo conta il task dei documenti.
 
 ---
 
-- [ ] **Passo 3: `requireBuyableInWindow`, cioè l'invariante 29 in una funzione**
+- [ ] **Passo 6: `requireBuyableInWindow`, cioè l'invariante 29 in una guardia**
 
-In `src/main/services/repair.ts`, accanto all'altra guardia condivisa
-(`requireReleasePhase`). Se il file la contiene già in forma diversa, **questa
-sostituisce quella**: la regola è la correzione che la progettazione ha fatto a
-tutte e tre le proposte.
+In `src/main/services/repair.ts`, in fondo al file, dopo `requireReleasePhase`.
 
 ```ts
 /**
  * Chi si può comprare dentro la finestra — invariante 29.
  *
- * «In Serie A a gennaio» è la **ragione confermata** dove esiste, e
- * `player.delisted_at IS NULL` dove non c'è nessuno svincolo. Nell'ordine
- * conta: la conferma vince, il listone decide solo dove nessuno ha confermato
- * niente.
+ * La regola non è qui: è `inSerieAInRepair` in `shared/domain.ts`, e questa
+ * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione dà la
+ * stessa risposta chiamando la stessa funzione sui dati che ha già in memoria, e
+ * due implementazioni della stessa popolazione sono due popolazioni: quella che
+ * decide cosa mostrare e quella che decide cosa accettare divergerebbero al
+ * primo che ne cambia una.
  *
- * Tutte e tre le proposte della progettazione filtravano su `delisted_at` e
- * basta, e su quello la conferma dell'utente avrebbe spostato i **crediti** e
- * non la **disponibilità**: un giocatore confermato «non c'è più» sarebbe
- * rimasto comprabile se il listone di gennaio è in ritardo, e uno confermato «c'è
- * ancora» sarebbe sparito se il listone lo ha già tolto. Il gesto 5 chiede
- * all'utente di confermare proprio perché il listone può sbagliarsi: qui è dove
- * quella conferma serve a qualcosa.
+ * Le due chiamate sotto sono l'ordine dell'invariante: la conferma vince, e il
+ * listone decide solo dove nessuno ha confermato niente. La riga di svincolo
+ * riceve `false` come primo argomento e non il `delisted` vero — la funzione lo
+ * ignorerebbe comunque, ma passarglielo farebbe credere il contrario a chi legge.
  *
- * Fuori dalla finestra non dice niente. È voluto: l'invariante 10 tiene in
- * tabella il delistato perché l'acquisto di agosto gli sopravviva, e in
- * revisione normale spostare un delistato da una squadra all'altra è
- * esattamente quello che il §4.10 esiste per fare.
+ * Fuori dalla finestra non dice niente, e nemmeno con una finestra chiusa: chi
+ * chiama passa `null` in tutti e due i casi. È voluto — l'invariante 10 tiene in
+ * tabella il delistato perché l'acquisto di agosto gli sopravviva, e in revisione
+ * normale spostare un delistato da una squadra all'altra è precisamente quello
+ * che il documento 2 §4.10 esiste per fare.
  *
  * La riga di svincolo si cerca passando per la squadra e la sua annata, non per
  * la sola coppia `(window_id, player_id)`: è la stessa ragione per cui
@@ -7681,7 +10096,7 @@ export function requireBuyableInWindow(
     .get()
 
   if (released) {
-    if (released.reason === 'gone_from_serie_a') raise('PLAYER_GONE_FROM_SERIE_A')
+    if (!inSerieAInRepair(false, released.reason)) raise('PLAYER_GONE_FROM_SERIE_A')
     return
   }
 
@@ -7690,25 +10105,30 @@ export function requireBuyableInWindow(
     .from(player)
     .where(eq(player.id, playerId))
     .get()
-  if (row && row.delistedAt !== null) raise('PLAYER_GONE_FROM_SERIE_A')
+  if (row && !inSerieAInRepair(row.delistedAt !== null, null)) raise('PLAYER_GONE_FROM_SERIE_A')
 }
 ```
 
-Se `repair.ts` non ha ancora il tipo `Reader`, prendilo come lo scrive
-`auction.ts:46` — `type Reader = Pick<Db, 'select'>` — e non inventarne un
-altro. Gli import che questa funzione richiede: `and`, `eq` da `drizzle-orm`;
-`fantaTeam`, `player`, `playerRelease` da `../db/schema`; `raise` da
-`@shared/errors`; `type RepairWindow` da `@shared/types`.
+Il `row &&` non è difensivo per abitudine: un `playerId` che non esiste lo rifiuta già
+l'invariante 7 in `assign`, prima di arrivare qui, e questa guardia non deve dare una seconda
+risposta alla domanda di un'altra.
 
-Il `row &&` non è difensivo per abitudine: un `playerId` che non esiste lo
-rifiuta già l'invariante 7 in `assign`, prima di arrivare qui, e questa guardia
-non deve dare una seconda risposta alla domanda di un'altra.
+Gli import che questa funzione richiede in cima a `repair.ts`, da aggiungere a quelli che ci
+sono: `inSerieAInRepair` da `@shared/domain`; `fantaTeam` e `player` da `../db/schema` (
+`playerRelease` c'è già dal task degli svincoli); `and` da `drizzle-orm` se manca. Se il file
+non ha ancora un `type Reader`, prendilo com'è scritto in `auction.ts:46` —
+`type Reader = Pick<Db, 'select'>` — e non inventarne un altro.
+
+```bash
+npm run typecheck
+```
 
 ---
 
-- [ ] **Passo 4: le tre letture della finestra dentro `auction.ts`**
+- [ ] **Passo 7: le tre letture della finestra dentro `auction.ts`**
 
-Prima gli import. In cima a `src/main/services/auction.ts`:
+Prima gli import. In cima a `src/main/services/auction.ts`, i blocchi delle righe 4-28
+diventano:
 
 ```ts
 import {
@@ -7728,7 +10148,7 @@ import { DomainError, raise, violationMessage } from '@shared/errors'
 import type { AuctionLogEntry, AuctionState, RepairWindow } from '@shared/types'
 import type { Db } from '../db/client'
 import { log } from './log'
-import { requireBuyableInWindow } from './repair'
+import { requireBuyableInWindow, windowOf } from './repair'
 import {
   auctionLog,
   fantaTeam,
@@ -7737,32 +10157,42 @@ import {
   player,
   playerRelease,
   purchase,
-  repairWindow,
   serieATeam,
   target,
 } from '../db/schema'
 ```
 
-Poi le tre letture, in fondo alla sezione `/* ---- reading */`, subito dopo
-`rosterState` (che finisce alla riga 100) e prima del docblock di
-`auctionState`:
+Poi le tre letture, in fondo alla sezione `/* ---- reading */`, subito dopo `rosterState`
+(che finisce alla riga 100) e prima del docblock di `auctionState`:
 
 ```ts
 /**
- * La finestra di riparazione di questa annata, o `null`.
+ * La finestra di riparazione **aperta** di questa annata, o `null`.
  *
- * `idx_repair_league` è UNIQUE su `league_id`, quindi la domanda ha sempre al
- * più una risposta e non serve nessun ordinamento — invariante 21.
+ * `idx_repair_league` è UNIQUE su `league_id`, quindi la domanda ha sempre al più
+ * una risposta e non serve nessun ordinamento — invariante 21.
  *
- * Letta dentro ogni transazione che scrive e non passata dall'alto: fra il
- * momento in cui il renderer ha chiesto lo stato e quello in cui preme Invio,
- * la finestra può essere stata chiusa da un altro gesto, e `ipcMain.handle` non
+ * Una finestra `done` risponde `null`, e non è una scorciatoia: per questo file
+ * una riparazione chiusa **non è una finestra**. L'annata è tornata una revisione
+ * normale, il minimo è di nuovo quello dell'annata, cancellare e correggere si
+ * può di nuovo, e le invarianti di merito tornano avvisi. Le cinque domande che
+ * questo file pone a una finestra hanno tutte la stessa risposta su una `done`, e
+ * scrivere `phase !== 'done'` in cinque posti sarebbe una regola sola scritta
+ * cinque volte: si cambia in quattro, e il quinto continua a rifiutare per un
+ * mese senza che niente fallisca.
+ *
+ * Chi ha bisogno della riga vera, `done` compresa — lo snapshot, l'export, la
+ * schermata della riparazione — chiama `windowOf` di `repair.ts`, che è quello
+ * che questa funzione avvolge.
+ *
+ * Letta dentro ogni transazione che scrive, e non passata dall'alto: fra il
+ * momento in cui il renderer ha chiesto lo stato e quello in cui preme Invio la
+ * finestra può essere stata chiusa da un altro gesto, e `ipcMain.handle` non
  * serializza le invoke.
  */
-function repairWindowOf(on: Reader, leagueId: number): RepairWindow | null {
-  return (
-    on.select().from(repairWindow).where(eq(repairWindow.leagueId, leagueId)).get() ?? null
-  )
+function openRepairWindowOf(on: Reader, leagueId: number): RepairWindow | null {
+  const win = windowOf(on, leagueId)
+  return win !== null && win.phase !== 'done' ? win : null
 }
 
 /**
@@ -7773,35 +10203,29 @@ function repairWindowOf(on: Reader, leagueId: number): RepairWindow | null {
  * dall'invariante 16 da `auction` in poi, e cambiarlo renderebbe illegali gli
  * acquisti di agosto — per giunta viaggia dentro lo snapshot, quindi due
  * fotografie della stessa annata con minimi diversi non sarebbero nemmeno
- * rappresentabili. Il minimo della riparazione vive sulla finestra e vale
- * finché la finestra vale.
+ * rappresentabili. Il minimo della riparazione vive sulla finestra e vale finché
+ * la finestra vale.
  *
- * `done` torna al minimo dell'annata perché a riparazione chiusa l'annata è di
- * nuovo una revisione normale, e le correzioni che la risposta 9 aveva
- * rimandato si fanno alle regole di sempre.
+ * Tre chiamanti: `assign`, `updatePurchase` e `auctionState`. Il terzo è quello
+ * che conta: senza, la board stamperebbe una puntata massima calcolata col minimo
+ * dell'annata mentre il servizio rifiuta con quello della finestra.
  */
-function bidMinimumOf(
-  leagueMinBid: number,
-  win: Pick<RepairWindow, 'phase' | 'minBid'> | null,
-): number {
-  return win !== null && win.phase !== 'done' ? win.minBid : leagueMinBid
+function bidMinimumOf(leagueMinBid: number, win: RepairWindow | null): number {
+  return win?.minBid ?? leagueMinBid
 }
 
 /**
  * Quanto **questa** squadra aveva pagato il giocatore che sta ricomprando, o
  * `null` se non l'ha svincolato lei.
  *
- * È la risposta 5 dell'utente, e la parola che conta è «questa»: chi svincola
- * può ricomprarsi il suo giocatore, ma paga la cifra intera; chiunque altro
- * paga il minimo della finestra come per ogni altro. `idx_release_player` è
- * UNIQUE su `(window_id, player_id)`, quindi il filtro sulla squadra non taglia
- * fra più righe — decide se la riga che esiste è la sua.
+ * La parola che conta è «questa»: chi svincola può ricomprarsi il suo giocatore,
+ * ma paga la cifra intera; chiunque altro paga il minimo della finestra come per
+ * ogni altro. `idx_release_player` è UNIQUE su `(window_id, player_id)`, quindi
+ * il filtro sulla squadra non taglia fra più righe — decide se la riga che esiste
+ * è la sua.
  *
- * La condizione sulla fase è la stessa di `bidMinimumOf`, ed è una sola regola
- * scritta due volte perché i due numeri viaggiano separati dentro `BidBounds`:
- * il pavimento e la riserva. In fase `release` non ci arriva nessuno —
- * l'invariante 25 rifiuta prima — quindi le due condizioni si comportano uguale
- * anche dove sembrano dire cose diverse.
+ * Nessuna condizione sulla fase: `win` qui è già la finestra **aperta**, e la
+ * regola su `done` sta una volta sola in `openRepairWindowOf`.
  */
 function paidByThisTeam(
   on: Reader,
@@ -7809,7 +10233,7 @@ function paidByThisTeam(
   teamId: number,
   playerId: number,
 ): number | null {
-  if (win === null || win.phase === 'done') return null
+  if (win === null) return null
   return (
     on
       .select({ pricePaid: playerRelease.pricePaid })
@@ -7826,18 +10250,18 @@ function paidByThisTeam(
 }
 ```
 
-Se il typecheck si lamenta che `repairWindowOf` torna un oggetto con
-`phase: string` invece di `RepairPhase`, il difetto è nello schema e non qui: la
-colonna va dichiarata `text('phase', { enum: REPAIR_PHASES })` come fa `league.status`
-(`schema.ts:278`). Non metterci un cast — un cast qui spegnerebbe l'unica cosa che
-distingue la colonna dell'app da una colonna di testo qualunque.
+Se il typecheck si lamenta che `windowOf` torna un oggetto con `phase: string` invece di
+`RepairPhase`, il difetto è nello schema e non qui: la colonna va dichiarata
+`text('phase', { enum: REPAIR_PHASES })` come fa `league.status` in `schema.ts`. Non metterci
+un cast: un cast spegnerebbe l'unica cosa che distingue la colonna dell'app da una colonna di
+testo qualunque.
 
 ---
 
-- [ ] **Passo 5: `editablePhase` impara a leggere la finestra, `severityOf` anche**
+- [ ] **Passo 8: `editablePhase` impara a leggere la finestra, e `severityOf` anche**
 
-Sostituisci per intero il blocco delle due guardie, `auction.ts:297-318` — cioè
-dal docblock di `editablePhase` alla fine di `severityOf`:
+Sostituisci per intero il blocco delle due guardie in `auction.ts` — dal docblock di
+`editablePhase` alla fine di `severityOf`, che su `main` sono le righe 294-321:
 
 ```ts
 /** I tre gesti che scrivono su `purchase`, che la finestra tratta diversamente. */
@@ -7857,25 +10281,29 @@ type Writing = 'assign' | 'update' | 'delete'
  * gesti non valgono più uguale, e questa funzione è dove la differenza sta una
  * volta sola.
  *
- * - **cancellare** è chiuso in tutte e due le fasi, ed è la risposta 9 del
- *   modello: se `purchase.delete` restasse aperto restituirebbe il 100% dei
- *   crediti senza lasciare traccia, cioè due clic per aggirare la politica
- *   «metà» che la lega ha deciso — e `bidBounds` non troverebbe nessuno
- *   svincolo, quindi anche il pavimento del riacquisto tornerebbe a 1. Due clic
- *   contro due regole.
- * - **comprare** è chiuso finché gli svincoli sono aperti: è il confine della
- *   risposta 7, e il passo che lo apre è esplicito.
- * - **correggere** non è deciso qui, perché dipende da *quale* acquisto: lo
- *   dice `requirePurchaseFromWindow`, dopo che il chiamante ha letto la riga.
+ * - **cancellare** è chiuso in tutte e due le fasi. Se `purchase.delete` restasse
+ *   aperto restituirebbe il 100% dei crediti senza lasciare traccia, cioè due
+ *   clic per aggirare la politica «metà» che la lega ha deciso — e `bidBounds`
+ *   non troverebbe nessuno svincolo, quindi anche il pavimento del riacquisto
+ *   tornerebbe al minimo. Due clic contro due regole.
+ * - **comprare** è chiuso finché gli svincoli sono aperti, ed è il confine che
+ *   `REPAIR_RELEASES_CLOSED` guarda dall'altro lato: là si svincola troppo tardi,
+ *   qui si compra troppo presto.
+ * - **correggere** non è deciso qui, perché dipende da *quale* acquisto: lo dice
+ *   `requirePurchaseFromWindow`, dopo che il chiamante ha letto la riga.
  *
- * Una finestra `done` non vieta niente: la riparazione è finita e l'annata è di
- * nuovo una revisione normale, che è precisamente il gesto 9.
+ * Una finestra `done` non vieta niente, e non ha bisogno di un ramo: per questo
+ * file una riparazione chiusa è `null`, e l'annata è di nuovo una revisione.
  */
-function editablePhase(row: LeagueRow, win: RepairWindow | null, doing: Writing): 'auction' | 'review' {
+function editablePhase(
+  row: LeagueRow,
+  win: RepairWindow | null,
+  doing: Writing,
+): 'auction' | 'review' {
   if (frozen(row.status)) raise('LEAGUE_FROZEN')
   if (row.status !== 'auction' && row.status !== 'review') raise('AUCTION_NOT_OPEN')
 
-  if (win !== null && win.phase !== 'done') {
+  if (win !== null) {
     if (doing === 'delete') raise('PURCHASE_LOCKED_BY_REPAIR', { phase: win.phase })
     if (doing === 'assign' && win.phase === 'release') raise('REPAIR_BIDDING_NOT_OPEN')
   }
@@ -7887,15 +10315,17 @@ function editablePhase(row: LeagueRow, win: RepairWindow | null, doing: Writing)
  * L'altra metà dell'invariante 25: si corregge solo quello che è nato dentro la
  * finestra.
  *
- * La prova è sulla **sequenza** e non sul tempo, e non è un dettaglio: `sequence`
- * è l'ordine con cui gli acquisti sono stati scritti, `base_sequence` è quanto
- * valeva il massimo all'apertura della finestra, e fra i due numeri non c'è
- * nessun orologio da sincronizzare. In fase `release` questo rifiuta **tutto**,
- * ed è giusto: nessun acquisto può essere nato in una finestra che non ha ancora
- * aperto la sua asta, quindi la regola è una sola e vale in tutte e due le fasi.
+ * La prova è sulla **sequenza** e non sul tempo, e non è un dettaglio:
+ * `purchase.sequence` è l'ordine con cui gli acquisti sono stati scritti,
+ * `repair_window.base_sequence` è quanto valeva il massimo all'apertura della
+ * finestra, e fra i due numeri non c'è nessun orologio da sincronizzare.
+ *
+ * In fase `release` questo rifiuta **tutto**, ed è giusto: nessun acquisto può
+ * essere nato in una finestra che non ha ancora aperto la sua asta. La regola è
+ * una sola e vale in tutte e due le fasi.
  */
 function requirePurchaseFromWindow(win: RepairWindow | null, sequence: number): void {
-  if (win === null || win.phase === 'done') return
+  if (win === null) return
   if (sequence <= win.baseSequence) raise('PURCHASE_FROM_BEFORE_REPAIR')
 }
 
@@ -7918,7 +10348,7 @@ function requirePurchaseFromWindow(win: RepairWindow | null, sequence: number): 
  */
 function severityOf(
   status: LeagueRow['status'],
-  win: Pick<RepairWindow, 'phase'> | null,
+  win: RepairWindow | null,
 ): 'blocking' | 'advisory' {
   if (status === 'auction') return 'blocking'
   if (win !== null && win.phase === 'bidding') return 'blocking'
@@ -7928,19 +10358,20 @@ function severityOf(
 
 ---
 
-- [ ] **Passo 6: `assign` — la popolazione e il pavimento**
+- [ ] **Passo 9: `assign` — la popolazione e il pavimento**
 
-Tre modifiche dentro `assign` (`auction.ts:405-449`).
+Tre modifiche dentro `assign` (`auction.ts:405-449` su `main`).
 
-La prima, alla riga 415, dove oggi c'è `const phase = editablePhase(row)`:
+**La prima**, dove oggi c'è `const phase = editablePhase(row)`, subito sotto il commento
+italiano che spiega perché l'assegnazione vale anche in revisione:
 
 ```ts
-    const win = repairWindowOf(tx, input.leagueId)
+    const win = openRepairWindowOf(tx, input.leagueId)
     const phase = editablePhase(row, win, 'assign')
 ```
 
-La seconda, **subito dopo** il controllo dell'invariante 7 alla riga 425 e
-**prima** di quello dell'invariante 1 alla riga 435:
+**La seconda**, subito dopo il controllo dell'invariante 7 e **prima** del docblock
+dell'invariante 1:
 
 ```ts
     if (!chosen) raise('PLAYER_WRONG_SEASON', { season: row.seasonId })
@@ -7950,14 +10381,15 @@ La seconda, **subito dopo** il controllo dell'invariante 7 alla riga 425 e
      *
      * Dopo la 7 perché «non è più in Serie A» ha senso solo di un giocatore che
      * è di questo listone: su uno dell'anno scorso la frase giusta è l'altra.
-     * Prima della 1 perché «è già di Gambe Grosse» risponde a una domanda che
-     * qui non si pone — dentro la finestra chi è di qualcuno non è comprabile
+     * Prima della 1 perché «è già di Gambe Grosse» risponde a una domanda che qui
+     * non si pone — dentro la finestra chi è di qualcuno non è comprabile
      * comunque, e chi non c'è più in Serie A non lo è nemmeno se è libero.
      */
     requireBuyableInWindow(tx, win, input.leagueId, input.playerId)
 ```
 
-La terza, alla riga 447, dove oggi c'è la chiamata a `checkPurchase`:
+**La terza**, dove il task del pavimento ha lasciato `bidBounds(row.minBid, null)` col
+commento che dichiara il `null` provvisorio. Sostituisci quel commento e quelle due righe con:
 
 ```ts
     /**
@@ -7972,7 +10404,7 @@ La terza, alla riga 447, dove oggi c'è la chiamata a `checkPurchase`:
      * spostato in silenzio il tetto di ogni squadra del tavolo.
      *
      * `bidBounds` è la sola implementazione del pavimento, ed è la stessa che il
-     * pannello chiama per spegnere il bottone.
+     * pannello chiama per spegnere il bottone prima dell'Invio.
      */
     const bid = bidBounds(
       bidMinimumOf(row.minBid, win),
@@ -7981,15 +10413,14 @@ La terza, alla riga 447, dove oggi c'è la chiamata a `checkPurchase`:
     const violations = checkPurchase(state, role, input.price, bid, severityOf(row.status, win))
 ```
 
-Il resto di `assign` non cambia: `blocking`, `refuse`, l'insert, il log, il turno
-del draft.
+Il resto di `assign` non cambia: `blocking`, `refuse`, l'insert, il log, il turno del draft.
 
 ---
 
-- [ ] **Passo 7: `updatePurchase` — la stessa coppia, più l'acquisto di prima**
+- [ ] **Passo 10: `updatePurchase` — la stessa coppia, più l'acquisto di prima**
 
-Prima `purchaseOf` (`auction.ts:609-625`) impara a rendere la sequenza, che è
-quello su cui l'invariante 25 decide:
+Prima `purchaseOf` (`auction.ts:609-625`) impara a rendere la sequenza, che è quello su cui
+l'invariante 25 decide:
 
 ```ts
 function purchaseOf(
@@ -8015,18 +10446,18 @@ function purchaseOf(
 }
 ```
 
-Poi dentro `updatePurchase`, alle righe 651-653:
+Poi dentro `updatePurchase`, le tre righe che aprono la transazione:
 
 ```ts
     const row = requireLeague(tx, input.leagueId)
-    const win = repairWindowOf(tx, input.leagueId)
+    const win = openRepairWindowOf(tx, input.leagueId)
     const phase = editablePhase(row, win, 'update')
     const current = purchaseOf(tx, input.leagueId, input.purchaseId)
     requirePurchaseFromWindow(win, current.sequence)
 ```
 
-Poi la guardia della popolazione, **subito dopo** l'invariante 7 alla riga 667 e
-prima della 1 alla riga 676 — con `playerId`, che qui può essere quello nuovo:
+Poi la guardia della popolazione, subito dopo l'invariante 7 e prima del docblock
+dell'invariante 1 — con `playerId`, che qui può essere quello nuovo:
 
 ```ts
     if (!chosen) raise('PLAYER_WRONG_SEASON', { season: row.seasonId })
@@ -8036,82 +10467,103 @@ prima della 1 alla riga 676 — con `playerId`, che qui può essere quello nuovo
     requireBuyableInWindow(tx, win, input.leagueId, playerId)
 ```
 
-E la chiamata della riga 695:
+E la chiamata a `checkPurchase`, dove il task del pavimento ha lasciato il secondo `null`:
 
 ```ts
+    // Invariante 30, come in `assign`. Il pavimento si calcola sulla squadra **di
+    // destinazione** e sul giocatore di destinazione: spostare su un'altra
+    // squadra un giocatore che io avevo svincolato non è un mio riacquisto, e il
+    // pavimento non deve seguirlo.
     const bid = bidBounds(bidMinimumOf(row.minBid, win), paidByThisTeam(tx, win, team.id, playerId))
     const violations = checkPurchase(state, role, price, bid, severityOf(row.status, win))
 ```
 
-Il pavimento si calcola sulla squadra **di destinazione** (`team.id`, che viene da
-`fantaTeamId`, che è quello nuovo se la correzione lo cambia) e sul giocatore di
-destinazione: spostare su un'altra squadra un giocatore che io avevo svincolato
-non è un mio riacquisto, e il pavimento non deve seguirlo.
-
 ---
 
-- [ ] **Passo 8: `deletePurchase` — la porta che la risposta 9 chiude**
+- [ ] **Passo 11: `deletePurchase` — la porta che l'invariante 25 chiude**
 
-Alle righe 742-744:
+Le tre righe che aprono la transazione:
 
 ```ts
     const row = requireLeague(tx, input.leagueId)
-    const win = repairWindowOf(tx, input.leagueId)
+    const win = openRepairWindowOf(tx, input.leagueId)
     const phase = editablePhase(row, win, 'delete')
     const current = purchaseOf(tx, input.leagueId, input.purchaseId)
 ```
 
-E basta: il rifiuto lo solleva `editablePhase`, che è dove sta scritto perché.
-Il docblock di `deletePurchase` guadagna un capoverso in fondo, dopo quello che
-spiega perché il turno non si tocca:
+E basta: il rifiuto lo solleva `editablePhase`, che è dove sta scritto perché. Il docblock di
+`deletePurchase` guadagna un capoverso in fondo, dopo quello che spiega perché il turno non si
+tocca:
 
 ```
- * Dentro una finestra di riparazione questo gesto non c'è — invariante 25, la
- * risposta 9 del modello. Non è una restrizione di comodo: cancellare
- * restituisce il prezzo intero e non lascia nessuna riga, cioè fa a mano e
- * meglio quello che lo svincolo fa a metà e per iscritto.
+ * Dentro una finestra di riparazione aperta questo gesto non c'è — invariante 25.
+ * Non è una restrizione di comodo: cancellare restituisce il prezzo intero e non
+ * lascia nessuna riga, cioè fa a mano e meglio quello che lo svincolo fa a metà e
+ * per iscritto.
 ```
+
+```bash
+npm run typecheck
+```
+
+Esito atteso: **rosso**, e su `auction.ts`. `severityOf` ha cambiato firma e `auctionState` la
+chiama ancora con un argomento solo: è il Passo 12. Un typecheck verde qui vorrebbe dire che
+`auctionState` non è mai stato toccato.
 
 ---
 
-- [ ] **Passo 9: `auction.state` porta il minimo e la severità**
+- [ ] **Passo 12: `auction.state` porta il minimo, la severità e la finestra**
 
-Nel servizio, dentro `auctionState` (`auction.ts:111-116`), subito dopo
-`const slots = slotsOf(on, leagueId)`:
+**Prima il contratto**, perché è dove sta la trappola di questo passo.
 
-```ts
-  const win = repairWindowOf(on, leagueId)
-  /**
-   * Il minimo che tutta la schermata deve usare — invariante 30, seconda metà.
-   *
-   * Senza questo campo la board stamperebbe `30 · max 27` calcolando col minimo
-   * dell'annata mentre il servizio rifiuta a 15: è il difetto che tutti e tre i
-   * giudici della progettazione hanno trovato su tutte e tre le proposte. Da qui
-   * in avanti `state.league.minBid` resta nel contratto perché *è* il minimo
-   * dell'annata e il resoconto lo mostra, ma nessuno lo usa più per giudicare un
-   * prezzo.
-   */
-  const bidMinimum = bidMinimumOf(row.minBid, win)
+In `src/shared/contracts.ts` i tre `z.enum` della riparazione non stanno tutti nello stesso posto,
+e la differenza conta. **`REFUND_POLICY` e `REPAIR_PHASE` stanno già sopra `leagueSummary`**, dove
+il task della finestra li ha messi perché `leagueSummary` li usa: lì devono restare, e spostarli più
+in basso li porterebbe **sotto** il loro primo uso. L'unica che sta sotto `auctionState` è
+**`RELEASE_REASON`**, che il task dello svincolo ha messo accanto allo schema `repairWindow`.
+
+Verificalo prima di muovere qualcosa, invece di crederci:
+
+```bash
+grep -n "const REFUND_POLICY\|const REPAIR_PHASE\|const RELEASE_REASON\|const leagueSummary\|const auctionState\|the auction" src/shared/contracts.ts
 ```
 
-Poi la puntata massima della board, riga 146, che deve tenere da parte la
-**stessa** riserva che il servizio userà:
+Le tre costanti devono uscire **prima** della riga che le usa per prima. Un `const` di modulo usato
+prima della sua dichiarazione non è un avviso: è un `ReferenceError` al primo `import` del file, e
+il file lo importano il main, il preload e il renderer.
+
+Sposta la **sola** `RELEASE_REASON`, col suo docblock, subito **sopra** il
+banner `/* --------------------------------------------------------- the auction */`
+(riga 645 su `main`), sotto un banner loro:
 
 ```ts
-      maxBid: maxBid(state, bidMinimum),
+/* ---------------------- gli elenchi chiusi della riparazione, Fase 10 --- */
+
+/**
+ * Qui sopra e non accanto allo schema `repairWindow`, che sta trecento righe più
+ * in basso: `auctionState` li usa, e in un modulo un `const` letto prima della
+ * sua riga è un `ReferenceError` all'import — non un errore del compilatore. È
+ * la ragione per cui questi tre stanno da soli, staccati dallo schema che li ha
+ * portati.
+ */
+const REFUND_POLICY = z.enum(REFUND_POLICIES)
+const REPAIR_PHASE = z.enum(REPAIR_PHASES)
+const RELEASE_REASON = z.enum(RELEASE_REASONS)
 ```
 
-E i due campi nell'oggetto di risposta, subito dopo la chiusura dell'oggetto
-`league` (riga 227) e prima di `slots,`:
+Controlla che l'import in cima al file porti tutte e tre le costanti di `./domain`, e che
+nessuna delle tre `z.enum` sia rimasta dov'era:
 
-```ts
-    bidMinimum,
-    severity: severityOf(row.status, win),
-    slots,
+```bash
+grep -n "REFUND_POLICIES\|REPAIR_PHASES\|RELEASE_REASONS" src/shared/contracts.ts
+grep -c "const REFUND_POLICY = \|const REPAIR_PHASE = \|const RELEASE_REASON = " src/shared/contracts.ts
 ```
 
-Nel contratto, `src/shared/contracts.ts`, dentro `auctionState` subito dopo la
-chiusura dell'oggetto `league` (riga 702) e prima di `slots,`:
+Esito atteso: la prima riga è l'`import … from './domain'`, poi le tre `z.enum`, e il
+conteggio dice **3**. Se dice 6, hai copiato invece di spostare.
+
+Poi, dentro `auctionState`, subito dopo la chiusura dell'oggetto `league` (`}),` alla riga 702
+su `main`) e prima di `slots,`:
 
 ```ts
   /**
@@ -8120,76 +10572,190 @@ chiusura dell'oggetto `league` (riga 702) e prima di `slots,`:
    *
    * Accanto a `league.minBid` e non al posto suo, perché sono due numeri diversi
    * e tutti e due veri: quello dell'annata è congelato dall'invariante 16 e
-   * viaggia dentro lo snapshot, questo è la regola dell'asta che si sta
-   * giocando adesso. Ogni schermata che giudica un prezzo — il pannello
-   * d'assegnazione, il segnaposto del campo, le anomalie della revisione —
-   * legge questo.
+   * viaggia dentro lo snapshot, questo è la regola dell'asta che si sta giocando
+   * adesso. Ogni schermata che giudica un prezzo — il pannello d'assegnazione, il
+   * segnaposto del campo, le anomalie della revisione — legge questo.
    */
   bidMinimum: z.number().int(),
   /**
    * Se le invarianti di merito rifiutano o avvisano — invariante 31.
    *
    * Calcolata dal main una volta sola e spedita, invece di essere dedotta dallo
-   * stato in ogni componente che ne ha bisogno. Nel main è un'unione chiusa e il
-   * typecheck parla quando nasce un caso nuovo; nel renderer era un ternario su
-   * `status === 'review'` che **taceva** e cadeva su `blocking`, e con l'asta di
-   * riparazione — che vive dentro `review` e rifiuta come un'asta — sarebbe
-   * caduto dalla parte sbagliata senza che niente fallisse.
+   * stato in ogni componente che ne ha bisogno. Nel main la stessa domanda è
+   * un'unione chiusa e il typecheck parla quando nasce un caso nuovo; nel
+   * renderer era un ternario su `status === 'review'` che **taceva** e cadeva su
+   * `blocking`, e con l'asta di riparazione — che vive dentro `review` e rifiuta
+   * come un'asta — sarebbe caduto dalla parte sbagliata senza che niente
+   * fallisse.
    */
   severity: z.enum(['blocking', 'advisory']),
+  /**
+   * La finestra di riparazione **aperta**, con i suoi svincoli, o `null`.
+   *
+   * `null` anche quando la finestra esiste ed è `done`: a riparazione chiusa
+   * l'annata è di nuovo una revisione normale, e una schermata che credesse il
+   * contrario spegnerebbe bottoni che il servizio accetta.
+   *
+   * Tre campi e una lista, e ognuno risponde a una domanda che la schermata
+   * dell'asta di gennaio non può porre a nessun altro: `phase` dice se si sta
+   * ancora svincolando o si sta già comprando; `baseSequence` separa gli acquisti
+   * di gennaio da quelli di agosto senza guardare nessun orologio; ogni riga di
+   * `releases` porta il `pricePaid` **della squadra che ha svincolato**, che è
+   * l'unico modo che il pannello ha di chiamare `bidBounds` col pavimento vero
+   * invece che col minimo, e la `reason`, che è la metà dell'invariante 29 che il
+   * listone non sa.
+   *
+   * `teamName` viaggia accanto a `fantaTeamId` perché la frase che l'utente legge
+   * è «svincolato da Gambe Grosse per 47» e la lista delle squadre di questo
+   * stesso oggetto non basta a comporla senza una ricerca a ogni riga.
+   *
+   * Non c'è il rimborso: chi lo mostra è la lavagna degli svincoli, che ha il suo
+   * canale. Qui c'è quello che serve a giudicare un acquisto.
+   */
+  repair: z
+    .object({
+      id: z.number().int(),
+      phase: REPAIR_PHASE,
+      baseSequence: z.number().int(),
+      releases: z.array(
+        z.object({
+          playerId: z.number().int(),
+          fantaTeamId: z.number().int(),
+          teamName: z.string(),
+          pricePaid: z.number().int(),
+          reason: RELEASE_REASON,
+        }),
+      ),
+    })
+    .nullable(),
 ```
 
-`AuctionState` in `@shared/types` è `NonNullable<Output<'auction.state'>>`: i due
-campi arrivano da soli, e ogni lettore che non li usa continua a compilare.
+`AuctionState` in `@shared/types` è derivato da `Output<'auction.state'>`: i tre campi
+arrivano da soli, e ogni lettore che non li usa continua a compilare.
+
+**Poi il servizio.** In `auctionState` (`auction.ts:111-246`), subito dopo
+`const slots = slotsOf(on, leagueId)`:
+
+```ts
+  const win = openRepairWindowOf(on, leagueId)
+  /**
+   * Il minimo che tutta la schermata deve usare — invariante 30, seconda metà.
+   *
+   * Senza questo campo la board stamperebbe `30 · max 27` calcolando col minimo
+   * dell'annata mentre il servizio rifiuta a 15. Da qui in avanti
+   * `state.league.minBid` resta nel contratto perché *è* il minimo dell'annata e
+   * il resoconto lo mostra, ma nessuno lo usa più per giudicare un prezzo.
+   */
+  const bidMinimum = bidMinimumOf(row.minBid, win)
+
+  /**
+   * Gli svincoli della finestra aperta, con la squadra che li ha fatti.
+   *
+   * Il join su `fanta_team` serve due volte: porta il nome, e tiene la lettura
+   * dentro questa annata. Sono al più venticinque righe per squadra e la
+   * schermata le ricalcola a ogni mutazione come tutto il resto di questa
+   * risposta — è la stessa scelta che il docblock qui sopra fa per le rose.
+   */
+  const released =
+    win === null
+      ? []
+      : on
+          .select({
+            playerId: playerRelease.playerId,
+            fantaTeamId: playerRelease.fantaTeamId,
+            teamName: fantaTeam.name,
+            pricePaid: playerRelease.pricePaid,
+            reason: playerRelease.reason,
+          })
+          .from(playerRelease)
+          .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+          .where(and(eq(playerRelease.windowId, win.id), eq(fantaTeam.leagueId, leagueId)))
+          .orderBy(playerRelease.sequence)
+          .all()
+```
+
+Poi la puntata massima della board, che deve tenere da parte la **stessa** riserva che il
+servizio userà. Dove oggi c'è `maxBid: maxBid(state, row.minBid),`:
+
+```ts
+      maxBid: maxBid(state, bidMinimum),
+```
+
+E i tre campi nell'oggetto di risposta, subito dopo la chiusura dell'oggetto `league` e prima
+di `slots,`:
+
+```ts
+    bidMinimum,
+    severity: severityOf(row.status, win),
+    repair:
+      win === null
+        ? null
+        : {
+            id: win.id,
+            phase: win.phase,
+            baseSequence: win.baseSequence,
+            releases: released,
+          },
+    slots,
+```
+
+```bash
+npm run typecheck
+```
+
+Esito atteso: verde sul main, e **rosso sul renderer** — `AssignPanel.tsx` chiama ancora
+`checkPurchase` col ternario e `state.league.minBid`. È il Passo 14.
 
 ---
 
-- [ ] **Passo 10: i due commenti che dicevano il falso**
+- [ ] **Passo 13: i due commenti che dicevano il falso**
 
-`src/shared/contracts.ts`, il docblock di `playersByRole` dentro `seasonSummary`
-(righe 49-61). L'ultima frase — «Delisted players are excluded — invariant 10
-keeps them in the table with a `delisted_at`, and nobody can buy one.» — diventa:
+`src/shared/contracts.ts`, il docblock di `playersByRole` dentro `seasonSummary` (righe 50-60
+su `main`). L'ultima frase — «Delisted players are excluded — invariant 10 keeps them in the
+table with a `delisted_at`, and nobody can buy one.» — diventa:
 
 ```
-   * Delisted players are excluded, because the question this count answers is
-   * how many players the listone still offers. It is *not* a rule about buying,
-   * and it used to say it was: outside a repair window `assign` never looks at
+   * Delisted players are excluded, because the question this count answers is how
+   * many players the listone still offers. It is *not* a rule about buying, and it
+   * used to say it was: outside a repair window `assign` never looks at
    * `delisted_at` — measured, a player marked on the 5th of September was bought
    * on the 6th — and invariant 10 keeps him in the table precisely so that his
    * August purchase outlives him. The only place where being out of the listone
    * stops a purchase is invariant 29, inside the January repair window.
 ```
 
-`src/main/ipc/handlers.ts`, il docblock di `dataset.list` (righe 163-169). La
-frase «Delisted players are left out — invariant 10 keeps them in the table and
-nobody can buy one.» diventa:
+`src/main/ipc/handlers.ts`, il docblock di `dataset.list` (righe 163-169 su `main`). La frase
+«Delisted players are left out — invariant 10 keeps them in the table and nobody can buy one.»
+diventa:
 
 ```
      * Players per role and per season, in one grouped query rather than one per
      * season: the right-hand side of the first coherence check of document 2
      * §4.3. Delisted players are left out because they are no longer on offer,
      * which is what the check is comparing the slots against — not because they
-     * cannot be bought. Whether they can is invariant 29, and only inside a
-     * repair window; see the same note on `seasonSummary.playersByRole` in
-     * contracts.ts.
+     * cannot be bought. Whether they can is invariant 29, and only inside a repair
+     * window; see the same note on `seasonSummary.playersByRole` in contracts.ts.
 ```
 
-Poi verifica che la frase falsa non sopravviva da nessuna parte — e leggi il
-risultato invece di contare le righe, perché un `grep` che trova **altro** si
-legge come conferma:
+Poi verifica che la frase falsa non sopravviva da nessuna parte — e **leggi il risultato**
+invece di contare le righe, perché un `grep` che trova *altro* si legge come conferma:
 
 ```bash
 grep -rn "nobody can buy\|cannot be bought" src/ docs/
 ```
 
+Esito atteso: le sole righe sono le due appena scritte, che dicono «not because they cannot be
+bought». Nessun'altra occorrenza.
+
 ---
 
-- [ ] **Passo 11: il renderer smette di decidere**
+- [ ] **Passo 14: il renderer smette di decidere**
 
 Quattro file, cinque letture. Tutte sostituiscono `state.league.minBid` con
 `state.bidMinimum`, e una toglie un ternario.
 
-**`AssignPanel.tsx`**, l'import della riga 8:
+**`AssignPanel.tsx`**, l'import della riga 8 — se il task del pavimento ci ha già messo
+`bidBounds`, questa riga è già così:
 
 ```ts
 import { bidBounds, checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'
@@ -8228,12 +10794,14 @@ Poi sostituisci per intero il blocco delle righe 252-286 — i due docblock e la
    *
    * Il pavimento invece è quello di lega e non quello di riacquisto: `null` come
    * secondo argomento vuol dire «questo pannello non sa se questa squadra aveva
-   * svincolato questo giocatore», e dentro la finestra la cortesia è quindi
-   * permissiva — il bottone resta acceso e il servizio risponde «Gambe Grosse lo
+   * svincolato questo giocatore». Il dato per saperlo viaggia — `auction.state`
+   * porta `repair` con il prezzo pagato di ogni svincolo — ma tradurlo in una
+   * mappa e passarlo qui è della vista che monta questo pannello in revisione,
+   * non di questo file. Fino ad allora la cortesia dentro la finestra è
+   * permissiva: il bottone resta acceso e il servizio risponde «Gambe Grosse lo
    * aveva pagato 47 crediti: per riprenderlo serve la stessa cifra». È la regola
-   * 2 nel verso che tollera: l'interfaccia spegne il bottone per cortesia, il
-   * servizio è l'unico a decidere. Il campo che chiude il buco è `repair` su
-   * `auction.state`, che arriva con la schermata di riparazione.
+   * 2 del CLAUDE.md nel verso che tollera — l'interfaccia spegne il bottone per
+   * cortesia, il servizio è l'unico a decidere.
    */
   const violation =
     chosen && team && priceValue !== null
@@ -8259,9 +10827,8 @@ Poi la riga 526, il segnaposto del campo prezzo:
         state.bidMinimum,
 ```
 
-**`ReviewView.tsx`**, righe 222 e 225 — la chiamata e la dipendenza del `useMemo`,
-che vanno cambiate insieme o l'elenco delle anomalie si ricalcola col numero
-vecchio:
+**`ReviewView.tsx`**, righe 222 e 225 — la chiamata e la dipendenza del `useMemo`, che vanno
+cambiate insieme o l'elenco delle anomalie si ricalcola col numero vecchio:
 
 ```tsx
         rosterAnomalies(
@@ -8272,44 +10839,57 @@ vecchio:
     [state.teams, state.slots, state.bidMinimum],
 ```
 
-Infine controlla che non ne sia rimasta nessuna — e guarda il risultato, perché
-le tre occorrenze che restano in `Wizard.tsx` e `LeagueView.tsx` sono legittime:
-lì `minBid` è la **regola dell'annata** che si sta impostando, non un prezzo da
-giudicare.
+La completabilità si misura sul minimo che vale **adesso**: con la finestra aperta a minimo 5,
+una squadra con 4 crediti e uno slot libero non è a posto, e con `league.minBid` il pannello
+direbbe di sì mentre il servizio dice di no.
+
+Infine la sonda, che qui è netta perché cerca il **percorso** e non il nome:
 
 ```bash
-grep -rn "league.minBid\|bidMinimum" src/renderer/src
+grep -rn "state.league.minBid" src/renderer/src
+grep -rn "state.bidMinimum" src/renderer/src
 ```
 
-Attese: `PlayersView.tsx:342` e `LeagueView.tsx:154/280/283` e `Wizard.tsx` con
-`league.minBid` (l'annata), e `bidMinimum` nei quattro file di questo passo.
+Esito atteso: la prima **nessuna riga**; la seconda cinque, nei quattro file di questo passo.
+Le occorrenze di `league.minBid` che restano — `PlayersView.tsx:342`, `LeagueView.tsx:154` e
+`:280`, e il wizard — sono legittime e vengono da `league.get`, non da `auction.state`: lì
+`minBid` è la **regola dell'annata** che si sta impostando, non un prezzo da giudicare.
 
 ---
 
-- [ ] **Passo 12: il typecheck e i test**
+- [ ] **Passo 15: il typecheck e i test**
 
 ```bash
-npm run typecheck && npm test
+npm run typecheck && npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
 ```
 
-Attese: typecheck pulito; i test verdi con lo **stesso totale** di prima del task
-— nessun file di test è cambiato, quindi un totale più basso vuol dire un file
-scartato per un errore di sintassi, non una prova in meno. `coverage.test.ts`
-deve restare verde da sola: questo task non aggiunge nessun canale, e se si
-lamenta è perché un import ha tirato dentro `electron` passando per `repair.ts`.
+Attese: typecheck pulito; i test verdi a **N+2**, cioè i due `it` del Passo 2 e nient'altro.
+Un totale più basso di N non è una prova in meno: è un file che non compila e che Vitest ha
+buttato via.
+
+```bash
+npm test -- src/main/ipc/coverage.test.ts 2>&1 | grep -E '^ *Tests '
+```
+
+Deve dire **C**, identico al Passo 1: questo task non aggiunge nessun canale. E deve essere
+verde da sola — se si lamenta, è perché la catena
+`coverage.test.ts → handlers.ts → auction.ts → repair.ts` ha tirato dentro `electron` o
+`better-sqlite3`, e allora il difetto è un import nuovo in `repair.ts`, non il test.
 
 ---
 
-- [ ] **Passo 13: l'harness, e poi lo stesso harness col codice rotto**
+- [ ] **Passo 16: l'harness, e poi lo stesso harness col codice rotto**
 
-Copia il modello:
+I test girano su Node e non possono toccare il database: quello che questo task può sbagliare
+vive tutto dentro una transazione. Copia il modello:
 
 ```bash
 SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/2772f9bb-2d4b-4d3c-a8b7-d5e7ca4208da/scratchpad
 cp .claude/skills/prova-servizio/harness.ts "$SCRATCH/riparazione.ts"
 ```
 
-Scrivi in fondo, al posto delle righe segnaposto:
+Scrivi in fondo, al posto delle righe segnaposto (togli i `void P` e compagni, che servono
+solo a far compilare il modello vuoto):
 
 ```ts
 import { createLeague } from '/home/edoardocicognani/Code/fanta-help/src/main/services/league'
@@ -8321,8 +10901,9 @@ import {
   startAuction,
   updatePurchase,
 } from '/home/edoardocicognani/Code/fanta-help/src/main/services/auction'
-// Importato anche se non lo chiamo direttamente: se `repair.ts` e `auction.ts`
-// si importano a vicenda, il ciclo si rompe qui e non al typecheck.
+// Importato anche se non lo chiamo direttamente: `auction.ts` importa da
+// `repair.ts`, e se `repair.ts` importasse a sua volta da `auction.ts` il ciclo
+// si romperebbe qui, all'esecuzione, e non al typecheck.
 import { requireBuyableInWindow } from '/home/edoardocicognani/Code/fanta-help/src/main/services/repair'
 void requireBuyableInWindow
 
@@ -8351,8 +10932,8 @@ const squadre = conn
 const MIA = squadre[0].id
 const ALTRA = squadre[1].id
 
-// Quattro attaccanti e due difensori: servono giocatori liberi su cui provare la
-// popolazione, non solo quello svincolato.
+// Cinque giocatori: servono anche quelli liberi su cui provare la popolazione,
+// non solo quello svincolato.
 const BOMBER = player('2026-27', 1, 'Bomber', 'A')
 const LIBERO = player('2026-27', 1, 'Libero', 'A')
 const SPARITO = player('2026-27', 1, 'Sparito', 'A')
@@ -8366,11 +10947,13 @@ closeAuction({ leagueId: lega.id }, db, ME)
 
 /* --------------------------------------------------- la finestra a mano */
 // Scritta con SQL e non con `repair.open`, che pretende una versione
-// cristallizzata (invariante 22): qui la finestra è il fissato, non la cosa da
-// provare, e i suoi timbri devono soddisfare `repair_window_phase_times`.
+// cristallizzata: qui la finestra è il fissato, non la cosa da provare, e i suoi
+// timbri devono soddisfare il CHECK `repair_window_phase_times`.
 function apriFinestra(fase: 'release' | 'bidding' | 'done', minBid: number): number {
   const seq = (
-    conn.prepare('select coalesce(max(sequence),0) as n from purchase where league_id = ?').get(lega.id) as any
+    conn
+      .prepare('select coalesce(max(sequence),0) as n from purchase where league_id = ?')
+      .get(lega.id) as any
   ).n
   const now = Date.now()
   conn
@@ -8400,10 +10983,12 @@ function fase(windowId: number, nuova: 'release' | 'bidding' | 'done'): void {
     .run(nuova, nuova === 'release' ? null : now, nuova === 'done' ? now : null, windowId)
 }
 
-/** Quello che farà `repair.release`: congela la riga e cancella l'acquisto. */
+/** Quello che fa `repair.release`: congela la riga e cancella l'acquisto. */
 function svincola(windowId: number, playerId: number, reason: string): void {
   const p = conn
-    .prepare('select id, uuid, fanta_team_id, price, slot_role, sequence, created_at from purchase where league_id = ? and player_id = ?')
+    .prepare(
+      'select id, uuid, fanta_team_id, price, slot_role, sequence, created_at from purchase where league_id = ? and player_id = ?',
+    )
     .get(lega.id, playerId) as any
   conn
     .prepare(
@@ -8456,6 +11041,13 @@ const stato = auctionState(db, lega.id) as any
 console.log(`bidMinimum: ${stato.bidMinimum}   <- deve essere 15`)
 console.log(`severity:   ${stato.severity}     <- deve essere blocking`)
 console.log(`max della mia: ${stato.teams[0].maxBid}   <- calcolato con la riserva 15`)
+console.log(`repair.phase: ${stato.repair?.phase}  baseSequence: ${stato.repair?.baseSequence}`)
+console.log(
+  'repair.releases: ' +
+    JSON.stringify(
+      stato.repair?.releases.map((r: any) => `${r.playerId}/${r.teamName}/${r.pricePaid}/${r.reason}`),
+    ),
+)
 
 // Invariante 30, i due versi della coppia.
 prova('chi lo aveva svincolato lo ricompra sotto la cifra intera', () =>
@@ -8464,19 +11056,30 @@ prova('chi lo aveva svincolato lo ricompra sotto la cifra intera', () =>
 prova('e sotto il minimo di lega dà comunque la frase del riacquisto', () =>
   assign({ leagueId: lega.id, playerId: BOMBER, fantaTeamId: MIA, price: 3 }, db, ME),
 )
-prova('un altro lo prende al minimo della finestra', () =>
-  assign({ leagueId: lega.id, playerId: BOMBER, fantaTeamId: ALTRA, price: 15 }, db, ME).teams[1].roster.length,
+prova(
+  'un altro lo prende al minimo della finestra',
+  () =>
+    assign({ leagueId: lega.id, playerId: BOMBER, fantaTeamId: ALTRA, price: 15 }, db, ME).teams[1]
+      .roster.length,
 )
 prova('ma non sotto: è il minimo della finestra, non quello dell’annata', () =>
   assign({ leagueId: lega.id, playerId: LIBERO, fantaTeamId: ALTRA, price: 14 }, db, ME),
+)
+
+// Invariante 31: in bidding le invarianti di merito tornano bloccanti.
+prova('sforare il budget in bidding è un rifiuto, non un avviso', () =>
+  assign({ leagueId: lega.id, playerId: LIBERO, fantaTeamId: ALTRA, price: 600 }, db, ME),
 )
 
 // Invariante 29, nei due versi che la trappola richiede.
 prova('confermato «non c’è più»: rifiutato anche se nel listone c’è', () =>
   assign({ leagueId: lega.id, playerId: SPARITO, fantaTeamId: ALTRA, price: 20 }, db, ME),
 )
-prova('confermato «resta in Serie A»: comprabile anche se delistato', () =>
-  assign({ leagueId: lega.id, playerId: TORNATO, fantaTeamId: ALTRA, price: 20 }, db, ME).teams[1].roster.length,
+prova(
+  'confermato «resta in Serie A»: comprabile anche se delistato',
+  () =>
+    assign({ leagueId: lega.id, playerId: TORNATO, fantaTeamId: ALTRA, price: 20 }, db, ME).teams[1]
+      .roster.length,
 )
 conn.prepare('update player set delisted_at = ? where id = ?').run(Date.now(), LIBERO)
 prova('delistato e mai svincolato da nessuno: rifiutato dal listone', () =>
@@ -8492,8 +11095,11 @@ prova('cancellare durante l’asta di riparazione', () =>
 prova('correggere un acquisto di agosto', () =>
   updatePurchase({ leagueId: lega.id, purchaseId: vecchio, price: 31 }, db, ME),
 )
-prova('correggere un acquisto nato nella finestra', () =>
-  updatePurchase({ leagueId: lega.id, purchaseId: nuovo, price: 16 }, db, ME).teams[1].roster[0].price,
+prova(
+  'correggere un acquisto nato nella finestra',
+  () =>
+    updatePurchase({ leagueId: lega.id, purchaseId: nuovo, price: 16 }, db, ME).teams[1].roster[0]
+      .price,
 )
 
 fase(W, 'release')
@@ -8506,7 +11112,9 @@ prova('cancellare mentre gli svincoli sono aperti — l’altro ramo della frase
 
 fase(W, 'done')
 const chiusa = auctionState(db, lega.id) as any
-console.log(`a riparazione chiusa — bidMinimum: ${chiusa.bidMinimum} (1), severity: ${chiusa.severity} (advisory)`)
+console.log(
+  `a riparazione chiusa — bidMinimum: ${chiusa.bidMinimum} (1), severity: ${chiusa.severity} (advisory), repair: ${chiusa.repair} (null)`,
+)
 prova('a riparazione chiusa si cancella di nuovo', () => {
   deletePurchase({ leagueId: lega.id, purchaseId: vecchio }, db, ME)
   return 'cancellato'
@@ -8519,42 +11127,55 @@ Lancia:
 bash .claude/skills/prova-servizio/run.sh "$SCRATCH/riparazione.ts"
 ```
 
-Attese, riga per riga: `bidMinimum: 15`, `severity: blocking`; il riacquisto a 20
-e a 3 rifiutati tutti e due con **`BELOW_REPURCHASE_FLOOR`** e la frase «Gambe
-Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra» — mai
-`BELOW_MIN_BID`, che sarebbe due minimi in gara sullo stesso rifiuto; l'altra
-squadra che lo prende a 15 e viene respinta a 14 con `BELOW_MIN_BID` «La puntata
-minima è 15»; `PLAYER_GONE_FROM_SERIE_A` sul confermato e sul delistato,
-**acquisto riuscito** sul delistato che l'utente ha confermato in Serie A;
-`PURCHASE_LOCKED_BY_REPAIR` con le due frasi diverse nelle due fasi;
-`PURCHASE_FROM_BEFORE_REPAIR` sull'acquisto di agosto e correzione riuscita su
-quello di gennaio; e alla fine `bidMinimum: 1`, `severity: advisory`,
-cancellazione riuscita.
+Attese, riga per riga:
 
-**Poi il verso rotto, che è quello che vale.** Un harness eseguito in un verso
-solo stampa i numeri giusti anche col codice rotto, e qui ci sono tre cose
-indipendenti da rompere:
+- `bidMinimum: 15`, `severity: blocking`, `repair.phase: bidding`;
+- `repair.releases` con **tre** righe, e la prima è `<BOMBER>/Gambe Grosse/47/still_in_serie_a`
+  — il nome della squadra e il prezzo pagato sono la cosa che questo campo esiste per portare;
+- il riacquisto a 20 e a 3 rifiutati **tutti e due** con `BELOW_REPURCHASE_FLOOR` e la frase
+  «Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra» — mai
+  `BELOW_MIN_BID`, che sarebbe due minimi in gara sullo stesso rifiuto;
+- l'altra squadra che lo prende a 15, e respinta a 14 con `BELOW_MIN_BID` «La puntata minima è
+  15»;
+- il rifiuto a 600 con `INSUFFICIENT_CREDITS` **bloccante**: in revisione senza finestra quello
+  sarebbe passato;
+- `PLAYER_GONE_FROM_SERIE_A` sul confermato «non c'è più» e sul delistato mai svincolato, e
+  **acquisto riuscito** sul delistato che l'utente ha confermato in Serie A;
+- `PURCHASE_LOCKED_BY_REPAIR` con le **due frasi diverse** nelle due fasi;
+- `PURCHASE_FROM_BEFORE_REPAIR` sull'acquisto di agosto, e correzione riuscita a `16` su quello
+  di gennaio;
+- in fase `release`, `REPAIR_BIDDING_NOT_OPEN` sull'acquisto — e non
+  `PLAYER_GONE_FROM_SERIE_A`, perché `editablePhase` viene prima: se esce l'altro codice,
+  l'ordine dei controlli dentro `assign` è sbagliato;
+- alla fine `bidMinimum: 1`, `severity: advisory`, `repair: null`, e la cancellazione riuscita.
 
-1. Commenta la riga `requireBuyableInWindow(tx, win, input.leagueId, input.playerId)`
-   dentro `assign` e rilancia: le due righe `PLAYER_GONE_FROM_SERIE_A` devono
-   diventare acquisti riusciti. Se restano rifiuti, sta rifiutando qualcos'altro
-   — quasi certamente gli slot pieni. Rimetti la riga.
-2. Sostituisci `paidByThisTeam(tx, win, team.id, input.playerId)` con `null` e
-   rilancia: il riacquisto a 20 deve **passare**. Se resta rifiutato, il
-   pavimento non è quello che credi. Rimetti.
-3. Nel corpo di `bidMinimumOf`, torna `leagueMinBid` sempre e rilancia: la prova
-   «respinto a 14» deve passare, e `bidMinimum` deve stampare 1 invece di 15.
-   Rimetti.
+**Poi il verso rotto, che è quello che vale.** Un harness eseguito in un verso solo stampa i
+numeri giusti anche col codice rotto. Qui ci sono quattro cose indipendenti da rompere, e ogni
+volta si rilancia, si legge, si rimette, e si rilancia una terza volta per vedere che l'uscita
+torni quella di partenza:
 
-Ogni volta rilancia una terza volta col codice rimesso, e guarda che l'uscita
-torni quella di partenza.
+1. Commenta la riga `requireBuyableInWindow(tx, win, input.leagueId, input.playerId)` dentro
+   `assign`. Le due righe `PLAYER_GONE_FROM_SERIE_A` devono diventare **acquisti riusciti**. Se
+   restano rifiuti, sta rifiutando qualcos'altro — quasi certamente gli slot pieni: cambia il
+   giocatore, non la conclusione.
+2. Sostituisci `paidByThisTeam(tx, win, team.id, input.playerId)` con `null` dentro `assign`.
+   Il riacquisto a 20 deve **passare**. Se resta rifiutato, il pavimento non è quello che credi.
+3. Nel corpo di `bidMinimumOf`, torna `leagueMinBid` sempre. La prova «respinto a 14» deve
+   passare, e `bidMinimum` deve stampare 1 invece di 15 — **due** cambiamenti, e se ne vedi uno
+   solo il campo del contratto e la guardia del servizio non stanno leggendo la stessa cosa.
+4. Nel corpo di `severityOf`, torna `'advisory'` sempre. Il rifiuto a 600 deve diventare un
+   acquisto riuscito, e da lì in poi l'uscita cambia: è il segno che l'invariante 31 non è
+   decorativa.
 
 ---
 
-- [ ] **Passo 14: il commit, in due comandi**
+- [ ] **Passo 17: il commit, in due comandi**
+
+Se il permesso viene negato su una delle due chiamate, **non è stato eseguito niente**: guarda
+`git status` prima di riprovare, o il commit successivo prende un indice vecchio.
 
 ```bash
-git add src/main/services/auction.ts src/main/services/repair.ts src/shared/errors.ts src/shared/contracts.ts src/main/ipc/handlers.ts src/renderer/src/features/auction/AssignPanel.tsx src/renderer/src/features/review/Controls.tsx src/renderer/src/features/review/ReviewView.tsx
+git add src/shared/domain.ts src/shared/domain.test.ts src/shared/errors.ts src/shared/contracts.ts src/main/services/auction.ts src/main/services/repair.ts src/main/ipc/handlers.ts src/renderer/src/features/auction/AssignPanel.tsx src/renderer/src/features/review/Controls.tsx src/renderer/src/features/review/ReviewView.tsx
 ```
 
 ```bash
@@ -8568,10 +11189,11 @@ adesso dicono quello che il codice fa: quel conteggio risponde a quanti giocator
 il listone offre ancora, e il divieto è l'invariante 29, dentro la finestra.
 
 E «in Serie A» è la ragione confermata dove esiste, non delisted_at. La conferma
-del gesto 5 deve spostare la disponibilità e non solo i crediti: senza, un
+di chi svincola deve spostare la disponibilità e non solo i crediti: senza, un
 giocatore confermato «non c'è più» resterebbe comprabile con un listone in
 ritardo, e uno confermato «c'è ancora» sparirebbe perché il listone lo ha già
-tolto.
+tolto. La regola sta in inSerieAInRepair, che è pura e ha una definizione sola:
+il servizio che rifiuta la chiama, e la chiamerà il pannello che filtra la lista.
 
 Il pavimento è bidBounds e nient'altro: assign e updatePurchase leggono
 price_paid dalla riga di svincolo di quella squadra, quindi chi svincola può
@@ -8579,11 +11201,17 @@ riprendersi il suo giocatore ma paga la cifra intera, mentre chiunque altro paga
 il minimo della finestra. Pavimento e riserva viaggiano separati perché non sono
 lo stesso numero: il quarto parametro di ieri decideva anche il tetto, misurato.
 
-auction.state porta bidMinimum e severity. Senza il primo la board stamperebbe un
-massimo calcolato col minimo dell'annata mentre il servizio rifiuta con quello
-della finestra; senza il secondo il ternario del pannello cadrebbe su advisory
-proprio mentre l'asta di riparazione rifiuta, e cadrebbe in silenzio, perché un
-ternario non ha un caso in più da coprire.
+auction.state porta bidMinimum, severity e repair. Senza il primo la board
+stamperebbe un massimo calcolato col minimo dell'annata mentre il servizio
+rifiuta con quello della finestra; senza il secondo il ternario del pannello
+cadrebbe su advisory proprio mentre l'asta di riparazione rifiuta, e cadrebbe in
+silenzio, perché un ternario non ha un caso in più da coprire; senza il terzo la
+schermata di gennaio non avrebbe nessun modo di sapere chi ha svincolato chi e
+per quanto, che è la sola informazione da cui nasce il pavimento del riacquisto.
+
+Per questo file una finestra done è una finestra che non c'è: la regola sta una
+volta sola in openRepairWindowOf, invece che in cinque guardie che si aggiornano
+in quattro.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
@@ -8593,7 +11221,7 @@ EOF
 
 ---
 
-### Task 9: L'annulla torna vivo a gennaio, e solo su quello che gennaio ha comprato
+### Task 10: L'annulla torna vivo a gennaio, e solo su quello che gennaio ha comprato
 
 L'invariante 35, e sono tre posti che oggi dicono tutti la stessa cosa sbagliata.
 Il servizio rifiuta (`undo` passa da `requireOpenAuction`, che vuole
@@ -8636,6 +11264,8 @@ oggi non è garantita stare sopra quella base.** Il Passo 6 è quello.
 - `requireUndoable(on: Reader, row: LeagueRow): { id, phase, baseSequence } | null` in `src/main/services/auction.ts`, privato al modulo. Torna la finestra quando l'annulla è quello di gennaio, `null` quando è quello dell'asta vera. `requireOpenAuction` **resta**, con `setTurn` come unico chiamante.
 - In `errors.ts`: `NOTHING_TO_UNDO_IN_REPAIR`, senza parametri.
 - Nel renderer: `ReviewView` guadagna una query su `['repair.get', leagueId]` e il primo `window.addEventListener('keydown')` della revisione. Chi aggiunge un'altra scorciatoia lì la aggancia a quell'ascoltatore invece di aprirne un secondo.
+- **E qualcuno arriva davvero dopo, sullo stesso componente: il task dell'asta di riparazione**, quello che rende il gesto 8 della spec, chiude la finestra col gesto 9 e riallinea i documenti. Monta `AssignPanel` dentro lo stesso `Table` e legge la finestra per sapere chi si può comprare, quindi eredita quattro cose da qui e non deve riscriverne nessuna: il nome **`repair` in quello scope è di questo task** — la query qui sopra — e il contesto che quel task costruisce per il pannello si chiama `repairContext`; `absorb` e `undo` sono `useCallback` **da qui**, e `undo` fa `setRefusalToken` nel `catch`, che è il rimedio alla trappola del «campo che consegna al blur»; l'ascoltatore di `keydown` è **uno solo**, e quel task lo verifica con un `grep -c` invece di aprirne un altro — due ascoltatori sullo stesso tasto farebbero due `auction.undo` per una pressione, il secondo rifiutato.
+- **Anche la riga `Ctrl/Cmd+Z` dei due elenchi è di questo task**, in tutti e due i versi: il Passo 12 riscrive la colonna «Dove» del §6 di `docs/02` e decide, per iscritto, che `SHORTCUTS` in `Reference.tsx` resta identica. Il task dell'asta di riparazione le **guarda** e non le tocca — è la lista chiusa cercata dai due lati, e il modo di sbagliarla è che due task la scrivano ognuno per conto suo.
 
 *Non* consuma, e va detto perché non è un'omissione:
 
@@ -9495,7 +12125,7 @@ niente: guarda `git status` prima di rilanciare il commit.
 
 ---
 
-### Task 10: Chi arriva a gennaio, e i due modi opposti di sbagliarlo
+### Task 11: Chi arriva a gennaio, e i due modi opposti di sbagliarlo
 
 La popolazione (c) della spec §0 — «chi nel listone di gennaio c'è e in quello di agosto non
 c'era» — è l'unica delle tre che il database non sa nominare. Le partenze hanno una colonna che
@@ -10600,707 +13230,6 @@ EOF
 Nessun trailer `Release:`. La frase nuova dell'anteprima è visibile, ma è una riga dentro un flusso
 che c'era già: il `minor` della fase arriva col commit dei gesti della riparazione, e vince
 comunque il più alto dell'intervallo.
-
----
-
-### Task 11: La quarta chiave dell'impronta, e le tre stringhe d'oro
-
-Lo snapshot è l'unica cosa che questa applicazione produce e non può più correggere, e la sua impronta esiste per una cosa sola: due persone che hanno registrato la stessa asta devono ottenere lo stesso `contentHash`. Da questo task in poi una lega può avere anche una riparazione, e la riparazione è **contenuto** — chi ha svincolato chi, per quanto, con quale politica — non un metadato di produzione. Se non entra nell'impronta, due annate che differiscono per otto svincoli si dichiarano identiche.
-
-Entra come **quarta chiave di primo livello**, `repair`, facoltativa. E il modo in cui è facoltativa è la metà delicata del task: **omessa**, mai a `null`, perché un'annata senza riparazione deve produrre la stringa di prima *carattere per carattere* — è l'invariante 33, e la prova che la regge è la stringa d'oro che sta già nel file e che questo task **non tocca**.
-
-Tre casi, non due. «Nessuna finestra», «finestra aperta e zero svincoli» e «finestra con svincoli» sono tre contenuti diversi e devono dare tre impronte diverse: una finestra con zero svincoli è uno stato legittimo — il gesto della chiusura degli svincoli lo benedice — e porta con sé `minBid` e le due politiche, che nel file non stanno da nessun'altra parte. Con due sole prove il caso di mezzo non si distinguerebbe da nessuno dei due estremi.
-
-**File:**
-- Modifica: `src/shared/snapshot.ts` — i due schemi nuovi inseriti prima di `snapshotContent` (oggi a `:82-86`), il docblock che li precede (`:73-81`), i tipi esportati (`:104-108`), il docblock e il valore di `SNAPSHOT_FORMAT_VERSION` (`:112-122`), il docblock e il corpo di `canonicalize` (`:166-191`)
-- Modifica: `src/shared/snapshot.test.ts` — il blocco di import (`:1-11`), i fissati nuovi dopo `const content` (`:68`), un `describe` nuovo fra la riga 211 e la riga 214
-- Test: `src/shared/snapshot.test.ts`
-- Temporaneo, non committato: il TSV delle mutazioni sotto `$(mktemp -d)`
-
-**Interfacce:**
-
-- Consuma, dai task precedenti che hanno scritto `src/shared/domain.ts`:
-  - `export const REFUND_POLICIES = ['all', 'half'] as const` e `export type RefundPolicy = (typeof REFUND_POLICIES)[number]`
-  - `export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const` e `export type ReleaseReason = (typeof RELEASE_REASONS)[number]`
-  - Dal codice di oggi, e già importato in testa a `src/shared/snapshot.ts`: `CLASSIC_ROLES` da `./domain`. L'import esistente è `import { CLASSIC_ROLES, type ClassicRole } from './domain'` e questo task ci aggiunge due nomi.
-  - Se `REFUND_POLICIES` o `RELEASE_REASONS` non esistono ancora, `npm run typecheck` lo dice subito e per nome: sono l'unica dipendenza esterna del task.
-
-- Produce, e i task successivi importano da `@shared/snapshot`:
-  - `export const snapshotRelease` — lo schema zod di uno svincolo dentro il file: `{ uuid, teamUuid, playerIdentityKey, playerName, playerTeam, purchaseUuid, sequence, pricePaid, refund, slotRole, reason }`
-  - `export const snapshotRepair` — `{ baseVersion, minBid, refundStillInSerieA, refundGoneFromSerieA, releases }`
-  - `export type SnapshotRelease = z.infer<typeof snapshotRelease>` e `export type SnapshotRepair = z.infer<typeof snapshotRepair>`
-  - `snapshotContent` guadagna `repair: snapshotRepair.optional()`, quindi `SnapshotContent` guadagna `repair?: SnapshotRepair` — e con lui `snapshotFile`, che è un `.extend()` di `snapshotContent`, e `snapshotDetail` in `contracts.ts:852`, che estende `snapshotSummary` con `file: snapshotFile`. Nessuno dei due va toccato: la chiave arriva da sé.
-  - `SNAPSHOT_FORMAT_VERSION = 2`
-  - `canonicalize(content: SnapshotContent): string` — stessa firma, quarta chiave dentro
-
-- **Non tocca**, e chi legge questo task non deve mettercisi:
-  - `buildContent` in `src/main/services/snapshot.ts:50-118`, che è il **produttore** della quarta chiave e legge il database. La sua regola è scritta qui sotto, nel docblock di `snapshotRepair`, perché è lì che chi la scriverà andrà a leggerla; il codice che interroga `repair_window` e `player_release` sta nel task del servizio.
-  - `snapshotReport` in `src/shared/snapshot.ts:261-319`, che l'invariante 28 farà scalare anche i crediti bruciati. Finché quel task non c'è, `left` ignora gli svincoli: è un conto incompleto, non un conto sbagliato da questo task, e i suoi nove test restano verdi perché nessuno dei loro fissati ha una finestra.
-  - `src/main/services/snapshot-io.ts`, dove `repair` dovrà viaggiare in import ed export. Il controllo di versione (`:141-143`) è già scritto nel verso giusto — `declared > SNAPSHOT_FORMAT_VERSION` — quindi con la 2 i file di settembre continuano a entrare e i file di gennaio muoiono su un'app vecchia con `SNAPSHOT_FORMAT_TOO_NEW`, che è l'unico messaggio dell'app che dice «Aggiorna Fanta Help».
-  - `docs/01` §7, dove la frase «`contentHash` copre solo `league`, `teams` e `purchases`» (riga 638) diventa falsa. Il **commento gemello** dentro `src/shared/snapshot.ts:76` invece sì, perché sta nel file che questo task modifica e citarlo alla lettera dopo la modifica sarebbe una affermazione di completezza falsa dentro un commento.
-
----
-
-- [ ] **Passo 1: aprire il file per intero e prendere la misura di partenza**
-
-Prima di scrivere, leggi `src/shared/snapshot.ts` dalla riga 1 alla 319. Serve davvero: la divisione fra questo file e il main — qui la stringa, là `sha256` — è la ragione per cui i test possono guardare l'impronta senza Node, e la si perde riscrivendo a memoria.
-
-```bash
-npm test -- src/shared/snapshot.test.ts
-```
-
-Atteso oggi: `Tests  24 passed (24)`. Segna il numero: il giro delle mutazioni lo rileggerà, e un totale che cala vuol dire un file scartato da Vitest, non una guardia inerte.
-
-```bash
-npm test
-```
-
-Atteso: `Tests  464 passed (464)` sul `main` di partenza. Se i task precedenti della fase hanno già aggiunto prove, il numero è più alto: quello che conta è che sia **verde** e che dopo questo task cresca di nove.
-
-Guarda anche chi dipende dalla versione del formato, perché nessun test la fissa a un numero e potresti crederla libera quando non lo è:
-
-```bash
-grep -rn "SNAPSHOT_FORMAT_VERSION" src/ | grep -v node_modules
-```
-
-Atteso: cinque righe — la dichiarazione, l'uso in `snapshot-io.ts:7/142/143`, quello in `snapshot.ts:9/243`, e i due test che la usano **come simbolo** (`snapshot.test.ts:128`, `workbook.test.ts:15`). Nessuno scrive `1`. Il salto a 2 non rompe niente per costruzione, ed è questa la ragione, non la fiducia.
-
-- [ ] **Passo 2: i fissati della finestra, nel file di test**
-
-In `src/shared/snapshot.test.ts`, subito dopo `const content: SnapshotContent = { league, teams, purchases }` (riga 68), aggiungi:
-
-```ts
-/* ----------------------------------------- la finestra di riparazione, §9 */
-
-/**
- * Una finestra e i suoi due svincoli, con i numeri scelti perché uno scambio si
- * veda.
- *
- * Il `CLAUDE.md` lo chiede per nome — «due campi di un fissato con lo stesso
- * valore»: uno scambio fra due campi che valgono uguale è invisibile per
- * costruzione, e qui i campi scambiabili sono parecchi. Quindi `baseVersion` è 4
- * e non 1, `minBid` è 12 e non 1 come quello della lega — sono due minimi
- * diversi apposta, e confonderli è precisamente l'errore che il §4 della spec
- * vieta — le sequenze sono 9 e 17, e i prezzi 28 e 45 non compaiono altrove nel
- * file.
- *
- * Le due politiche valgono **diverso** per la stessa ragione: con `half` e `half`
- * uno scambio fra `refundStillInSerieA` e `refundGoneFromSerieA` non cambierebbe
- * una virgola della stringa.
- *
- * Resta una sola uguaglianza, ed è voluta: sulla riga di Politano `refund` e
- * `pricePaid` valgono tutti e due 28, perché la politica `all` rimborsa per
- * definizione l'intero. Uno scambio fra quei due campi **su quella riga** questa
- * prova non lo vede; lo vede sulla riga di Zaccagni, dove 45 e 23 sono la metà
- * arrotondata al più vicino che la risposta 4 fissa — metà di 45 è 23.
- *
- * Gli svincoli sono scritti **al rovescio** rispetto all'ordine di `uuid`:
- * `f2a8` prima di `e9c4`. Con l'array già ordinato, riordinarlo sul posto non lo
- * cambia e la mutazione che toglie la copia sopravvive — è lo stesso motivo per
- * cui il fissato degli acquisti, più in basso, viene rovesciato a mano.
- */
-const releases: SnapshotRelease[] = [
-  {
-    uuid: 'f2a8',
-    teamUuid: 'bb02',
-    playerIdentityKey: 'fc-4176',
-    playerName: 'Politano',
-    playerTeam: 'Napoli',
-    purchaseUuid: 'dd55',
-    sequence: 9,
-    pricePaid: 28,
-    refund: 28,
-    slotRole: 'A',
-    reason: 'gone_from_serie_a',
-  },
-  {
-    uuid: 'e9c4',
-    teamUuid: 'aa01',
-    playerIdentityKey: 'fc-2792',
-    playerName: 'Zaccagni',
-    playerTeam: 'Lazio',
-    purchaseUuid: 'cc44',
-    sequence: 17,
-    pricePaid: 45,
-    refund: 23,
-    slotRole: 'C',
-    reason: 'still_in_serie_a',
-  },
-]
-
-const finestraVuota: SnapshotRepair = {
-  baseVersion: 4,
-  minBid: 12,
-  refundStillInSerieA: 'half',
-  refundGoneFromSerieA: 'all',
-  releases: [],
-}
-
-const conFinestraVuota: SnapshotContent = { ...content, repair: finestraVuota }
-const conSvincoli: SnapshotContent = { ...content, repair: { ...finestraVuota, releases } }
-```
-
-E aggiungi i nomi al blocco di import in testa al file, `snapshotFile` prima di `snapshotReport` e i due tipi in fondo alla lista dei `type`:
-
-```ts
-import { describe, expect, it } from 'vitest'
-import {
-  canonicalize,
-  canonicalJson,
-  hashOf,
-  snapshotFile,
-  snapshotReport,
-  SNAPSHOT_FORMAT,
-  SNAPSHOT_FORMAT_VERSION,
-  type SnapshotContent,
-  type SnapshotFile,
-  type SnapshotRelease,
-  type SnapshotRepair,
-} from './snapshot'
-```
-
-- [ ] **Passo 3: i nove test, prima del codice**
-
-Sempre in `src/shared/snapshot.test.ts`, **fra la riga 211** — la chiusura del `describe` della serializzazione canonica — e la riga 214, dove comincia `describe('l'impronta, invariante 15', …)`. Cioè: il blocco nuovo sta in mezzo ai due, con una riga vuota sopra e una sotto.
-
-```ts
-describe('la quarta chiave, la riparazione di gennaio', () => {
-  /**
-   * L'invariante 33 in due metà, e la seconda è quella che si dimentica.
-   *
-   * «L'impronta di uno snapshot copre anche gli svincoli, e un'annata senza
-   * finestra produce l'impronta di prima **byte per byte**.» La prima metà la
-   * provano le due stringhe d'oro qui sotto; la seconda la prova la stringa
-   * d'oro che sta **già** nel file, a `:181-193`, e che questo blocco non
-   * riscrive. Un test d'oro riscritto è il modo esatto in cui la proprietà che
-   * doveva difendere si perde: la nuova stringa combacia sempre con sé stessa.
-   */
-
-  /**
-   * Tre contenuti, tre impronte. Il caso di mezzo è quello che una prova a due
-   * casi non vede: una finestra aperta con zero svincoli è uno stato legittimo —
-   * il gesto che chiude gli svincoli lo benedice — e porta `minBid` e le due
-   * politiche, che nel file non stanno da nessun'altra parte. Senza questa
-   * prova, «omesso» e «vuoto» potrebbero collassare sulla stessa stringa e
-   * nessuno se ne accorgerebbe fino al primo confronto fra due macchine.
-   */
-  it('nessuna finestra, finestra vuota e finestra con svincoli sono tre stringhe diverse', () => {
-    const tre = [canonicalize(content), canonicalize(conFinestraVuota), canonicalize(conSvincoli)]
-    expect(new Set(tre).size).toBe(3)
-  })
-
-  /**
-   * `repair: undefined` e la chiave assente sono la stessa cosa, e devono
-   * restare la stessa stringa: `buildContent` può benissimo scrivere la chiave a
-   * `undefined` invece di ometterla, ed è un dettaglio di scrittura, non un
-   * contenuto diverso.
-   */
-  it('una chiave repair indefinita dà la stringa di un’annata senza riparazione', () => {
-    expect(canonicalize({ ...content, repair: undefined })).toBe(canonicalize(content))
-  })
-
-  /**
-   * La forma esatta di una finestra a zero svincoli, scritta per intero.
-   *
-   * Stessa ragione della stringa d'oro di `:181` — un'uguaglianza fra due
-   * uscite della stessa funzione prova che è deterministica, non *quale* forma
-   * produce, e la forma è il contratto. Qui in più fissa due cose che nessun
-   * confronto potrebbe fissare: che la quarta chiave si chiama `repair` e sta
-   * fra `purchases` e `teams` (le chiavi vanno in ordine alfabetico, quindi la
-   * sua posizione è una conseguenza del nome), e che `releases` esiste come
-   * array vuoto invece di sparire.
-   *
-   * Se questa riga cambia, o è un errore o è un `formatVersion` nuovo.
-   */
-  it('una finestra a zero svincoli ha esattamente questa forma', () => {
-    expect(canonicalize(conFinestraVuota)).toBe(
-      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
-        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
-        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
-        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
-        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
-        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
-        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
-        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
-        '"refundStillInSerieA":"half","releases":[]},' +
-        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
-        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
-    )
-  })
-
-  /**
-   * E la forma esatta con gli svincoli dentro, che fissa l'ordine delle undici
-   * chiavi di uno svincolo e il fatto che l'array è ordinato per `uuid` — nel
-   * fissato è scritto al contrario, quindi `e9c4` che compare prima di `f2a8` è
-   * un riordino avvenuto e non un array copiato così com'era.
-   */
-  it('una finestra con svincoli ha esattamente questa forma', () => {
-    expect(canonicalize(conSvincoli)).toBe(
-      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
-        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
-        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
-        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
-        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
-        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
-        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
-        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
-        '"refundStillInSerieA":"half","releases":[' +
-        '{"playerIdentityKey":"fc-2792","playerName":"Zaccagni","playerTeam":"Lazio",' +
-        '"pricePaid":45,"purchaseUuid":"cc44","reason":"still_in_serie_a","refund":23,' +
-        '"sequence":17,"slotRole":"C","teamUuid":"aa01","uuid":"e9c4"},' +
-        '{"playerIdentityKey":"fc-4176","playerName":"Politano","playerTeam":"Napoli",' +
-        '"pricePaid":28,"purchaseUuid":"dd55","reason":"gone_from_serie_a","refund":28,' +
-        '"sequence":9,"slotRole":"A","teamUuid":"bb02","uuid":"f2a8"}]},' +
-        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
-        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
-    )
-  })
-
-  /**
-   * L'ordine in cui il `select` restituisce gli svincoli non è un contenuto,
-   * esattamente come non lo è quello degli acquisti: due persone che hanno
-   * registrato la stessa riparazione lo hanno diverso.
-   */
-  it('gli svincoli in ordine diverso nell’array danno la stessa stringa', () => {
-    const alrovescio: SnapshotContent = {
-      ...content,
-      repair: { ...finestraVuota, releases: [...releases].reverse() },
-    }
-    expect(canonicalize(alrovescio)).toBe(canonicalize(conSvincoli))
-  })
-
-  /** `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica. */
-  it('non riordina l’array degli svincoli che gli passi', () => {
-    const comeErano = [...releases]
-    canonicalize(conSvincoli)
-    expect(releases).toEqual(comeErano)
-  })
-
-  /**
-   * Un credito, che è il passo più piccolo che esista qui, su un campo che vive
-   * **solo** dentro la quarta chiave. Senza, un `repair` che entrasse
-   * nell'impronta con metà dei campi sembrerebbe a posto: la stringa cambierebbe
-   * comunque, perché gli altri campi ci sono.
-   */
-  it('un rimborso cambiato di un credito cambia la stringa', () => {
-    const meno: SnapshotContent = {
-      ...content,
-      repair: {
-        ...finestraVuota,
-        releases: releases.map((r) => (r.uuid === 'e9c4' ? { ...r, refund: 22 } : r)),
-      },
-    }
-    expect(canonicalize(meno)).not.toBe(canonicalize(conSvincoli))
-  })
-
-  /**
-   * Facoltativa vuol dire **assente**, non `null`.
-   *
-   * Le due cose si somigliano e si comportano all'opposto: una chiave assente
-   * sparisce dalla stringa canonica, una chiave a `null` ci entra come
-   * `"repair":null` e cambia l'impronta di ogni annata senza riparazione, cioè
-   * di tutte quelle già cristallizzate. Lo schema deve dire di no, così il
-   * rifiuto arriva come `SNAPSHOT_INVALID` invece che come un'impronta che non
-   * combacia con niente.
-   */
-  it('un file senza repair resta valido, e uno con repair a null no', () => {
-    const settembre: unknown = {
-      format: SNAPSHOT_FORMAT,
-      formatVersion: 1,
-      producedBy: { instanceUuid: '9f2c', label: 'PC di Edoardo', role: 'admin' },
-      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
-      ...content,
-    }
-    expect(snapshotFile.safeParse(settembre).success).toBe(true)
-    expect(snapshotFile.safeParse({ ...(settembre as object), repair: null }).success).toBe(false)
-  })
-
-  /**
-   * Il salto di versione, e la ragione per cui un'**aggiunta** lo merita.
-   *
-   * La regola di casa è l'opposta — un campo aggiunto è additivo, il lettore lo
-   * tratta come opzionale e il numero non si muove — e qui si alza lo stesso
-   * perché `snapshotFile` non è `.strict()`: un'app della versione 1 che leggesse
-   * un file di gennaio non fallirebbe, **butterebbe via `repair` in silenzio** e
-   * scriverebbe nel database la fotografia potata con accanto la `contentHash`
-   * originale copiata dal file. Un'impronta che non descrive più il suo
-   * contenuto, in un sistema che non la ricontrolla mai.
-   *
-   * La seconda riga misura proprio quella potatura, che è il fatto su cui la
-   * decisione si regge: uno schema non `.strict()` scarta le chiavi che non
-   * conosce e restituisce un oggetto valido.
-   */
-  it('il formato è alla versione 2, perché un lettore vecchio taglierebbe il file in silenzio', () => {
-    expect(SNAPSHOT_FORMAT_VERSION).toBe(2)
-
-    const conIgnota = snapshotFile.parse({
-      format: SNAPSHOT_FORMAT,
-      formatVersion: SNAPSHOT_FORMAT_VERSION,
-      producedBy: { instanceUuid: '9f2c', label: null, role: 'admin' },
-      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
-      ...content,
-      unaChiaveCheNonConosco: { e: 'sparisce senza dire niente' },
-    })
-    expect('unaChiaveCheNonConosco' in conIgnota).toBe(false)
-  })
-})
-```
-
-- [ ] **Passo 4: eseguire i test e guardare che il rosso sia quello giusto**
-
-```bash
-npm test -- src/shared/snapshot.test.ts
-```
-
-Atteso: `Tests  6 failed | 27 passed (33)`. Il totale **33** è la prima cosa da leggere: se dice 24, il file nuovo non è stato caricato; se dice meno di 33, Vitest l'ha scartato per un errore di sintassi e nessuna di queste prove è stata eseguita.
-
-I sei falliti, uno per uno, e per quale motivo:
-
-1. `nessuna finestra, finestra vuota e finestra con svincoli sono tre stringhe diverse` — oggi `canonicalize` ricostruisce tre chiavi e la quarta non la guarda, quindi le tre stringhe sono **una sola**: `Set` di dimensione 1.
-2. `una finestra a zero svincoli ha esattamente questa forma` — manca il pezzo `"repair":{…}`.
-3. `una finestra con svincoli ha esattamente questa forma` — idem.
-4. `un rimborso cambiato di un credito cambia la stringa` — due stringhe identiche, perché nessuna delle due porta il rimborso.
-5. `un file senza repair resta valido, e uno con repair a null no` — la prima metà passa, la seconda no: `repair` è oggi una chiave sconosciuta, e uno schema non `.strict()` la scarta invece di rifiutarla, quindi `success` è `true` dove il test vuole `false`. È lo stesso comportamento che il test 9 misura, letto qui dal lato che fa danno.
-6. `il formato è alla versione 2…` — la costante vale ancora 1.
-
-E **due passano per la ragione sbagliata**, il che va detto adesso e non scoperto dopo: `gli svincoli in ordine diverso nell'array danno la stessa stringa` e `non riordina l'array degli svincoli che gli passi` sono verdi perché in questo momento nessuno guarda gli svincoli. Diventano prove vere al passo 7, e il giro delle mutazioni è il posto dove si verifica che lo siano diventate.
-
-Il typecheck a questo punto **fallisce** — `SnapshotRelease` e `SnapshotRepair` non esistono, e `repair` non è una proprietà di `SnapshotContent`. È previsto: Vitest transpila senza controllare i tipi. Non eseguirlo qui, si esegue al passo 8.
-
-- [ ] **Passo 5: i due schemi nuovi, in `src/shared/snapshot.ts`**
-
-Aggiungi l'import dei due elenchi in testa al file, riga 2:
-
-```ts
-import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, type ClassicRole } from './domain'
-```
-
-Poi, **subito prima** del docblock di `snapshotContent` (oggi a `:73`), i due schemi:
-
-```ts
-/**
- * Uno svincolo, come il file lo congela.
- *
- * Undici campi, e nessuno è deducibile a posteriori. `pricePaid` e `slotRole`
- * perché il listone di gennaio riscrive `player.role_classic` e le quotazioni, e
- * uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da
- * quello che si è liberato. `purchaseUuid` e `sequence` perché dicono **quale**
- * acquisto è stato annullato — sono contenuto, non un timbro: nominano una riga
- * che dal database è sparita, e senza di loro l'annullamento di uno svincolo non
- * potrebbe più essere l'inverso esatto dell'acquisto che ha cancellato.
- * `reason` perché è la conferma dell'utente, e `player.delisted_at` si azzera al
- * prossimo import.
- *
- * Il nome del giocatore è denormalizzato come negli acquisti, e per lo stesso
- * motivo del §7: il file deve restare leggibile da chi lo apre senza avere il
- * listone.
- */
-export const snapshotRelease = z.object({
-  uuid: z.string(),
-  teamUuid: z.string(),
-  playerIdentityKey: z.string(),
-  playerName: z.string(),
-  playerTeam: z.string().nullable(),
-  purchaseUuid: z.string(),
-  sequence: z.number().int(),
-  pricePaid: z.number().int(),
-  refund: z.number().int(),
-  slotRole: z.enum(CLASSIC_ROLES),
-  reason: z.enum(RELEASE_REASONS),
-})
-
-/**
- * La finestra di riparazione: quattro campi più i suoi svincoli.
- *
- * **Nessun orario.** Nessuno dei venti campi che il file congelava prima è un
- * orario, e non è un caso: con `closedAt` qui dentro, due macchine che
- * registrano la stessa riparazione produrrebbero due `contentHash` diversi, e
- * cadrebbe l'unica proprietà per cui `contentHash` esiste. I timbri della
- * finestra vivono nella busta, dove `createdAt` vive già.
- *
- * **`baseVersion` invece sì**, e non è un'eccezione alla riga qui sopra: dice su
- * quale versione cristallizzata la riparazione si appoggia, non quando è
- * successa, ed è uguale su ogni macchina. C'è anche una ragione pratica, ed è
- * dirimente: `repair_window.base_version` è `NOT NULL`, quindi senza il campo
- * nel file chi importa non ha da dove prenderla. Provato su un database di
- * scorta — l'insert senza risponde `NOT NULL constraint failed:
- * repair_window.base_version`.
- *
- * **`minBid` non è quello della lega.** `snapshotLeague.minBid` è il minimo
- * dell'asta di agosto, che l'invariante 16 congela; questo è il pavimento della
- * riparazione, che la lega sceglie a gennaio. Sono due numeri diversi con lo
- * stesso nome, e il file deve saperli dire tutti e due o due fotografie della
- * stessa annata con minimi diversi non sarebbero nemmeno rappresentabili.
- *
- * **La regola per chi scrive questa chiave**, e riguarda la finestra e non gli
- * svincoli: `repair` si omette quando non c'è **nessuna riga** in
- * `repair_window` per l'annata; con una finestra aperta e zero svincoli si
- * scrive `releases: []`. Sono tre contenuti diversi e tre impronte diverse —
- * nessuna finestra, finestra vuota, finestra con svincoli — e una finestra a
- * zero svincoli è uno stato legittimo che porta comunque `minBid` e le due
- * politiche, che nel file non stanno da nessun'altra parte.
- */
-export const snapshotRepair = z.object({
-  baseVersion: z.number().int(),
-  minBid: z.number().int(),
-  refundStillInSerieA: z.enum(REFUND_POLICIES),
-  refundGoneFromSerieA: z.enum(REFUND_POLICIES),
-  releases: z.array(snapshotRelease),
-})
-```
-
-- [ ] **Passo 6: la quarta chiave dentro `snapshotContent`, e il commento che diventerebbe falso**
-
-Il docblock a `:73-81` cita il documento 1 §7 alla lettera — «`contentHash` copre solo `league`, `teams` e `purchases`» — e da questo task quella frase è falsa in un documento e in un commento insieme. Sostituisci il blocco intero, docblock e schema:
-
-```ts
-/**
- * Le quattro parti che l'impronta copre, e nient'altro.
- *
- * Il §7 ne elencava tre — «`contentHash` copre `league`, `teams` e `purchases`,
- * non i metadati di produzione. Così due istanze che hanno registrato la stessa
- * asta producono lo stesso hash anche se firmato da persone diverse» — e la
- * quarta, `repair`, non cambia la regola ma la estende: la riparazione di
- * gennaio è contenuto, perché chi ha svincolato chi e per quanto è *cosa è
- * successo*, non *chi lo ha scritto*. Il tipo rende vero il resto per
- * costruzione: chi calcola l'impronta non ha in mano i metadati e non può
- * infilarceli per sbaglio.
- *
- * `repair` è **facoltativa e non nullable**, e la differenza si vede solo
- * nell'impronta: una chiave assente sparisce dalla forma canonica, una chiave a
- * `null` ci entra e sposterebbe l'impronta di ogni annata senza riparazione,
- * cioè di tutte quelle già cristallizzate.
- */
-export const snapshotContent = z.object({
-  league: snapshotLeague,
-  teams: z.array(snapshotTeam),
-  purchases: z.array(snapshotPurchase),
-  repair: snapshotRepair.optional(),
-})
-```
-
-E i tipi esportati, a `:104-108`, che diventano sette. Aggiungi le due righe **prima** di `SnapshotContent`, che ora li usa:
-
-```ts
-export type SnapshotLeague = z.infer<typeof snapshotLeague>
-export type SnapshotTeam = z.infer<typeof snapshotTeam>
-export type SnapshotPurchase = z.infer<typeof snapshotPurchase>
-export type SnapshotRelease = z.infer<typeof snapshotRelease>
-export type SnapshotRepair = z.infer<typeof snapshotRepair>
-export type SnapshotContent = z.infer<typeof snapshotContent>
-export type SnapshotFile = z.infer<typeof snapshotFile>
-```
-
-`snapshotFile` non si tocca: è un `.extend()` di `snapshotContent` e la chiave gli arriva da sé. Vale anche per `snapshotDetail` in `contracts.ts:852`, che lo trasporta sull'IPC.
-
-- [ ] **Passo 7: la versione del formato, e perché un'aggiunta la alza**
-
-Sostituisci il docblock e il valore a `:112-122`:
-
-```ts
-/**
- * `formatVersion` **2**, e il salto è per un'**aggiunta**, che di regola non lo
- * meriterebbe.
- *
- * La regola di casa è quella del dataset, e il `CLAUDE.md` la scrive per esteso:
- * un campo aggiunto è additivo, il lettore lo tratta come opzionale e il numero
- * non si muove. La 1 diceva questo, ed era giusta.
- *
- * Qui si alza lo stesso perché la premessa non regge: `snapshotFile` è uno
- * `z.object` **non `.strict()`**, quindi un'applicazione della versione 1 che
- * aprisse un file di gennaio non fallirebbe. Butterebbe via `repair` in
- * silenzio, scriverebbe nel database la fotografia potata, e ci appiccicherebbe
- * accanto la `contentHash` copiata dal file — un'impronta che non descrive più
- * il suo contenuto, in un sistema che non la ricontrolla mai. Con la 2 quel file
- * muore su `SNAPSHOT_FORMAT_TOO_NEW`, che è l'unico messaggio dell'app che dice
- * «Aggiorna Fanta Help».
- *
- * Sale sui file prodotti **da qui in avanti**, e non tocca niente di ciò che è
- * già in archivio: il numero sta nella busta e non nel contenuto che si hascia,
- * quindi le fotografie di settembre restano versione 1 con la loro impronta. E i
- * file della 1 continuano a entrare: il controllo in `snapshot-io.ts` rifiuta
- * solo ciò che dichiara **più** di quanto questa app conosca.
- */
-export const SNAPSHOT_FORMAT_VERSION = 2
-```
-
-- [ ] **Passo 8: `canonicalize`, la quarta chiave per spread condizionale**
-
-Sostituisci il docblock e il corpo a `:166-191`:
-
-```ts
-/**
- * La forma canonica del contenuto di uno snapshot.
- *
- * Oltre alle chiavi, **tre array vengono riordinati**. Gli acquisti per `uuid`,
- * come dice l'invariante 15: l'ordine in cui sono stati registrati è l'ordine di
- * una serata, e due persone che hanno registrato la stessa asta lo hanno
- * diverso. Le squadre per `uuid`, che l'invariante non nomina perché dà per
- * scontato ciò che vale per gli acquisti: senza, la stessa lega letta con un
- * `ORDER BY` diverso darebbe due impronte, e lo scopo dichiarato del §7 — «due
- * istanze che hanno registrato la stessa asta producono lo stesso hash» —
- * cadrebbe sul primo confronto. L'ordine vero delle squadre non si perde: sta
- * dentro ogni squadra, in `orderIndex`. E gli svincoli, per la stessa ragione
- * degli acquisti: un array lasciato nell'ordine del `select` reintroduce nella
- * quarta chiave la fragilità che le altre tre hanno risolto.
- *
- * Riordinare copie, non gli array che arrivano: `sort` muta, e il chiamante ci
- * scrive dentro il file che poi pubblica.
- *
- * **Le chiavi si ricostruiscono a mano, una per una**, e questa è la riga da
- * ricordare: un campo aggiunto al solo `snapshotContent` sarebbe invisibile
- * all'impronta, perché qui non ci arriva. Vale per la quarta chiave come per la
- * quinta che verrà.
- */
-export function canonicalize(content: SnapshotContent): string {
-  const byUuid = <T extends { uuid: string }>(items: readonly T[]): T[] =>
-    [...items].sort((a, b) => (a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0))
-
-  return canonicalJson({
-    league: content.league as unknown as Json,
-    teams: byUuid(content.teams) as unknown as Json,
-    purchases: byUuid(content.purchases) as unknown as Json,
-    // Chiave **omessa** e non chiave a `null`: un'annata senza riparazione deve
-    // dare la stringa di prima, carattere per carattere. È l'invariante 33, e la
-    // prova che la regge è la stringa d'oro che sta nel file di test da prima di
-    // questo campo.
-    ...(content.repair === undefined
-      ? {}
-      : {
-          repair: {
-            ...content.repair,
-            releases: byUuid(content.repair.releases),
-          } as unknown as Json,
-        }),
-  })
-}
-```
-
-Lo spread condizionale dentro l'oggetto passato a `canonicalJson` compila sotto la configurazione stretta di questo progetto — verificato applicando la modifica e lanciando `npm run typecheck`, verde su tutt'e due i progetti — perché il ramo vuoto è `{}` e non `{ repair: undefined }`, che sarebbe una proprietà opzionale non assegnabile a `Json`.
-
-- [ ] **Passo 9: verde, tipi, e la stringa d'oro che non si è mossa**
-
-```bash
-npm test -- src/shared/snapshot.test.ts && npm run typecheck
-```
-
-Atteso: `Tests  33 passed (33)` e typecheck silenzioso su `typecheck:node` e `typecheck:web`.
-
-Poi la suite intera, perché questo file è importato da `workbook.ts` e da `contracts.ts`:
-
-```bash
-npm test
-```
-
-Atteso: nove test in più del numero letto al passo 1, tutti verdi. Nessuno degli altri file cambia comportamento: `workbook.test.ts` costruisce il suo `SnapshotFile` senza `repair`, e con una chiave facoltativa continua a validare.
-
-E la verifica che vale più di tutte, perché è l'unica che dice che l'invariante 33 tiene davvero:
-
-```bash
-git diff -U0 -- src/shared/snapshot.test.ts | grep '^-' | grep -v '^---'
-```
-
-Atteso: **soltanto** le righe del blocco di import che hai sostituito. Se compare una riga che comincia per `-` e contiene `"league":{"auctionFormat"`, hai riscritto la stringa d'oro esistente: rimettila com'era e rifai le aggiunte accanto. Riscriverla è precisamente il modo in cui la proprietà «un'annata senza finestra dà l'impronta di prima» si perde — la stringa nuova combacerebbe sempre con sé stessa, e non direbbe più niente su ciò che l'app produceva ieri.
-
-- [ ] **Passo 10: contare le occorrenze, prima di mutare**
-
-Le mutazioni si ancorano alla riga del dato, e `perl -0pi -e 's///'` senza `/g` colpisce la **prima** occorrenza — che in questa repo è quasi sempre dentro un commento, perché i docblock citano i valori che spiegano. Qui il rischio è reale due volte: il comparatore per `uuid` compare **anche** dentro `snapshotReport`, dove scioglie i pari fra due acquisti, e una mutazione che lo colpisse là morirebbe grazie a un test che non c'entra niente — cioè dichiarerebbe coperta una guardia che nessuno tocca.
-
-```bash
-grep -c 'const byUuid = <T extends { uuid: string }>(items: readonly T\[\]): T\[\] =>' src/shared/snapshot.ts
-grep -c '\[\.\.\.items\]\.sort' src/shared/snapshot.ts
-grep -c 'a\.uuid < b\.uuid ? -1 : a\.uuid > b\.uuid ? 1 : 0' src/shared/snapshot.ts
-grep -c '\.\.\.(content\.repair === undefined' src/shared/snapshot.ts
-grep -c '      ? {}' src/shared/snapshot.ts
-grep -c 'releases: byUuid(content\.repair\.releases)' src/shared/snapshot.ts
-grep -c 'repair: snapshotRepair\.optional()' src/shared/snapshot.ts
-grep -c 'export const SNAPSHOT_FORMAT_VERSION = 2' src/shared/snapshot.ts
-```
-
-Attesi, nell'ordine: `1 1 2 1 1 1 1 1`. Il **2** della terza riga è quello previsto e spiegato sopra, ed è la ragione per cui la mutazione sul verso dell'ordinamento è ancorata alle due righe di `byUuid` insieme e non al solo comparatore. Ogni altra riga che risponda diverso da 1 va sistemata prima di procedere: allunga l'espressione finché non è unica, o la skill risponderà `SOPRAVVISSUTA` per la ragione sbagliata.
-
-- [ ] **Passo 11: il giro delle mutazioni**
-
-Sette mutazioni, ognuna una modifica che un lettore distratto potrebbe fare davvero. Il TSV vuole una tabulazione vera fra descrizione ed espressione, quindi si scrive con `printf`.
-
-```bash
-TSV="$(mktemp -d)/mutazioni-snapshot.tsv"
-printf '%s\t%s\n' \
-  "la quarta chiave non entra mai (guardia invertita)" 's/\.\.\.\(content\.repair === undefined/...(content.repair !== undefined/' \
-  "chiave a null invece che omessa" 's/      \? \{\}/      ? { repair: null as unknown as Json }/' \
-  "gli svincoli non si riordinano" 's/releases: byUuid\(content\.repair\.releases\)/releases: content.repair.releases/' \
-  "verso dell ordinamento per uuid invertito" 's/const byUuid = <T extends \{ uuid: string \}>\(items: readonly T\[\]\): T\[\] =>\n    \[\.\.\.items\]\.sort\(\(a, b\) => \(a\.uuid < b\.uuid \? -1 : a\.uuid > b\.uuid \? 1 : 0\)\)/const byUuid = <T extends { uuid: string }>(items: readonly T[]): T[] =>\n    [...items].sort((a, b) => (a.uuid > b.uuid ? -1 : a.uuid < b.uuid ? 1 : 0))/' \
-  "la copia sparisce: sort muta l array del chiamante" 's/\[\.\.\.items\]\.sort/(items as T[]).sort/' \
-  "repair obbligatoria invece che facoltativa" 's/repair: snapshotRepair\.optional\(\)/repair: snapshotRepair/' \
-  "il salto di versione tolto" 's/export const SNAPSHOT_FORMAT_VERSION = 2/export const SNAPSHOT_FORMAT_VERSION = 1/' \
-  > "$TSV"
-cat -A "$TSV" | head -3   # deve mostrare un ^I fra le due colonne
-bash .claude/skills/muta/muta.sh src/shared/snapshot.ts "$TSV" src/shared/snapshot.test.ts
-```
-
-Atteso: `base: 33 test` e sette `uccisa`, poi `tutte uccise, e il totale non si è mosso`.
-
-Cosa uccide cosa, perché un verde è una prova solo se sai quale test è caduto:
-
-1. **guardia invertita** — con una finestra la chiave sparisce e le due stringhe d'oro nuove falliscono; **senza** finestra il ramo esegue `content.repair.releases` su `undefined` e la stringa d'oro **vecchia** muore con un `TypeError`. È la mutazione che dimostra che le due metà dell'invariante 33 sono difese da due prove diverse.
-2. **chiave a null** — cade la stringa d'oro **esistente**, quella che nessuno ha toccato: la sua uscita guadagna `"repair":null`. Se questa sopravvivesse, vorrebbe dire che il test d'oro è stato riscritto.
-3. **svincoli non riordinati** — cadono `gli svincoli in ordine diverso…` e la stringa d'oro con svincoli, perché il fissato è scritto al rovescio. È la prova che quei due test, verdi già al passo 4 per la ragione sbagliata, ora guardano qualcosa.
-4. **verso invertito** — cadono tutte e tre le stringhe d'oro insieme, la vecchia compresa.
-5. **copia sparita** — cade `non riordina l'array degli svincoli che gli passi`, e con lui il gemello sugli acquisti.
-6. **repair obbligatoria** — cade `un file senza repair resta valido…`: un file di settembre smetterebbe di validare, che è il modo peggiore di rompere l'import, perché il rifiuto direbbe «non ha la forma di un resoconto» a un file che ce l'ha.
-7. **versione tolta** — cade `il formato è alla versione 2…`.
-
-- [ ] **Passo 12: riportare i sopravvissuti invece di archiviarli**
-
-Scrivi l'esito nel messaggio finale del task, mutazione per mutazione. Una `SOPRAVVISSUTA` qui ha tre letture possibili, in ordine di frequenza:
-
-1. **il fissato non raggiunge il caso** — quasi sempre perché l'array degli svincoli è capitato già in ordine di `uuid`, e allora riordinarlo non lo cambia. Si controlla che nel fissato `f2a8` stia **prima** di `e9c4`.
-2. **la mutazione ha colpito la prosa** — il file è cambiato, i test passano, e il codice è intatto: si torna al passo 10 e si allunga l'espressione. `ESPRESSIONE NON APPLICATA` invece dice il contrario, che il `perl` non ha combaciato affatto.
-3. **il totale è calato** — `FILE SCARTATO`: la mutazione ha rotto la sintassi e Vitest ha buttato via il file. Non è una guardia inerte, è una prova non eseguita.
-
-Se una sopravvive e la si copre con un test nuovo, si rilancia il giro intero: il TSV è già lì.
-
-- [ ] **Passo 13: il commit, in due comandi separati**
-
-```bash
-git add src/shared/snapshot.ts src/shared/snapshot.test.ts
-```
-
-```bash
-git commit -m "$(cat <<'EOF'
-L'impronta di uno snapshot copre anche la riparazione, e la versione del formato sale
-
-`repair` entra come quarta chiave di primo livello: la finestra con `baseVersion`,
-il suo minimo e le due politiche, più gli svincoli con prezzo pagato, rimborso,
-ruolo di slot e ragione confermata. Sono contenuto — cosa è successo, non chi lo
-ha scritto — e senza di loro due annate che differiscono per otto svincoli si
-dichiarerebbero identiche.
-
-Nessun orario dentro: `closedAt` è tagliato apposta, perché due macchine che
-registrano la stessa riparazione devono ottenere la stessa impronta, che è l'unica
-cosa per cui `contentHash` esiste.
-
-`canonicalize` guadagna la chiave per spread condizionale, **omessa** e non a
-`null`: un'annata senza finestra continua a dare la stringa di prima carattere per
-carattere, e a dirlo è la stringa d'oro che c'era già e che non è stata toccata.
-Accanto ne stanno due nuove, letterali — finestra a zero svincoli e finestra con
-svincoli — perché con due sole prove il caso di mezzo, che è legittimo, non si
-distinguerebbe da nessuno dei due estremi.
-
-`SNAPSHOT_FORMAT_VERSION` sale a 2 per un'aggiunta, contro la regola di casa, e il
-docblock dice perché: `snapshotFile` non è `.strict()`, quindi senza il salto
-un'app vecchia accetterebbe un file di gennaio, ne butterebbe via la riparazione in
-silenzio e le appiccicherebbe accanto l'impronta originale. Le fotografie in
-archivio non si muovono: il numero sta nella busta, non nel contenuto che si hascia.
-
-Sette mutazioni con /muta, tutte uccise.
-
-Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
-EOF
-)"
-```
-
-Nessun trailer `Release:`: questo passo non aggiunge niente che l'utente possa vedere, quindi pesa `patch`, che è il pavimento e non un default nascosto. Il `minor` della fase arriva col commit dei gesti.
 
 ---
 
@@ -12580,114 +14509,163 @@ EOF
 
 ---
 
-### Task 13: La schermata degli svincoli
+### Task 13: La schermata degli svincoli, e la porta per entrarci
 
-Il gesto 5 della spec, che è la sola schermata nuova di questa fase. Ogni rosa, ogni riga col
+Il gesto 5 della spec, che è la sola schermata nuova di questa fase — ogni rosa, ogni riga col
 prezzo pagato e quanto tornerebbe indietro, un commutatore a due voci per la ragione, e in fondo
 il passo che chiude gli svincoli e apre l'asta. Insieme al gesto 7 e alla riga di stato del gesto
 4, che vive in **tre** schermate e non in una.
 
-**Files:**
+**E soprattutto: la porta.** I gesti 2 e 3 — «Apri la riparazione di gennaio» nel piede del
+resoconto, e il dialogo delle tre domande che chiama `repair.open` — sono la sola strada che
+esista per far nascere una finestra dall'applicazione. Il servizio della finestra è già scritto e
+registrato, ma finché quel bottone non c'è nessun utente può arrivarci: `repair.get` risponde
+`null` per sempre, questa schermata dice «Questa annata non ha una riparazione aperta» e manda a
+cercare un bottone che nessuno ha scritto, e l'intera fase resta irraggiungibile. Per questo il
+task tocca anche `src/renderer/src/features/report/ReportView.tsx`, che è un file **di un'altra
+fase** e va toccato in due punti soli.
+
+**Il Task 14 riapre `ReportView.tsx` dopo di te**, in punti diversi: la fascia delle statistiche
+in cima al corpo (la `<ul>` con «giocatore più pagato», «più speso in attacco», «più crediti in
+mano») e il blocco delle rose sotto. I tuoi due punti sono l'intestazione del file — gli import e
+le query del componente esterno — e il **piede**, cioè il `<footer>` che contiene «Scarica XLSX»,
+«Scarica JSON» e «Riapri per modifiche». Nessuno dei due si sovrappone. Chi esegue il 14 si
+ancora al contenuto e non ai numeri di riga, perché dopo questo task le righe sotto la 130 si
+sono spostate.
+
+**File:**
 - Crea: `src/renderer/src/features/repair/board.ts`
 - Crea: `src/renderer/src/features/repair/board.test.ts`
 - Crea: `src/renderer/src/features/repair/labels.ts`
 - Crea: `src/renderer/src/features/repair/RulesPanel.tsx`
 - Crea: `src/renderer/src/features/repair/TeamReleases.tsx`
 - Crea: `src/renderer/src/features/repair/RepairView.tsx`
-- Modifica: `src/shared/errors.ts:193` (dopo `pairings`, prima di `export const errorMessages`) e
-  `:881` (in fondo a `notices`, prima del `} as const`)
+- Modifica: `src/shared/errors.ts` — `creditsBack(n)` dopo `pairings` (che finisce alla riga 193
+  su `main`, prima di `export const errorMessages`), e **tre** voci in fondo a `notices`, prima
+  del `} as const` che su `main` è la riga 881
 - Modifica: `src/renderer/src/features/leagues/labels.ts:17-23` (`STATUS_LABELS` smette di essere
-  esportata, nasce `statusLabel`)
+  esportata, nascono `REPAIR_STATUS_LABELS` e `statusLabel`)
 - Modifica: `src/renderer/src/lib/league.ts:1` (import) e in fondo (`useRepairPhases`)
 - Modifica: `src/renderer/src/features/leagues/Home.tsx:8` (import) e `:257-259` (la cella)
-- Modifica: `src/renderer/src/features/leagues/LeagueView.tsx:23` (import) e `:174`
-- Modifica: `src/renderer/src/features/settings/DataSection.tsx:6` (import) e `:290`
+- Modifica: `src/renderer/src/features/leagues/LeagueView.tsx:23` (import), dentro `Loaded`
+  (`:78`) per la chiamata all'hook, e `:174` (la cella)
+- Modifica: `src/renderer/src/features/settings/DataSection.tsx:6` (import), dentro `Delisted`
+  (`:251`) per la chiamata all'hook, e `:290` (la cella)
+- Modifica: `src/renderer/src/features/report/ReportView.tsx` — gli import in cima, la query
+  `repair.get` e le due guardie del componente esterno, due prop nuove su `Report`, e il
+  `<footer>`
 - Modifica: `src/renderer/src/App.tsx:6` (import) e `:64` (la rotta, subito dopo `/revisione`)
-- Modifica: `src/renderer/src/components/AppShell.tsx:149-185` (`LeagueSections`)
+- Modifica: `src/renderer/src/components/AppShell.tsx:6` (import) e `:149-186` (`LeagueSections`)
 - Test: `src/renderer/src/features/repair/board.test.ts`
 
-**Interfaces:**
+**Lingua dei commenti.** I file **nuovi** sotto `features/repair/` portano commenti in inglese,
+come dice il `CLAUDE.md`. Le due aggiunte a `src/shared/errors.ts` e quelle a `ReportView.tsx`
+restano in **italiano**, perché in quei due file ogni docblock esistente è in italiano e un
+blocco inglese in mezzo sarebbe l'unico: la regola pratica è che si scrive nella lingua del file
+che si sta modificando. I testi rivolti all'utente sono sempre in italiano, con l'apostrofo
+tipografico ’.
+
+**Interfacce:**
 
 *Consumes*
-- Da `@shared/domain`: `refundOf(pricePaid: number, policy: RefundPolicy): number`,
-  i tipi `RefundPolicy`, `ReleaseReason`, `RepairPhase`, e le costanti `REFUND_POLICIES`,
-  `RELEASE_REASONS`.
-- Da `@shared/types`: `RepairWindow`, `ReleaseBoard`, `ReleaseBoardTeam`, `ReleasableRow`,
-  `ReleasedRow`, `LeagueSummary` — quest'ultima con il campo nuovo
-  `repairPhase: RepairPhase | null` che `league.list` guadagna in questa fase.
-- I canali `repair.get` (`{ leagueId }` → `RepairWindow | null`), `repair.board`
-  (`{ windowId }` → `ReleaseBoard`), `repair.release` (`{ windowId, purchaseId, reason }` →
-  `ReleaseBoard`), `repair.undoRelease` (`{ releaseId }` → `ReleaseBoard`), `repair.update`
+- Da `@shared/domain` (Task 1): `refundOf(pricePaid: number, policy: RefundPolicy): number`, i
+  tipi `RefundPolicy`, `ReleaseReason`, `RepairPhase`, e le costanti `REFUND_POLICIES`
+  (`['all','half']`) e `RELEASE_REASONS` (`['still_in_serie_a','gone_from_serie_a']`).
+- Da `@shared/types`: `RepairWindow` (Task 5), `ReleaseBoard`, `ReleaseBoardTeam`,
+  `ReleasableRow`, `ReleasedRow` (Task 6), e `LeagueSummary` **con il campo `repairPhase:
+  RepairPhase | null`, che lo produce il Task 5** — nel contratto `leagueSummary` e nel servizio
+  dietro `league.list`. Non lo scrivi tu: al Passo 1 verifichi che ci sia.
+- I canali: `repair.open` (`{ leagueId, minBid, refundStillInSerieA, refundGoneFromSerieA }` →
+  `RepairWindow`), `repair.get` (`{ leagueId }` → `RepairWindow | null`), `repair.update`
   (`{ windowId, minBid?, refundStillInSerieA?, refundGoneFromSerieA? }` → `RepairWindow`),
   `repair.cancel` (`{ windowId }` → `void`), `repair.closeReleases` (`{ windowId }` →
-  `RepairWindow`).
-- Da `@shared/errors`: `errorMessages`, `notices`, `credits(n)`, e il codice
-  `REPAIR_RELEASES_CLOSED` (senza parametri) per la banda della fase `bidding`.
-- Da `@/lib/ipc`: `call`, `IpcError`. Da `@/components/Figure`: `Figure`. Da
-  `@/components/RoleBadge`: `RoleBadge`. Da `@/stores/league`: `useLeagueStore`.
+  `RepairWindow`) dal Task 5; `repair.board` (`{ windowId }` → `ReleaseBoard`), `repair.release`
+  (`{ windowId, purchaseId, reason }` → `ReleaseBoard`), `repair.undoRelease` (`{ releaseId }` →
+  `ReleaseBoard`) dal Task 6.
+- Da `@shared/errors`: `errorMessages`, `notices`, `releases(n)` — **a tre rami, con lo zero, e
+  la scrive il Task 5**: non la riscrivi — e il codice `REPAIR_RELEASES_CLOSED()` (senza
+  parametri), che lo scrive il **Task 6**. Il codice `PLAYER_ALREADY_RELEASED` (Task 6) non lo
+  chiami: arriva come messaggio dentro un `IpcError`.
+- Da `@/lib/ipc`: `call`, `IpcError`. Da `@/components/Figure`: `Figure` (default). Da
+  `@/components/RoleBadge`: `RoleBadge` (default). Da `@/stores/league`: `useLeagueStore`.
+- **Non** consuma `auction.state.repair` (Task 9). La fase di un'annata arriva da
+  `league.list.repairPhase`, la finestra da `repair.get`, la lavagna da `repair.board`: tre
+  risposte che questa schermata ha già e che il pannello d'asta non ha. Detto qui perché il
+  campo esiste e chi legge potrebbe cercarlo.
 
 *Produces*
 - `src/renderer/src/features/repair/board.ts`, puro e **senza import da `@/`** (`vitest.config.ts`
-  aliasa `@shared` e non `@`):
+  aliasa `@shared` e non `@`, misurato: `resolve.alias` ha una sola voce):
   - `policyOf(window: RepairWindow, reason: ReleaseReason): RefundPolicy`
   - `refundPreview(window: RepairWindow, row: ReleasableRow, reason: ReleaseReason): number`
   - `type ReleaseSummary = { released: number; refunded: number; proposed: number; topPricePaid: number | null }`
   - `releaseSummary(board: ReleaseBoard): ReleaseSummary`
 - `src/renderer/src/features/repair/labels.ts`:
   `REFUND_POLICY_LABELS: Record<RefundPolicy, string>`, `REASON_LABELS: Record<ReleaseReason, string>`.
-- In `src/shared/errors.ts`: i due frammenti che contano da soli `releases(n)` e `creditsBack(n)`,
-  e in `notices` le due voci `NO_LISTONE_PROPOSALS` e `CLOSING_RELEASES`.
-- In `src/renderer/src/features/leagues/labels.ts`:
-  `REPAIR_STATUS_LABELS: Record<RepairPhase, string>` e
-  `statusLabel(status: LeagueDetail['status'], repairPhase: RepairPhase | null): string`.
+- `src/renderer/src/features/repair/RulesPanel.tsx`: il default export `RulesPanel` e il tipo
+  `RepairRules = { minBid: number; refundStillInSerieA: RefundPolicy; refundGoneFromSerieA: RefundPolicy }`.
+  **Un pannello solo per due gesti**: il dialogo delle tre domande del gesto 3, che apre la
+  finestra dal resoconto, e «Cambia le regole» del gesto 5, che la aggiorna. Le tre domande sono
+  le stesse, e scritte due volte prenderebbero due strade.
+- In `src/shared/errors.ts`: `creditsBack(n: number): string`, e in `notices` le tre voci
+  `REPAIR_OPENING`, `NO_LISTONE_PROPOSALS`, `CLOSING_RELEASES`.
+- In `src/renderer/src/features/leagues/labels.ts`: **`REPAIR_STATUS_LABELS: Record<RepairPhase,
+  string>`** — questo nome e non `REPAIR_PHASE_LABELS`; è il nome con cui il Task 14 lo importa —
+  e `statusLabel(status: LeagueDetail['status'], repairPhase: RepairPhase | null): string`.
   **`STATUS_LABELS` smette di essere esportata**: da qui in avanti l'etichetta si prende solo
   passando anche la fase.
 - In `src/renderer/src/lib/league.ts`: `useRepairPhases(): Map<number, RepairPhase>`.
-- La rotta `/lega/:id/riparazione` e la voce «Riparazione» nella barra laterale.
+- La rotta `/lega/:id/riparazione`, la voce «Riparazione» nella barra laterale, e il bottone
+  «Apri la riparazione di gennaio» nel piede del resoconto.
 
 ---
 
-- [ ] **Passo 1: Guarda se i due frammenti esistono già**
+- [ ] **Passo 1: Segna il totale dei test, e verifica che i cinque pezzi degli altri ci siano**
 
-`releases(n)` e `creditsBack(n)` sono frammenti di conteggio, non codici d'errore, ma il task dei
-tredici codici potrebbe averne scritto uno per comporre `REPAIR_HAS_RELEASES` e
-`REPAIR_RULES_LOCKED`, che contano gli svincoli anche loro.
+Cinque cose questo task le **usa** e non le scrive. Verificale prima di cominciare: sono tutte
+scritte da task che vengono prima, e trovarne una assente adesso costa un `grep`, trovarla
+assente al typecheck del Passo 12 costa la diagnosi.
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+**Segna il numero N** che stampa la riga `Tests`. Nessun numero assoluto vale in questo piano: i
+task prima di questo hanno aggiunto le loro prove, e l'unica cosa che si può pretendere è che
+alla fine il totale sia **N+8** e mai meno di N. Un totale più basso vuol dire che un file di
+prova non compila e Vitest l'ha scartato — che è un fallimento silenzioso, perché mostra *meno*
+test e non test rossi.
 
 ```bash
 grep -n "export function releases\|export function creditsBack" src/shared/errors.ts
+grep -n "REPAIR_RELEASES_CLOSED\|PLAYER_ALREADY_RELEASED" src/shared/errors.ts
+grep -n "repairPhase" src/shared/contracts.ts
+grep -n "'repair.open'\|'repair.get'\|'repair.board'\|'repair.release'\|'repair.undoRelease'\|'repair.update'\|'repair.cancel'\|'repair.closeReleases'" src/shared/contracts.ts
+grep -n "ReleaseBoard\|ReleasableRow\|ReleasedRow\|RepairWindow" src/shared/types.ts
 ```
 
-Esito atteso: **nessuna riga**. Se una c'è, **non riscriverla**: aprila, leggi i suoi rami, e nel
-Passo 2 salta la dichiarazione corrispondente usando quella che c'è. Due funzioni con lo stesso
-mestiere e due rami singolari scritti separatamente sono il difetto che `teamsWithFreeSlots`
-documenta nel proprio docblock.
+Cosa deve rispondere, e cosa fare se non risponde:
 
-- [ ] **Passo 2: I due frammenti, in `errors.ts`**
+| Domanda | Atteso | Se manca |
+|---|---|---|
+| `releases(n)` in `errors.ts` | **c'è** — la scrive il task della finestra. Aprila e guarda che abbia **tre** rami: `n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : \`${n} svincoli\`` | se c'è con due rami soli, aggiungi **lì** il ramo dello zero e vai avanti. Non ridichiararla qui: due funzioni con lo stesso mestiere e due rami singolari scritti separatamente sono il difetto che `teamsWithFreeSlots` documenta nel proprio docblock |
+| `creditsBack(n)` in `errors.ts` | **non c'è** | la scrivi tu al Passo 2. Se c'è, aprila, leggi i suoi rami e salta il Passo 2 |
+| `REPAIR_RELEASES_CLOSED` e `PLAYER_ALREADY_RELEASED` in `errorMessages` | **ci sono** — li scrive il task dello svincolo | fermati e dillo: non scriverli qui. La banda della fase `bidding` (Passo 10) stampa il primo, e `errorMessages.REPAIR_RELEASES_CLOSED()` non compila senza |
+| `repairPhase` dentro `leagueSummary` in `contracts.ts` | **c'è** — lo scrive il task della finestra, insieme al `select` su `repair_window` nel servizio dietro `league.list` | fermati e dillo: senza, i Passi 8-9 non compilano e il typecheck del Passo 9 sarebbe rosso su tre file |
+| gli otto canali `repair.*` **che questa schermata chiama** | **ci sono tutti e otto** — il nono, `repair.close`, è del task dell'asta di riparazione e qui non serve, quindi trovarne nove non è un errore | fermati e dillo, nominando quelli che mancano |
+| i quattro tipi in `types.ts` | **ci sono** | fermati e dillo |
 
-In `src/shared/errors.ts`, subito dopo `pairings` (oggi finisce alla riga 193) e prima di
-`export const errorMessages`:
+Il verso opposto è la trappola vera, ed è quella del silenzio di un `grep`: se una riga non
+compare, **apri il file dove dovrebbe stare** prima di concludere che manca. `grep` è
+sensibile alle maiuscole e i nomi qui sopra sono lunghi.
+
+- [ ] **Passo 2: `creditsBack`, in `errors.ts`**
+
+In `src/shared/errors.ts`, subito dopo la chiusura di `pairings` (su `main` la riga 193) e prima
+di `export const errorMessages`:
 
 ```ts
-/**
- * «1 svincolo» / «21 svincoli», e lo zero a parole.
- *
- * Qui accanto a `credits`, `purchases` e `teams` per la ragione che il CLAUDE.md
- * ripete: un messaggio che conta sa contare fino a uno e a zero. Gli svincoli
- * sono contati in quattro posti — l'intestazione della schermata, la conferma
- * del gesto 7, e i due rifiuti `REPAIR_HAS_RELEASES` e `REPAIR_RULES_LOCKED` —
- * e il primo che si dimentica il ramo è indistinguibile dagli altri finché non
- * lo si legge a schermo.
- *
- * Il ramo dello zero serve a **uno** solo dei quattro, l'intestazione: la
- * conferma del gesto 7 a zero svincoli cambia frase intera («Nessuno svincolo.
- * Apro lo stesso l'asta di riparazione?»), perché lì cambia anche la domanda, e
- * i due rifiuti non esistono a zero — è precisamente lo stato in cui non
- * rifiutano.
- */
-export function releases(n: number): string {
-  return n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : `${n} svincoli`
-}
-
 /**
  * «1 credito recuperato» / «512 crediti recuperati».
  *
@@ -12697,9 +14675,11 @@ export function releases(n: number): string {
  * participio sta dentro il ramo, quindi concorda per costruzione.
  *
  * Nessun ramo per lo zero, e non è una dimenticanza: zero cade nel ramo plurale
- * e «0 crediti recuperati» è italiano corretto. Lo zero è raggiungibile —
- * `purchase_price >= 0` in revisione, e metà di 0 fa 0 — quindi la frase deve
- * reggerlo, non evitarlo.
+ * e «0 crediti recuperati» è italiano corretto. Lo zero è raggiungibile — il
+ * prezzo di un acquisto può essere 0 in revisione, e metà di 0 fa 0 — quindi la
+ * frase deve reggerlo, non evitarlo. È la differenza con `releases`, che il ramo
+ * dello zero ce l'ha perché lì «nessuno svincolo» è **un'altra frase** e non
+ * questo sostantivo con un numero diverso davanti.
  *
  * **Una stringa e non una `Figure`**, e questo è il posto dove dirlo: la cifra
  * ambra dei recuperati non può portare un sostantivo animato accanto, perché
@@ -12714,12 +14694,34 @@ export function creditsBack(n: number): string {
 }
 ```
 
-- [ ] **Passo 3: Le due frasi in `notices`**
+- [ ] **Passo 3: Le tre frasi in `notices`**
 
-In `src/shared/errors.ts`, in fondo a `notices`, subito prima del `} as const` che oggi è la riga
-881:
+In `src/shared/errors.ts`, in fondo a `notices`, subito prima del `} as const` che su `main` è la
+riga 881 (l'ultima voce oggi è `PAIRING_FIRST_YEAR`):
 
 ```ts
+  /**
+   * La riga sotto le tre domande del dialogo che apre la riparazione, spec §6
+   * gesto 3: «Il bottone dice cosa succede».
+   *
+   * **Non è la frase della spec parola per parola, ed è una correzione voluta.**
+   * La spec scrive «Il resoconto attuale resta la versione 1. A gennaio ne farai
+   * una seconda.», che è vero sull'annata che la spec aveva in mente — una sola
+   * versione cristallizzata — e falso su qualunque annata già riaperta e
+   * ricristallizzata, che di versioni ne ha due. Il caso non è di scuola:
+   * «Riapri per modifiche» e «Cristallizza» sono due bottoni che stanno l'uno
+   * accanto all'altro nella stessa schermata, e premerli in fila è il modo
+   * normale di correggere una svista. Una frase che nomina una versione
+   * sbagliata proprio mentre promette quale numero avrà la prossima è peggio di
+   * una frase generica, quindi il numero lo porta chi lo sa.
+   *
+   * Nessun ramo di concordanza: «la versione N» ha la stessa forma per ogni N ≥ 1,
+   * e N ≥ 1 è garantito perché il bottone che apre questo dialogo esiste solo
+   * dove una versione cristallizzata c'è (invariante **22**, `REPAIR_NEEDS_SNAPSHOT`
+   * — la 31 è la severità, un'altra cosa).
+   */
+  REPAIR_OPENING: (p: { version: number }) =>
+    `Il resoconto attuale resta la versione ${p.version}. A gennaio ne farai un’altra, la ${p.version + 1}.`,
   /**
    * Lo stato vuoto della schermata degli svincoli, spec §6 gesto 5.
    *
@@ -12759,7 +14761,8 @@ In `src/shared/errors.ts`, in fondo a `notices`, subito prima del `} as const` c
       : `${releases(p.n)}, ${creditsBack(p.refunded)}. Dopo si compra e basta.`,
 ```
 
-Poi:
+`releases` e `creditsBack` sono dichiarate più in alto **nello stesso file**, quindi sono in
+scope senza import.
 
 ```bash
 npm run typecheck
@@ -12778,12 +14781,12 @@ import type { ReleasableRow, ReleaseBoard, ReleaseBoardTeam, RepairWindow } from
 import { policyOf, refundPreview, releaseSummary } from './board'
 
 /**
- * Il fissato ha **due politiche diverse**, e non è un dettaglio.
+ * The fixture carries **two different policies**, and that is not a detail.
  *
- * Il CLAUDE.md lo dice per i fissati in cui due campi hanno lo stesso valore: uno
- * scambio fra loro è invisibile per costruzione, perché non c'è niente da
- * confrontare. Con `refundStillInSerieA` e `refundGoneFromSerieA` entrambe a
- * `half`, `policyOf` potrebbe leggere il campo sbagliato e ogni prova passerebbe.
+ * CLAUDE.md says it for fixtures where two fields hold the same value: a swap
+ * between them is invisible by construction, because there is nothing to
+ * compare. With `refundStillInSerieA` and `refundGoneFromSerieA` both set to
+ * `half`, `policyOf` could read the wrong column and every test would still pass.
  */
 const win: RepairWindow = {
   id: 7,
@@ -12837,11 +14840,11 @@ describe('policyOf', () => {
 
 describe('refundPreview', () => {
   /**
-   * Il valore d'oro qui è **irraggiungibile da `refundOf`**: 99 non è né 47 né
-   * 24. Serve a nominare chi ha risposto — per la ragione proposta risponde il
-   * main, con la stessa `refundOf` che poi scriverà, e la schermata la stampa
-   * invece di rifarne il conto. Con un valore coerente le due strade darebbero
-   * lo stesso numero e la prova non distinguerebbe niente.
+   * The golden value here is **unreachable from `refundOf`**: 99 is neither 47
+   * nor 24. It names who answered — for the proposed reason the main process
+   * did, with the same `refundOf` it will later write, and the screen prints
+   * that figure instead of recomputing it. With a consistent value both paths
+   * would agree and the test would distinguish nothing.
    */
   it('per la ragione proposta usa la cifra che il main ha mandato', () => {
     const r = row({ proposedReason: 'gone_from_serie_a', refundIfReleased: 99 })
@@ -12866,7 +14869,7 @@ describe('refundPreview', () => {
 })
 
 describe('releaseSummary', () => {
-  /** Ogni campo un numero diverso da tutti gli altri: uno scambio si vede. */
+  /** Every field a different number: a swap between two of them shows. */
   it('somma svincoli e recuperati di tutte le squadre', () => {
     const board: ReleaseBoard = {
       window: win,
@@ -12923,45 +14926,45 @@ import { refundOf, type RefundPolicy, type ReleaseReason } from '@shared/domain'
 import type { ReleasableRow, ReleaseBoard, RepairWindow } from '@shared/types'
 
 /**
- * Quello che la schermata degli svincoli calcola, fuori dal componente.
+ * What the release screen computes, outside the component.
  *
- * Sta qui e non in `shared/domain.ts` per la ragione di `pairing.ts` e di
- * `search.ts`: è una derivazione su DTO che arrivano dall'IPC, e nessun servizio
- * del main la chiama. Ma è pura, e pura vuol dire che Vitest la esercita senza
- * montare niente — la regola del guardrail è chi la chiama, non quanto è pura.
+ * It lives here and not in `shared/domain.ts` for the reason `pairing.ts` and
+ * `search.ts` do: it derives from DTOs that arrive over IPC, and no main-process
+ * service calls it. But it is pure, and pure means Vitest exercises it without
+ * mounting anything — the guardrail's rule is who calls it, not how pure it is.
  *
- * **Nessun import da `@/`**: `vitest.config.ts` aliasa `@shared` e basta, quindi
- * un import dal renderer qui dentro farebbe fallire il file di prova con un
- * errore che parla di percorsi e non di questa regola.
+ * **No import from `@/`**: `vitest.config.ts` aliases `@shared` and nothing
+ * else, so a renderer import in here would make the test file fail with an error
+ * about paths rather than about this rule.
  */
 
 /**
- * La politica in vigore per una ragione.
+ * The policy in force for one reason.
  *
- * Le due sono impostazioni indipendenti della finestra — è la risposta 6 della
- * spec, e il §4 le tiene in due colonne separate apposta — quindi questa
- * funzione è l'unico posto che sceglie fra loro. Scritta in linea due volte,
- * la seconda prima o poi legge la colonna dell'altra ragione, e il numero
- * sbagliato è plausibile: è pur sempre un rimborso.
+ * The two are independent settings of the window — answer 6 of the spec, and §4
+ * keeps them in two separate columns on purpose — so this function is the only
+ * place that chooses between them. Written inline twice, the second one sooner
+ * or later reads the other reason's column, and the wrong number is plausible:
+ * it is a refund either way.
  */
 export function policyOf(window: RepairWindow, reason: ReleaseReason): RefundPolicy {
   return reason === 'gone_from_serie_a' ? window.refundGoneFromSerieA : window.refundStillInSerieA
 }
 
 /**
- * Quanto torna indietro svincolando questa riga con questa ragione.
+ * How much comes back for releasing this row with this reason.
  *
- * **Asimmetrica di proposito.** Per la ragione che il main ha proposto la cifra
- * è quella che il main ha mandato (`refundIfReleased`), calcolata là con la
- * stessa `refundOf` che poi scriverà: è la riga della spec «così la cifra letta
- * prima di confermare è quella scritta», e usarla invece di rifare il conto è
- * anche ciò che tiene quel campo del contratto letto da qualcuno — un campo che
- * nessuno legge è indistinguibile da un campo rotto.
+ * **Asymmetric on purpose.** For the reason the main process proposed, the
+ * figure is the one it sent (`refundIfReleased`), computed there with the same
+ * `refundOf` it will later write: that is the spec's line "so the figure read
+ * before confirming is the figure written", and using it instead of recomputing
+ * is also what keeps that contract field read by somebody — a field nobody reads
+ * is indistinguishable from a field that is broken.
  *
- * Per l'altra ragione il main non è stato interrogato, perché la richiesta non
- * gli ha mai chiesto quel caso: lì si ricalcola, con la **stessa** funzione pura
- * e le politiche della finestra. Non è una seconda implementazione: è la stessa,
- * chiamata da questo lato del confine.
+ * For the other reason the main process was never asked, because the request
+ * never posed that case: there we recompute, with the **same** pure function and
+ * the window's policies. It is not a second implementation: it is the same one,
+ * called from this side of the boundary.
  */
 export function refundPreview(
   window: RepairWindow,
@@ -12974,29 +14977,31 @@ export function refundPreview(
 }
 
 export type ReleaseSummary = {
-  /** Svincoli già scritti in tutta la finestra. */
+  /** Releases already written across the whole window. */
   released: number
-  /** Crediti recuperati in tutta la finestra. */
+  /** Credits recovered across the whole window. */
   refunded: number
-  /** Righe ancora in rosa che il listone marca «non è più in Serie A». */
+  /** Rows still on a roster that the listone marks as gone from Serie A. */
   proposed: number
   /**
-   * Il prezzo più alto ancora in rosa, per l'esempio del pannello delle regole.
+   * The highest price still on a roster, for the rules panel's example.
    *
-   * «Ancora in rosa» e non «dell'annata», ed è la stessa cosa **finché** il
-   * pannello si vede: le regole si cambiano solo con zero svincoli
-   * (invariante 27), e con zero svincoli nessun acquisto è stato tolto. Detto
-   * qui perché fuori da quella condizione il nome mentirebbe.
+   * "Still on a roster" and not "of the season", and the two are the same thing
+   * **as long as** the panel is visible: the rules only change with zero
+   * releases (invariant 27), and with zero releases no purchase has been taken
+   * away. Said here because outside that condition the name would lie — and the
+   * report screen, which mounts the same panel to *open* the window, passes the
+   * season's own highest price from the snapshot instead.
    */
   topPricePaid: number | null
 }
 
 /**
- * I quattro numeri che la schermata guarda, in una passata sola.
+ * The four numbers the screen looks at, in one pass.
  *
- * Il conteggio degli svincoli viene da `releasedCount` e non da
- * `released.length`: è il numero che il main dichiara, ed è quello che i suoi
- * rifiuti contano.
+ * The release count comes from `releasedCount` and not from `released.length`:
+ * it is the number the main process declares, and it is the one its refusals
+ * count.
  */
 export function releaseSummary(board: ReleaseBoard): ReleaseSummary {
   let released = 0
@@ -13025,7 +15030,8 @@ compila mostra *meno* test, non test rossi.
 - [ ] **Passo 6: Rompi le guardie e guarda che i test se ne accorgano**
 
 Tre mutazioni a mano, una per volta, ognuna rimessa a posto prima della successiva. Ancora
-l'espressione al contesto e non al valore nudo: `half` e `all` compaiono anche nei commenti.
+l'espressione al contesto e non al valore nudo: `half` e `all` compaiono anche nei commenti, e
+una `perl -0pi -e 's///'` senza `/g` colpirebbe la prima occorrenza, che qui è prosa.
 
 1. In `policyOf`, scambia i due rami:
    `reason === 'gone_from_serie_a' ? window.refundStillInSerieA : window.refundGoneFromSerieA`.
@@ -13037,7 +15043,9 @@ l'espressione al contesto e non al valore nudo: `half` e `all` compaiono anche n
    Atteso: **muore** «somma svincoli e recuperati di tutte le squadre» (0 contro 8), perché il
    fissato dà `releasedCount` senza la lista.
 
-Se una mutazione **sopravvive**, il test non c'è: aggiungilo prima di andare avanti.
+Se una mutazione **sopravvive**, il test non c'è: aggiungilo prima di andare avanti. E guarda il
+totale a ogni giro: se scende da 8, la mutazione ha rotto la sintassi e Vitest ha scartato il
+file — non è una guardia inerte, è una prova non eseguita.
 
 ```bash
 git add src/shared/errors.ts src/renderer/src/features/repair/board.ts src/renderer/src/features/repair/board.test.ts
@@ -13052,9 +15060,11 @@ per la ragione proposta la cifra è la sua, per l'altra si ricalcola con la stes
 `refundOf`. `policyOf` è l'unico posto che sceglie fra le due politiche, che sono
 impostazioni indipendenti e leggere quella sbagliata darebbe un numero plausibile.
 
-I due frammenti che contano stanno accanto a `credits` e `purchases`: gli svincoli
-si contano in quattro posti, e la cifra dei recuperati non porta un sostantivo
-animato accanto.
+`creditsBack` sta accanto a `credits` e `purchases` perché è la stessa famiglia,
+e la cifra dei recuperati non porta un sostantivo animato accanto: `Figure`
+arrotonda a ogni fotogramma mentre singolare e plurale si scelgono sul valore
+d'arrivo. La riga che apre la riparazione dice quale versione resta e quale
+nascerà, invece di nominarne una che potrebbe non essere quella corrente.
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 EOF
@@ -13063,32 +15073,44 @@ EOF
 
 - [ ] **Passo 7: L'etichetta di stato smette di poter essere presa da sola**
 
-`STATUS_LABELS` ha **tre** lettori — `Home.tsx:258`, `LeagueView.tsx:174`, `DataSection.tsx:290` —
-e il gesto 4 della spec vuole tre valori nuovi. La trappola della scorciatoia aggiunta in un posto
-solo dice come va storta: si cambia il posto che si sta guardando e gli altri due restano a dire
-«in revisione».
+`STATUS_LABELS` ha **tre** lettori, e li si conta invece di ricordarseli:
+
+```bash
+grep -rn "STATUS_LABELS" src/renderer/src
+```
+
+Su `main` risponde sei righe: la dichiarazione, e due righe (import + uso) per ognuno di
+`Home.tsx` (`:8`, `:258`), `LeagueView.tsx` (`:23`, `:174`), `DataSection.tsx` (`:6`, `:290`). Se
+ne conta di più, c'è un quarto lettore che il conteggio della spec §6 gesto 4 non aveva:
+trattalo come gli altri tre e **dillo**, perché il numero «tre» sta anche nella spec.
+
+Il gesto 4 vuole tre valori nuovi, e la trappola della scorciatoia aggiunta in un posto solo dice
+come va storta: si cambia il posto che si sta guardando e gli altri due restano a dire «in
+revisione», che su un'annata in riparazione è vero e inutile.
 
 Il rimedio non è ricordarsi di toccarli tutti e tre: è **togliere la porta**. `STATUS_LABELS`
 smette di essere esportata, e l'unico modo di ottenere un'etichetta diventa passare anche la fase.
 
-In `src/renderer/src/features/leagues/labels.ts`, sostituisci le righe 17-23:
+In `src/renderer/src/features/leagues/labels.ts`, aggiungi in cima al file, sopra l'import
+esistente:
 
 ```ts
 import type { RepairPhase } from '@shared/domain'
-import type { LeagueDetail } from '@shared/types'
+```
 
-/* … il docblock del modulo resta com'è … */
+e sostituisci le righe 17-23 (la dichiarazione di `STATUS_LABELS`) con:
 
+```ts
 /**
- * **Non esportata, e non è una svista.** L'etichetta di stato si prende solo da
- * `statusLabel`, che pretende anche la fase della riparazione.
+ * **Not exported, and that is not an oversight.** The status label is obtained
+ * only through `statusLabel`, which also demands the repair phase.
  *
- * Aveva tre lettori indipendenti — la home, la scheda della lega e il riquadro
- * dei fuori-listone nelle impostazioni — e la Fase 10 aggiunge tre valori che
- * nessuno di quei tre saprebbe da solo. Lasciando la tabella aperta, il modo
- * normale di sbagliare sarebbe stato aggiornarne uno: gli altri due avrebbero
- * detto «in revisione» su un'annata in riparazione, che è vero e inutile. Chiusa,
- * quel modo non esiste — il typecheck nomina i tre siti da solo.
+ * It had three independent readers — the home, the league summary and the
+ * out-of-listone panel in the settings — and this phase adds three values none
+ * of those three could work out on its own. Left open, the normal way to get it
+ * wrong would have been to update the one being looked at: the other two would
+ * have said "in revisione" on a season under repair, which is true and useless.
+ * Closed, that way does not exist — the typechecker names the three sites itself.
  */
 const STATUS_LABELS: Record<LeagueDetail['status'], string> = {
   setup: 'in preparazione',
@@ -13098,7 +15120,7 @@ const STATUS_LABELS: Record<LeagueDetail['status'], string> = {
   closed: 'cristallizzata',
 }
 
-/** Le tre parole della spec §6 gesto 4, una per fase della finestra. */
+/** The three words of spec §6 gesture 4, one per phase of the window. */
 export const REPAIR_STATUS_LABELS: Record<RepairPhase, string> = {
   release: 'riparazione · svincoli',
   bidding: 'riparazione · asta',
@@ -13106,19 +15128,19 @@ export const REPAIR_STATUS_LABELS: Record<RepairPhase, string> = {
 }
 
 /**
- * Lo stato di un'annata, con la riparazione quando ce n'è una.
+ * A season's status, with the repair when there is one.
  *
- * **La fase vince solo dentro `review`**, e le due metà di questa riga tirano in
- * direzioni opposte. Da un lato la riparazione vive dentro la revisione — lo
- * stato è davvero `review`, e «in revisione» da solo non direbbe che ci sono
- * svincoli aperti. Dall'altro la finestra **resta** in `done` dopo che il gesto
- * 10 ha cristallizzato la versione 2: da quel momento l'annata è chiusa, e
- * «riparazione chiusa» al posto di «cristallizzata» descriverebbe il passo
- * precedente invece di quello attuale.
+ * **The phase only wins inside `review`**, and the two halves of that line pull
+ * in opposite directions. On one side the repair lives inside the review — the
+ * status really is `review`, and "in revisione" alone would not say that
+ * releases are open. On the other the window **stays** in `done` after gesture
+ * 10 has crystallised version 2: from that moment the season is closed, and
+ * "riparazione chiusa" in place of "cristallizzata" would describe the previous
+ * step instead of the current one.
  *
- * Tutte e tre le fasi restano raggiungibili sotto `review`: `done` è lo stato fra
- * il gesto 9 e il gesto 10, cioè una revisione che aspetta di essere
- * cristallizzata — ed è esattamente ciò che quella parola dice.
+ * All three phases stay reachable under `review`: `done` is the state between
+ * gesture 9 and gesture 10, that is, a review waiting to be crystallised — which
+ * is exactly what that word says.
  */
 export function statusLabel(
   status: LeagueDetail['status'],
@@ -13130,53 +15152,66 @@ export function statusLabel(
 }
 ```
 
-`MODE_LABELS`, `FORMAT_LABELS` e `INSTANCE_ROLE_LABELS` restano esportate e intatte.
+`MODE_LABELS`, `FORMAT_LABELS` e `INSTANCE_ROLE_LABELS` restano esportate e intatte, e il
+docblock del modulo in cima resta com'è.
+
+**Il nome è `REPAIR_STATUS_LABELS` e non `REPAIR_PHASE_LABELS`.** Il Task 14 lo importa con
+questo nome: cambiarlo qui lo lascia con un import che non risolve.
 
 - [ ] **Passo 8: Da dove i tre lettori prendono la fase**
 
-La fase viaggia su `league.list`, che questa fase arricchisce di `repairPhase`. Due dei tre lettori
-non hanno quella riga sottomano: `LeagueView` legge `league.get`, e `DataSection` legge
-`dataset.affected`, che porta lo `status` di ogni lega e non la fase.
+La fase viaggia su `league.list`, che il task della finestra ha arricchito di `repairPhase`. Due
+dei tre lettori non hanno quella riga sottomano: `LeagueView` legge `league.get`, e `DataSection`
+legge `dataset.affected`, che porta lo `status` di ogni lega e non la fase.
 
 Nessuno dei due canali va allargato: `league.list` è **già in cache**, perché `AppShell` lo monta
-per la barra laterale e `useDense` lo rilegge dalla stessa chiave senza costare una chiamata.
+per la barra laterale e `useDense`, nello stesso file, lo rilegge dalla stessa chiave senza
+costare una chiamata.
 
-In fondo a `src/renderer/src/lib/league.ts`, e cambia la prima riga in
-`import { useMemo } from 'react'` seguita dall'import esistente di `useQuery`:
+In `src/renderer/src/lib/league.ts`, la prima riga diventa due:
+
+```ts
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+```
+
+e accanto agli import esistenti:
+
+```ts
+import type { RepairPhase } from '@shared/domain'
+```
+
+Poi, in fondo al file:
 
 ```ts
 /**
- * La fase di riparazione di ogni annata che ne ha una.
+ * The repair phase of every season that has one.
  *
- * Stessa chiave di `useDense` e della barra laterale, quindi non costa nessuna
- * chiamata: TanStack la serve dalla cache che la shell ha già riempito. Esiste
- * perché due dei tre lettori di `statusLabel` non hanno la riga di `league.list`
- * sottomano — la scheda della lega legge `league.get`, il riquadro dei
- * fuori-listone legge `dataset.affected` — e la strada corta sarebbe stata
- * allargare quei due contratti per un'etichetta.
+ * Same query key as `useDense` and the sidebar, so it costs no call: TanStack
+ * serves it from the cache the shell has already filled. It exists because two
+ * of `statusLabel`'s three readers do not have the `league.list` row to hand —
+ * the league summary reads `league.get`, the out-of-listone panel reads
+ * `dataset.affected` — and the short road would have been widening those two
+ * contracts for a label.
  *
- * `?? null` e non `!== null` sul campo: regge sia un `repairPhase: RepairPhase |
- * null` sia un campo facoltativo, e un confronto con `undefined` su un tipo che
- * non lo comprende è un errore del compilatore, non una difesa.
+ * A Map and not the array: the two callers ask "the phase of this id", and a
+ * `find` per row inside a list is a linear scan per render.
  */
 export function useRepairPhases(): Map<number, RepairPhase> {
   const leagues = useQuery({ queryKey: ['league.list'], queryFn: () => call('league.list') })
   return useMemo(() => {
     const map = new Map<number, RepairPhase>()
     for (const l of leagues.data ?? []) {
-      const phase = l.repairPhase ?? null
-      if (phase !== null) map.set(l.id, phase)
+      if (l.repairPhase !== null) map.set(l.id, l.repairPhase)
     }
     return map
   }, [leagues.data])
 }
 ```
 
-E in cima al file, accanto agli import esistenti: `import type { RepairPhase } from '@shared/domain'`.
-
 - [ ] **Passo 9: I tre lettori**
 
-`Home.tsx` — riga 8, l'import diventa:
+`Home.tsx` — la riga 8 diventa:
 
 ```ts
 import { FORMAT_LABELS, MODE_LABELS, statusLabel } from './labels'
@@ -13193,14 +15228,20 @@ e la cella (righe 257-259):
           </span>
 ```
 
-`LeagueView.tsx` — riga 23:
+`LeagueView.tsx` — la riga 23 diventa:
 
 ```ts
 import { FORMAT_LABELS, INSTANCE_ROLE_LABELS, MODE_LABELS, statusLabel } from './labels'
 ```
 
-aggiungi `useRepairPhases` all'import da `@/lib/league` (se il file non ne importa ancora niente,
-`import { useRepairPhases } from '@/lib/league'`), dentro il componente che rende l'intestazione:
+e sotto di essa una riga d'import nuova (il file oggi non importa niente da `@/lib/league`):
+
+```ts
+import { useRepairPhases } from '@/lib/league'
+```
+
+L'hook si chiama dentro `Loaded` (la funzione che comincia alla riga 78), **in cima con gli altri
+hook**, non dentro il `return`:
 
 ```tsx
   const repairPhases = useRepairPhases()
@@ -13214,14 +15255,28 @@ e la riga 174:
         </span>
 ```
 
-`DataSection.tsx` — riga 6:
+`DataSection.tsx` — la riga 6 diventa:
 
 ```ts
 import { statusLabel } from '@/features/leagues/labels'
 ```
 
-`useRepairPhases` va chiamato nel componente che rende la lista (quello che contiene la riga 290),
-in cima con gli altri hook, e la riga diventa:
+più, accanto agli altri import da `@/`:
+
+```ts
+import { useRepairPhases } from '@/lib/league'
+```
+
+L'hook si chiama dentro `Delisted` (riga 251), **subito dopo la `useQuery` e prima del
+`if (!affected.data || affected.data.delisted === 0) return null`**: quel `return` è una uscita
+anticipata, e un hook messo sotto girerebbe solo in alcune render — che è l'errore che React
+segnala a runtime e che il typecheck non vede.
+
+```tsx
+  const repairPhases = useRepairPhases()
+```
+
+e la riga 290 diventa:
 
 ```tsx
                 <span className="text-fg-muted">
@@ -13236,9 +15291,8 @@ Attenzione al nome del campo: qui la lega è una riga di `dataset.affected`, dov
 npm run typecheck && npm run lint
 ```
 
-Esito atteso: verde. Se il typecheck nomina un quarto lettore di `STATUS_LABELS`, è un posto che
-il conteggio della spec non aveva: aggiornalo allo stesso modo e **dillo**, perché il numero «tre»
-sta anche nella spec §6 gesto 4.
+Esito atteso: verde. Se il typecheck si lamenta di `l.repairPhase` dentro `useRepairPhases`, il
+campo non è su `leagueSummary`: torna al Passo 1 e fermati, non aggiungerlo qui.
 
 ```bash
 git add src/renderer/src/features/leagues/labels.ts src/renderer/src/lib/league.ts src/renderer/src/features/leagues/Home.tsx src/renderer/src/features/leagues/LeagueView.tsx src/renderer/src/features/settings/DataSection.tsx
@@ -13255,6 +15309,10 @@ rappresentabile. La fase vince solo dentro `review`, perché la finestra resta i
 `done` anche dopo la cristallizzazione della versione 2 e lì la parola giusta
 torna a essere «cristallizzata».
 
+Due dei tre lettori non hanno la riga di `league.list` sottomano, e nessuno dei
+due contratti che leggono è stato allargato per un'etichetta: la lista è già in
+cache, la stessa che decide se la barra laterale si ritrae.
+
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 EOF
 )"
@@ -13268,30 +15326,30 @@ Crea `src/renderer/src/features/repair/labels.ts`:
 import type { RefundPolicy, ReleaseReason } from '@shared/domain'
 
 /**
- * Le parole dei due enum della riparazione, in un posto solo.
+ * The words of the repair's two enums, in one place.
  *
- * Stessa ragione di `features/leagues/labels.ts`: il pannello delle regole, la
- * riga che le riassume e il commutatore di ogni riga dicono le stesse cose, e
- * testo sparso fra i componenti è testo che finisce scritto diverso in ognuno.
+ * Same reason as `features/leagues/labels.ts`: the rules panel, the line that
+ * summarises them and every row's toggle say the same things, and text spread
+ * across components is text that ends up worded differently in each.
  */
 
-/** Le due risposte alla domanda «quanto torna indietro?». */
+/** The two answers to "how much comes back?". */
 export const REFUND_POLICY_LABELS: Record<RefundPolicy, string> = {
   all: 'tutto',
   half: 'metà',
 }
 
 /**
- * Le due voci del commutatore, e **si oppongono**: la spec §6 gesto 5 le vuole
- * così perché confermare comprende dire di no. «svincolato» / «non è più in
- * Serie A» sarebbero due cose che non stanno sullo stesso asse — la prima
- * descrive il gesto, la seconda il giocatore — e chi le legge non saprebbe che
- * sta scegliendo fra due.
+ * The two entries of the toggle, and they **oppose each other**: spec §6 gesture
+ * 5 wants them that way because confirming includes saying no. "svincolato" /
+ * "non è più in Serie A" would be two things on different axes — the first
+ * describes the gesture, the second the player — and whoever read them would not
+ * know they were choosing between two.
  *
- * Il vocabolario della spec §10 dà «svincolato (nessun marchio)» per
- * `still_in_serie_a`: quello è il **marchio** sulla riga, cioè la sua assenza.
- * Qui siamo dentro un commutatore, dove la voce non scelta deve dire cosa
- * succederebbe scegliendola.
+ * The vocabulary of spec §10 gives "svincolato (nessun marchio)" for
+ * `still_in_serie_a`: that is the **mark** on the row, that is, its absence.
+ * Here we are inside a toggle, where the entry not chosen has to say what would
+ * happen if it were.
  */
 export const REASON_LABELS: Record<ReleaseReason, string> = {
   still_in_serie_a: 'resta in Serie A',
@@ -13299,61 +15357,95 @@ export const REASON_LABELS: Record<ReleaseReason, string> = {
 }
 ```
 
-- [ ] **Passo 11: Il pannello delle regole**
+- [ ] **Passo 11: Il pannello delle tre domande, che serve due gesti**
 
-Crea `src/renderer/src/features/repair/RulesPanel.tsx`:
+Crea `src/renderer/src/features/repair/RulesPanel.tsx`.
+
+Le tre domande della spec §6 gesto 3 compaiono in **due** momenti: quando la finestra si apre dal
+resoconto (gesto 3, `repair.open`) e quando le regole si cambiano dalla schermata degli svincoli
+finché nessuno ha svincolato (gesto 5, `repair.update`). Sono le stesse tre domande con lo stesso
+esempio: un componente solo, con una `purpose` che dice quale verbo sta servendo.
+
+La trappola del componente riusato da un'altra fase dice cosa elencare prima di riusarlo: cosa
+**decide** oltre a cosa mostra. Qui decide due cose e nient'altro — l'etichetta del bottone che
+consegna, e se sotto compare la riga sul resoconto. Tutto il resto (le due domande, l'esempio, la
+puntata minima, il bottone d'annullamento) è identico nei due casi, e questo è scritto nel
+docblock perché il prossimo che ci mette dentro una terza differenza sappia dove va.
 
 ```tsx
 import { useState } from 'react'
 import Figure from '@/components/Figure'
 import { REFUND_POLICIES, refundOf, type RefundPolicy } from '@shared/domain'
-import type { RepairWindow } from '@shared/types'
+import { notices } from '@shared/errors'
 import { REFUND_POLICY_LABELS } from './labels'
 
+/** The three rules a repair window carries, spec §6 gesture 3. */
+export type RepairRules = {
+  minBid: number
+  refundStillInSerieA: RefundPolicy
+  refundGoneFromSerieA: RefundPolicy
+}
+
 /**
- * «Cambia le regole», spec §6 gesto 5: le tre domande del gesto 3 riaperte
- * finché non c'è nessuno svincolo.
+ * Which of the two gestures is being served.
  *
- * Un pannello in linea e non una finestra modale: il §1 del documento 2 non le
- * vuole, e la revisione ha già il precedente — la conferma della
- * cristallizzazione è una striscia dentro la pagina.
+ * A discriminated union and not two loose props: `open` cannot be built without
+ * the version number its footnote names, and `update` cannot carry one. Written
+ * as `{ kind: string; reportVersion?: number }` the compiler would allow both
+ * mistakes.
+ */
+export type RulesPurpose =
+  | { kind: 'open'; reportVersion: number }
+  | { kind: 'update' }
+
+/**
+ * The three questions of spec §6 gesture 3, for both gestures that ask them.
  *
- * **Non è il dialogo del gesto 3, ed è voluto.** Quello apre la finestra
- * (`repair.open`, che prende una lega e non esiste ancora una finestra da
- * nominare) e chiude con una frase sul resoconto — «Il resoconto attuale resta
- * la versione 1» — che qui direbbe una cosa già successa. Le due mani scrivono
- * le stesse tre domande su due verbi diversi.
+ * **Two callers, one panel.** The report screen mounts it to *open* the window
+ * (`repair.open`); the release screen mounts it under "Cambia le regole" to
+ * update one (`repair.update`), which invariant 27 allows only while no player
+ * has been released. The questions are the same; writing them twice would let
+ * the two drift, and the one that drifts is the one nobody is looking at.
  *
- * **Nessun campo che consegna al blur.** Il minimo è tenuto in una bozza locale
- * aggiornata a ogni battuta, e il bottone non dipende dal suo valore: un campo
- * che consegnasse al blur davanti a un bottone spento finché il valore non
- * arriva lascerebbe il click a cadere nel vuoto, che è la trappola che il
- * CLAUDE.md racconta per intero.
+ * **What `purpose` decides, and it is the whole list**: the submit button's
+ * label, and whether the line about the report versions appears underneath.
+ * Nothing else branches. Anyone adding a third difference adds it here, so this
+ * list stays the answer to "what does this component decide".
+ *
+ * A panel in the flow and not a modal dialog: document 2 §1 does not want them,
+ * and the review already sets the precedent — the crystallisation confirmation
+ * is a strip inside the page. "Il dialogo" in the spec names the moment, not a
+ * window.
+ *
+ * **No field that hands over on blur.** The minimum is kept in a local draft
+ * updated on every keystroke, and the button does not depend on its value: a
+ * field that handed over on blur in front of a button disabled until the value
+ * arrives would leave the click falling into nothing, which is the trap CLAUDE.md
+ * spells out in full.
  */
 export default function RulesPanel({
-  repair,
+  purpose,
+  initial,
   topPricePaid,
   busy,
-  onSave,
+  onSubmit,
   onCancel,
 }: {
-  repair: RepairWindow
-  /** Il prezzo più alto ancora in rosa, per l'esempio. Null su un'annata senza acquisti. */
+  purpose: RulesPurpose
+  /** Where the three fields start: the season's minimum when opening, the window's when updating. */
+  initial: RepairRules
+  /** The highest price paid, for the example. Null on a season with no purchases. */
   topPricePaid: number | null
   busy: boolean
-  onSave: (next: {
-    minBid: number
-    refundStillInSerieA: RefundPolicy
-    refundGoneFromSerieA: RefundPolicy
-  }) => void
+  onSubmit: (next: RepairRules) => void
   onCancel: () => void
 }): JSX.Element {
-  const [still, setStill] = useState<RefundPolicy>(repair.refundStillInSerieA)
-  const [gone, setGone] = useState<RefundPolicy>(repair.refundGoneFromSerieA)
-  const [minBid, setMinBid] = useState(repair.minBid)
+  const [still, setStill] = useState<RefundPolicy>(initial.refundStillInSerieA)
+  const [gone, setGone] = useState<RefundPolicy>(initial.refundGoneFromSerieA)
+  const [minBid, setMinBid] = useState(initial.minBid)
 
   return (
-    <div className="border-b border-line px-4 py-3">
+    <div className="border-t border-line px-4 py-3">
       <div className="flex flex-col gap-3">
         <Question
           label="Chi svincola e resta in Serie A: quanto torna indietro?"
@@ -13369,10 +15461,10 @@ export default function RulesPanel({
         />
         <label className="flex items-center gap-2 text-base">
           {/*
-            Il minimo della riparazione e **non** quello dell'annata:
-            l'invariante 16 congela il secondo da `auction` in poi, e cambiarlo
-            renderebbe illegali gli acquisti di agosto. Sono due colonne diverse
-            di proposito, e questa etichetta lo dice per esteso.
+            The repair's minimum and **not** the season's: invariant 16 freezes
+            the second from `auction` onwards, and changing it would make
+            August's purchases illegal. They are two different columns on
+            purpose, and this label says so in full.
           */}
           <span>Puntata minima della riparazione</span>
           <input
@@ -13382,10 +15474,11 @@ export default function RulesPanel({
             value={minBid}
             onChange={(e) => {
               const parsed = window.Number(e.target.value)
-              // Troncato e mai sotto 1, come i gemelli del wizard: `type="number"`
-              // accetta `1.5`, e questo campo alimenta uno `z.number().int()`.
-              // Un campo svuotato non vuol dire zero: il valore resta dov'era.
-              if (Number.isFinite(parsed) && e.target.value !== '') {
+              // Truncated and never below 1, like the wizard's twins:
+              // `type="number"` accepts `1.5`, and this field feeds a
+              // `z.number().int().min(1)`. An emptied field does not mean zero:
+              // the value stays where it was.
+              if (e.target.value !== '' && Number.isFinite(parsed)) {
                 setMinBid(Math.max(1, Math.trunc(parsed)))
               }
             }}
@@ -13393,15 +15486,24 @@ export default function RulesPanel({
         </label>
       </div>
 
+      {purpose.kind === 'open' && (
+        <p className="pt-3 text-sm text-fg-muted">
+          {/* "Il bottone dice cosa succede", spec §6 gesture 3. In `notices`
+              because it counts — it names the current version and the next —
+              and CLAUDE.md keeps sentences that count beside the code. */}
+          {notices.REPAIR_OPENING({ version: purpose.reportVersion })}
+        </p>
+      )}
+
       <div className="flex items-center gap-3 pt-3">
         <button
           className="rounded-md border border-line bg-surface-raised px-3 py-1 text-base disabled:opacity-40"
           disabled={busy}
           onClick={() =>
-            onSave({ minBid, refundStillInSerieA: still, refundGoneFromSerieA: gone })
+            onSubmit({ minBid, refundStillInSerieA: still, refundGoneFromSerieA: gone })
           }
         >
-          Salva le regole
+          {purpose.kind === 'open' ? 'Apri la riparazione' : 'Salva le regole'}
         </button>
         <button
           className="rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg"
@@ -13415,18 +15517,18 @@ export default function RulesPanel({
 }
 
 /**
- * Una delle due domande, col suo esempio.
+ * One of the two questions, with its example.
  *
- * L'esempio sta **sul prezzo più alto pagato nell'annata**, spec §6 gesto 3:
- * l'arrotondamento della risposta 4 si vede solo su una cifra vera, e su un
- * fissato dove tutti i prezzi valgono 1 «metà di 1 fa 1» non mostra niente.
+ * The example sits **on the highest price paid in the season**, spec §6 gesture
+ * 3: the rounding of answer 4 shows only on a real figure, and on a fixture
+ * where every price is 1, "half of 1 is 1" shows nothing.
  *
- * **L'etichetta prima della cifra, e nessun verbo.** «di 47 tornano indietro 24»
- * concorda col secondo numero e cade a uno; «pagato 47 · recupera 24» è la
- * coppia etichetta-cifra che il resoconto usa già, e non ha niente da
- * accordare. Senza acquisti in rosa l'esempio non si stampa: non c'è nessun
- * prezzo di cui sia l'esempio, e inventarne uno sarebbe una risposta finta a
- * una domanda senza risposta.
+ * **The label before the figure, and no verb.** "di 47 tornano indietro 24"
+ * agrees with the second number and breaks at one; "pagato 47 · recupera 24" is
+ * the label-figure pair the report already uses, and has nothing to agree with.
+ * With no purchases the example is not printed: there is no price for it to be
+ * the example of, and inventing one would be a fake answer to a question that
+ * has none.
  */
 function Question({
   label,
@@ -13455,6 +15557,11 @@ function Question({
             onClick={() => onChange(policy)}
           >
             {REFUND_POLICY_LABELS[policy]}
+            {/* Two questions, two identical pairs of buttons: without this the
+                accessible name of four buttons is "tutto, metà, tutto, metà".
+                The leading space is not an oversight — without it the name comes
+                out glued to the word before. */}
+            <span className="sr-only"> — {label}</span>
           </button>
         ))}
       </div>
@@ -13482,23 +15589,23 @@ import { refundPreview } from './board'
 import { REASON_LABELS } from './labels'
 
 /**
- * Una rosa nella schermata degli svincoli, spec §6 gesto 5.
+ * One roster on the release screen, spec §6 gesture 5.
  *
- * **L'intestazione mette l'etichetta prima della cifra**, come fa già il
- * resoconto (`ReportView.tsx:301-304`) e per lo stesso motivo: così nessuna
- * parola deve concordare con un numero. «svincolati 3» non ha niente da
- * accordare, «3 svincolati» sì, e con un solo svincolo la riga leggerebbe «1
- * svincolati» — che è il difetto che il CLAUDE.md dice uscito da tre codici
- * diversi in tre task di fila.
+ * **The header puts the label before the figure**, as the report already does
+ * and for the same reason: no word then has to agree with a number. "svincolati
+ * 3" has nothing to agree with, "3 svincolati" does, and with a single release
+ * the line would read "1 svincolati" — the defect CLAUDE.md says came out of
+ * three different codes in three tasks running.
  *
- * E i tre campi si stampano **sempre**, con lo zero scritto: «svincolati 0 ·
- * recuperati 0 · in mano 62». Una squadra che non ha svincolato nessuno e una
- * che ha svincolato tre giocatori devono avere la stessa riga con numeri
- * diversi, o il confronto fra due rose diventa un confronto fra due layout.
+ * And the three fields are printed **always**, with the zeroes spelled out:
+ * "svincolati 0 · recuperati 0 · in mano 62". A team that has released nobody
+ * and one that has released three must have the same line with different
+ * numbers, or comparing two rosters becomes comparing two layouts.
  *
- * **`repair` e non `window`** come nome della prop: `window` è il globale del
- * browser, che questo file usa davvero (`window.Number`), e ombreggiarlo dentro
- * un componente è il genere di cosa che compila e poi fa altro.
+ * **`repair` and not `window`** as the prop name: `window` is the browser
+ * global, which this file actually uses (`window.Number` lives in the sibling
+ * panel, and the shadowing would be silent here), and shadowing it inside a
+ * component is the kind of thing that compiles and then does something else.
  */
 export default function TeamReleases({
   team,
@@ -13512,10 +15619,10 @@ export default function TeamReleases({
 }: {
   team: ReleaseBoardTeam
   repair: RepairWindow
-  /** Solo in fase `release`. Fuori, la carta è il registro di quello che è successo. */
+  /** Only in phase `release`. Outside it, the card is the record of what happened. */
   editable: boolean
   busy: boolean
-  /** La ragione scelta a mano, per acquisto. Assente vuol dire «quella che propone il listone». */
+  /** The reason chosen by hand, per purchase. Absent means "the one the listone proposes". */
   reasons: ReadonlyMap<number, ReleaseReason>
   onReason: (purchaseId: number, reason: ReleaseReason) => void
   onRelease: (purchaseId: number, reason: ReleaseReason) => void
@@ -13524,19 +15631,21 @@ export default function TeamReleases({
   return (
     <li className="border-b border-line pb-2">
       <header className="flex flex-wrap items-baseline gap-x-3 border-b border-line px-3 py-1.5">
-        {/* La barra del colore squadra, come nella board d'asta: `aria-hidden`
-            perché il nome le sta accanto scritto, e il colore da solo non è mai
-            un'informazione (documento 7 §12). */}
+        {/* The team colour bar, as on the auction board: `aria-hidden` because
+            the name is written next to it, and colour alone is never information
+            (document 7 §12). `?? 'var(--color-line)'` because `color` is
+            nullable on the contract and a null there is a type error, not a
+            transparent bar — the roster board does the same. */}
         <span
           aria-hidden="true"
           className="h-3 w-1 shrink-0 rounded-sm"
-          style={{ backgroundColor: team.color }}
+          style={{ backgroundColor: team.color ?? 'var(--color-line)' }}
         />
         <h2 className="min-w-0 truncate text-base">{team.name}</h2>
         <span className="ml-auto text-base text-fg-muted">
           svincolati <Figure value={team.releasedCount} /> · recuperati{' '}
-          {/* `money`, quindi ambra e conteggio in 200ms: è denaro, e l'etichetta
-              davanti gli toglie il sostantivo che l'animazione farebbe discordare. */}
+          {/* `money`, so amber and counted over 200ms: it is money, and the
+              label in front removes the noun the animation would make disagree. */}
           <Figure value={team.refunded} kind="money" /> · in mano{' '}
           <Figure value={team.credits} kind="money" />
         </span>
@@ -13553,10 +15662,10 @@ export default function TeamReleases({
       {editable && (
         <ul className="px-3 py-1">
           {/*
-            Nell'ordine in cui il main le manda, senza riordinare. Un ordine
-            deciso qui e uno deciso là darebbero due elenchi diversi della stessa
-            rosa, e la riga che il listone propone si trova dal marchio, non dalla
-            posizione.
+            In the order the main process sends them, without reordering. An
+            order decided here and one decided there would give two different
+            lists of the same roster, and the row the listone proposes is found
+            by its mark, not by its position.
           */}
           {team.releasable.map((row) => (
             <Releasable
@@ -13578,7 +15687,7 @@ export default function TeamReleases({
   )
 }
 
-/** Una riga ancora in rosa: si può svincolare. */
+/** A row still on the roster: it can be released. */
 function Releasable({
   row,
   repair,
@@ -13600,13 +15709,13 @@ function Releasable({
       <span className="min-w-0 flex-1 truncate">{row.playerName}</span>
 
       {/*
-        Il marchio del listone, e **non** è un doppione del commutatore qui
-        accanto. Il commutatore dice cosa hai scelto tu; questo dice che il
-        listone di gennaio quel giocatore non ce l'ha più. Le due cose si
-        separano appena si preme «resta in Serie A» su una riga marcata, che è
-        esattamente il gesto che la spec chiama «confermare comprende dire di no».
-        Il colore è `--unavailable`, che nel documento 7 §3 significa già «non più
-        disponibile» e qui non ha bisogno di significare altro.
+        The listone's mark, and it is **not** a duplicate of the toggle beside
+        it. The toggle says what you chose; this says the January listone no
+        longer has that player. The two come apart the moment "resta in Serie A"
+        is pressed on a marked row, which is exactly the gesture the spec calls
+        "confirming includes saying no". The colour is `--unavailable`, which in
+        document 7 §3 already means "no longer available" and here needs to mean
+        nothing else.
       */}
       {row.proposedReason === 'gone_from_serie_a' && (
         <span className="label shrink-0 text-micro text-unavailable">non è più in Serie A</span>
@@ -13614,9 +15723,9 @@ function Releasable({
 
       <span className="shrink-0 text-fg-muted">
         pagato <Figure value={row.pricePaid} kind="money" /> · recupera{' '}
-        {/* Il verbo al presente e non il participio: qui non è ancora successo
-            niente. La riga già svincolata qui sotto dice «recuperati», che è un
-            fatto. Nessuna delle due concorda con una cifra. */}
+        {/* Present tense and not the participle: nothing has happened yet. The
+            already-released row below says "recuperati", which is a fact.
+            Neither of the two agrees with a figure. */}
         <Figure value={refundPreview(repair, row, reason)} kind="money" />
       </span>
 
@@ -13633,10 +15742,10 @@ function Releasable({
             onClick={() => onReason(row.purchaseId, r)}
           >
             {REASON_LABELS[r]}
-            {/* Duecento righe con lo stesso nome accessibile sono duecento
-                bottoni indistinguibili per chi non vede lo schermo. Lo spazio in
-                testa non è una svista: senza, il nome esce attaccato alla parola
-                precedente. */}
+            {/* Two hundred rows with the same accessible name are two hundred
+                buttons that are indistinguishable to anyone not looking at the
+                screen. The leading space is not an oversight: without it the
+                name comes out glued to the word before. */}
             <span className="sr-only"> per {row.playerName}</span>
           </button>
         ))}
@@ -13653,7 +15762,7 @@ function Releasable({
   )
 }
 
-/** Una riga già svincolata: si può solo annullare, e solo in fase `release`. */
+/** A row already released: it can only be undone, and only in phase `release`. */
 function Released({
   row,
   editable,
@@ -13670,9 +15779,9 @@ function Released({
       <RoleBadge role={row.slotRole} />
       <span className="min-w-0 flex-1 truncate">{row.playerName}</span>
       <span className="label shrink-0 text-micro">
-        {/* La ragione **confermata**, che è quella congelata nella riga di
-            svincolo e non si rilegge mai dal listone: `delisted_at` si azzera al
-            prossimo import, questa no. Spec §4. */}
+        {/* The **confirmed** reason, the one frozen into the release row, never
+            re-read from the listone: `delisted_at` is cleared on the next
+            import, this is not. Spec §4. */}
         {REASON_LABELS[row.reason]}
       </span>
       <span className="shrink-0">
@@ -13704,30 +15813,30 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
 import { creditsBack, errorMessages, notices, releases } from '@shared/errors'
-import type { RefundPolicy, ReleaseReason } from '@shared/domain'
+import type { ReleaseReason } from '@shared/domain'
 import type { ReleaseBoard } from '@shared/types'
 import { releaseSummary } from './board'
 import { REFUND_POLICY_LABELS } from './labels'
-import RulesPanel from './RulesPanel'
+import RulesPanel, { type RepairRules } from './RulesPanel'
 import TeamReleases from './TeamReleases'
 
 /**
- * La schermata degli svincoli, spec §6 gesto 5, più il gesto 7 nel piede.
+ * The release screen, spec §6 gesture 5, plus gesture 7 in the footer.
  *
- * Vive dentro la revisione: la finestra di riparazione non è un sesto stato
- * della lega, è una riga figlia con tre fasi sue, e l'annata resta in `review`
- * per tutta la sua durata.
+ * It lives inside the review: the repair window is not a sixth league state, it
+ * is a child row with three phases of its own, and the season stays in `review`
+ * for its whole duration.
  *
- * **La board si rende in tutte e tre le fasi, con gesti solo in `release`.** In
- * `bidding` e in `done` gli svincoli fatti sono l'unico posto dove leggerli
- * finché la versione 2 del resoconto non esiste, e una schermata che dicesse
- * solo «vai altrove» butterebbe via l'unico registro che c'è. Le righe ancora in
- * rosa invece spariscono: mostrarle senza il bottone sarebbe offrire una cosa
- * che non si può più fare.
+ * **The board renders in all three phases, with gestures only in `release`.** In
+ * `bidding` and in `done` the releases already made are the only place to read
+ * them until version 2 of the report exists, and a screen that said only "go
+ * elsewhere" would throw away the only record there is. The rows still on
+ * rosters do disappear: showing them without the button would be offering
+ * something that can no longer be done.
  *
- * Il nome della lega non sta in `ReleaseBoard`, che porta la finestra e le rose:
- * si legge da `league.list`, che la barra laterale ha già in cache sulla stessa
- * chiave e che quindi non costa nessuna chiamata.
+ * The league name is not on `ReleaseBoard`, which carries the window and the
+ * rosters: it is read off `league.list`, which the sidebar already has in cache
+ * on the same key and which therefore costs no call.
  */
 export default function RepairView(): JSX.Element {
   const params = useParams()
@@ -13767,9 +15876,9 @@ export default function RepairView(): JSX.Element {
   }
 
   /**
-   * Nessuna finestra: non è un errore, è un'annata che non è in riparazione — la
-   * gran parte delle annate, per sempre. L'invito nomina il gesto con la parola
-   * che sta sul bottone che lo fa, e manda dove quel bottone si trova.
+   * No window: not an error, a season that is not under repair — most seasons,
+   * for ever. The invitation names the gesture with the word on the button that
+   * performs it, and sends you where that button is.
    */
   if (win.data === null) {
     return (
@@ -13837,22 +15946,23 @@ function Screen({
   const [confirming, setConfirming] = useState(false)
 
   /**
-   * La ragione scelta a mano, per acquisto, e sta qui e non dentro la carta di
-   * una squadra.
+   * The reason chosen by hand, per purchase, and it lives here and not inside a
+   * team's card.
    *
-   * Dentro la carta si sarebbe azzerata a ogni svincolo — la carta si rimonta —
-   * portandosi via anche i commutatori girati sulle *altre* righe di quella
-   * rosa, che è una perdita silenziosa. Qui sopravvive alle scritture, e le
-   * chiavi di righe ormai svincolate restano inerti: nessuno le legge più.
+   * Inside the card it would have reset on every release — the card remounts —
+   * taking with it the toggles flipped on the *other* rows of that roster, which
+   * is a silent loss. Here it survives the writes, and the keys of rows now
+   * released stay inert: nobody reads them any more.
    */
   const [reasons, setReasons] = useState<ReadonlyMap<number, ReleaseReason>>(new Map())
 
   function absorb(next: ReleaseBoard): void {
     queryClient.setQueryData(['repair.board', repair.id], next)
     queryClient.setQueryData(['repair.get', leagueId], next.window)
-    // Uno svincolo cancella un acquisto e cambia crediti e slot: chi legge
-    // `auction.state` — la revisione, il pannello di assegnazione, la board —
-    // sta guardando una rosa che non esiste più.
+    // A release deletes a purchase and changes credits and slots: whoever reads
+    // `auction.state` — the review, the assignment panel, the board — is looking
+    // at a roster that no longer exists. `league.list` too, because the sidebar
+    // and `statusLabel` read the phase off it.
     void queryClient.invalidateQueries({ queryKey: ['auction.state', leagueId] })
     void queryClient.invalidateQueries({ queryKey: ['auction.history', leagueId] })
     void queryClient.invalidateQueries({ queryKey: ['league.list'] })
@@ -13882,19 +15992,32 @@ function Screen({
     }
   }
 
-  async function saveRules(next: {
-    minBid: number
-    refundStillInSerieA: RefundPolicy
-    refundGoneFromSerieA: RefundPolicy
-  }): Promise<void> {
+  /**
+   * "Cambia le regole", gesture 5.
+   *
+   * Only what changed travels: `repair.update` takes its three fields as
+   * optional on purpose, "arriva solo quello che cambia", so that the log line
+   * does not claim three rules changed every time. Building the object by
+   * comparison and not by spreading is the only way that promise stays true.
+   */
+  async function saveRules(next: RepairRules): Promise<void> {
     setBusy(true)
     setRefusal(null)
     try {
-      const updated = await call('repair.update', { windowId: repair.id, ...next })
+      const updated = await call('repair.update', {
+        windowId: repair.id,
+        ...(next.minBid !== repair.minBid ? { minBid: next.minBid } : {}),
+        ...(next.refundStillInSerieA !== repair.refundStillInSerieA
+          ? { refundStillInSerieA: next.refundStillInSerieA }
+          : {}),
+        ...(next.refundGoneFromSerieA !== repair.refundGoneFromSerieA
+          ? { refundGoneFromSerieA: next.refundGoneFromSerieA }
+          : {}),
+      })
       queryClient.setQueryData(['repair.get', leagueId], updated)
-      // Le due politiche decidono `refundIfReleased` riga per riga, e il minimo
-      // decide il pavimento del pannello d'asta: la board si richiede, non si
-      // aggiusta a mano.
+      // The two policies decide `refundIfReleased` row by row, and the minimum
+      // decides the floor in the auction panel: the board is re-fetched, not
+      // patched by hand.
       await queryClient.invalidateQueries({ queryKey: ['repair.board', repair.id] })
       void queryClient.invalidateQueries({ queryKey: ['auction.state', leagueId] })
       setRulesOpen(false)
@@ -13911,9 +16034,9 @@ function Screen({
     try {
       await call('repair.cancel', { windowId: repair.id })
       await queryClient.invalidateQueries()
-      // L'annata torna dov'era, e dov'era lo sa il resoconto: è di là che la
-      // riparazione si apre, ed è di là che va riaperta dopo aver importato il
-      // listone di gennaio.
+      // The season goes back where it was, and where it was is known by the
+      // report: that is where the repair is opened from, and where it has to be
+      // reopened from after importing the January listone.
       navigate(`/lega/${leagueId}/resoconto`)
     } catch (e) {
       setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
@@ -13922,12 +16045,12 @@ function Screen({
   }
 
   /**
-   * Il gesto 7, e chiede sempre conferma.
+   * Gesture 7, and it always asks for confirmation.
    *
-   * Non come la cristallizzazione, che chiede solo quando c'è qualcosa da
-   * elencare: là il passo si disfa («Riapri per modifiche»), qui le fasi vanno
-   * solo avanti — `release → bidding → done`, invariante 23 — e dopo non si
-   * svincola più nessuno.
+   * Not like crystallisation, which only asks when there is something to list:
+   * there the step undoes itself ("Riapri per modifiche"), here the phases only
+   * go forward — `release → bidding → done`, invariant 23 — and afterwards
+   * nobody releases anyone.
    */
   async function closeReleases(): Promise<void> {
     if (!confirming) {
@@ -13939,7 +16062,7 @@ function Screen({
     try {
       await call('repair.closeReleases', { windowId: repair.id })
       await queryClient.invalidateQueries()
-      // Dove si compra: il pannello di assegnazione è montato nella revisione.
+      // Where the buying happens: the assignment panel is mounted in the review.
       navigate(`/lega/${leagueId}/revisione`)
     } catch (e) {
       setConfirming(false)
@@ -13954,12 +16077,11 @@ function Screen({
         <h1 className="min-w-0 truncate font-display text-heading font-medium">{leagueName}</h1>
         <span className="shrink-0 text-base text-fg-muted">riparazione</span>
         <span className="ml-auto shrink-0 text-base text-fg-muted">
-          {/* Due frasi che contano da sole, come l'intestazione della revisione:
-              «nessuno svincolo · 0 crediti recuperati» il primo giorno. Testo e
-              non `Figure`, quindi niente ambra e niente conteggio — qui i
-              sostantivi ci sono, e un numero che si anima accanto a un
-              sostantivo scelto sul valore d'arrivo li fa discordare a metà
-              animazione. */}
+          {/* Two fragments that count on their own, like the review's header:
+              "nessuno svincolo · 0 crediti recuperati" on day one. Text and not
+              `Figure`, so no amber and no count-up — here the nouns are present,
+              and a number animating beside a noun chosen on the arrival value
+              makes them disagree halfway through. */}
           {releases(summary.released)} · {creditsBack(summary.refunded)}
         </span>
       </header>
@@ -13967,11 +16089,11 @@ function Screen({
       {!editable && (
         <p className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-1.5 text-base text-fg-muted">
           {/*
-            La stessa frase del rifiuto, non una sua copia: è lo stesso fatto
-            detto alla stessa persona, e scritto due volte le due prendono
-            strade diverse. Il precedente è `notices.CRYSTALLISED()` nella
-            revisione, che descrive uno stato con le parole con cui la scrittura
-            verrebbe respinta.
+            The same sentence as the refusal, not a copy of it: it is the same
+            fact told to the same person, and written twice the two take
+            different roads. The precedent is `notices.CRYSTALLISED()` in the
+            review, which describes a state with the words the write would be
+            refused with.
           */}
           {repair.phase === 'bidding'
             ? errorMessages.REPAIR_RELEASES_CLOSED()
@@ -13987,19 +16109,20 @@ function Screen({
 
       {editable && (
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-base">
-          {/* Le regole in vigore, sempre a schermo e non solo mentre si cambiano:
-              dopo il primo svincolo non si toccano più (invariante 27) e restano
-              l'unica cosa che spiega le cifre della colonna «recupera». */}
+          {/* The rules in force, on screen always and not only while they are
+              being changed: after the first release they cannot be touched
+              (invariant 27) and they stay the only thing that explains the
+              figures in the "recupera" column. */}
           <span className="text-fg-muted">
             resta in Serie A: {REFUND_POLICY_LABELS[repair.refundStillInSerieA]} · non è più in
             Serie A: {REFUND_POLICY_LABELS[repair.refundGoneFromSerieA]} · puntata minima{' '}
             {repair.minBid}
           </span>
           {/*
-            I due gesti che l'invariante 27 e la 24 chiudono al primo svincolo
-            spariscono insieme, ed è l'unica cosa che l'interfaccia decide qui: i
-            servizi rifiutano comunque, con `REPAIR_RULES_LOCKED` e
-            `REPAIR_HAS_RELEASES`, che nominano il conteggio.
+            The two gestures that invariants 27 and 24 close at the first release
+            disappear together, and it is the only thing the interface decides
+            here: the services refuse anyway, with `REPAIR_RULES_LOCKED` and
+            `REPAIR_HAS_RELEASES`, which name the count.
           */}
           {summary.released === 0 && (
             <>
@@ -14023,10 +16146,15 @@ function Screen({
 
       {editable && rulesOpen && (
         <RulesPanel
-          repair={repair}
+          purpose={{ kind: 'update' }}
+          initial={{
+            minBid: repair.minBid,
+            refundStillInSerieA: repair.refundStillInSerieA,
+            refundGoneFromSerieA: repair.refundGoneFromSerieA,
+          }}
           topPricePaid={summary.topPricePaid}
           busy={busy}
-          onSave={(next) => void saveRules(next)}
+          onSubmit={(next) => void saveRules(next)}
           onCancel={() => setRulesOpen(false)}
         />
       )}
@@ -14037,11 +16165,11 @@ function Screen({
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
         {/*
-          Lo stato vuoto, e riguarda la **proposta del listone**, non le rose: le
-          righe in rosa ci sono, semplicemente nessuna è fuori dal listone di
-          gennaio. Per questo sta qui sopra le squadre e non dentro una carta —
-          la condizione è di tutta la board — e per questo si vede anche mentre
-          l'elenco sotto è pieno.
+          The empty state, and it is about the **listone's proposal**, not about
+          the rosters: the roster rows are there, simply none of them is outside
+          the January listone. That is why it sits above the teams and not inside
+          a card — the condition belongs to the whole board — and why it shows
+          even while the list below is full.
         */}
         {editable && summary.proposed === 0 && (
           <p className="max-w-2xl pb-3 text-base text-fg-muted">
@@ -14089,9 +16217,10 @@ function Screen({
               disabled={busy}
               onClick={() => void closeReleases()}
             >
-              {/* La seconda etichetta è la stessa nei due rami della conferma,
-                  perché il gesto è lo stesso: quello che cambia è la frase
-                  sopra, che a zero svincoli fa una domanda invece di riassumere. */}
+              {/* The second label is the same in both branches of the
+                  confirmation, because the gesture is the same: what changes is
+                  the sentence above, which at zero releases asks a question
+                  instead of summarising. */}
               {confirming ? 'Chiudi e apri l’asta' : 'Chiudi gli svincoli'}
             </button>
           </div>
@@ -14126,52 +16255,301 @@ e subito dopo la rotta della revisione (riga 64), perché è lì che la riparazi
 Senza, la schermata si raggiunge solo dal resoconto e non si torna. Ma non è una sezione fissa
 come le altre sei: esiste solo mentre esiste una finestra.
 
-In `src/renderer/src/components/AppShell.tsx`, dentro `LeagueSections`, dopo `const openId =
-useOpenLeagueId()`:
+In `src/renderer/src/components/AppShell.tsx`, la riga 6 diventa:
+
+```ts
+import { useDense, useOpenLeagueId, useRepairPhases } from '@/lib/league'
+```
+
+Dentro `LeagueSections` (riga 149), **prima** del `if (openId === null) return …`, che è
+un'uscita anticipata e sotto la quale un hook girerebbe solo in alcune render:
 
 ```tsx
   /**
-   * La riparazione non è una sezione fissa: compare solo mentre l'annata ne ha
-   * una, in tutte e tre le fasi.
+   * The repair is not a fixed section: it appears only while the season has one,
+   * in all three phases.
    *
-   * Anche in `done`, dove non c'è più niente da fare: fino alla versione 2 del
-   * resoconto gli svincoli scritti si leggono solo di là, e una voce che sparisce
-   * appena il lavoro finisce si porta via il registro insieme al gesto.
+   * In `done` too, where there is nothing left to do: until version 2 of the
+   * report exists, the releases written are readable only from there, and an
+   * entry that vanishes the moment the work is finished takes the record away
+   * with the gesture.
    *
-   * Dalla lista già in cache, la stessa che decide se la barra si ritrae.
+   * From the list already in cache, the same one that decides whether the bar
+   * retracts.
    */
   const repairPhases = useRepairPhases()
   const inRepair = openId !== null && repairPhases.has(openId)
 ```
 
-e, subito dopo il `SECTIONS.map(...)` dentro il frammento che `LeagueSections` ritorna:
+e, subito dopo il `SECTIONS.map(...)` dentro il frammento che `LeagueSections` ritorna (cioè fra
+la parentesi che chiude il `.map` e il `</>`):
 
 ```tsx
       {inRepair && <Entry to={`/lega/${openId}/riparazione`} label="Riparazione" end />}
 ```
 
-Aggiungi `useRepairPhases` all'import da `@/lib/league` (riga 6), che oggi è
-`import { useDense, useOpenLeagueId } from '@/lib/league'`.
+- [ ] **Passo 16: La porta — i gesti 2 e 3 nel piede del resoconto**
 
-```bash
-npm run typecheck && npm run lint && npm test
+È il passo che rende la fase raggiungibile. Senza, tutto quello che sta sopra esiste e nessuno ci
+arriva: `repair.get` risponde `null` per sempre, e la schermata del Passo 13 rimanda a un bottone
+che non c'è.
+
+Il file è `src/renderer/src/features/report/ReportView.tsx`, di un'altra fase, e si tocca in
+quattro punti — gli import, le query del componente esterno, le prop di `Report`, il `<footer>`.
+La fascia delle statistiche e il blocco delle rose **non si toccano**: sono del Task 14.
+
+**(a) Gli import.** La riga 3 diventa:
+
+```ts
+import { useNavigate, useParams } from 'react-router-dom'
 ```
 
-Esito atteso: typecheck e lint verdi, e il totale dei test a **472** — i 464 di `main` più gli 8
-di `board.test.ts`. Se ne conta meno di 472, un file di prova non compila: guarda il totale, non
-solo i falliti.
+e, sotto gli import esistenti da `@shared/…`, due righe nuove:
 
-- [ ] **Passo 16: Guardala nell'app**
+```ts
+import RulesPanel, { type RepairRules } from '@/features/repair/RulesPanel'
+```
 
-Serve un'annata con una finestra in fase `release`: la semina il fissato di questa fase. Se non
-c'è ancora, aprila dal resoconto col gesto 2.
+**(b) La query `repair.get`.** Nel componente `ReportView`, dopo la `useQuery` di `league`
+(quella su `['auction.state', id]`):
+
+```tsx
+  /**
+   * C'è già una riparazione su questa annata?
+   *
+   * Serve a una cosa sola: nascondere «Apri la riparazione di gennaio» quando la
+   * risposta è non-null. Il servizio rifiuterebbe comunque con
+   * `REPAIR_ALREADY_EXISTS`, ma un bottone che offre un gesto già fatto è un
+   * bottone che mente, e qui la risposta si sa prima di premerlo.
+   *
+   * Stessa chiave della schermata della riparazione, `['repair.get', id]`: le
+   * due leggono la stessa voce di cache, quindi aprire la finestra da qui la
+   * lascia già scritta di là.
+   */
+  const repair = useQuery({
+    queryKey: ['repair.get', id],
+    queryFn: () => call('repair.get', { leagueId: id }),
+    enabled: Number.isInteger(id),
+  })
+```
+
+**(c) Le due guardie.** La riga della guardia di attesa diventa:
+
+```tsx
+  if (versions.isPending || detail.isPending || league.isPending || repair.isPending)
+    return <Frame>{null}</Frame>
+```
+
+e quella dell'errore:
+
+```tsx
+  if (versions.isError || detail.isError || repair.isError) {
+    const e = versions.error ?? detail.error ?? repair.error
+```
+
+Il docblock che sta sopra la query `league` spiega già perché `league` è nella guardia d'attesa
+con le altre due — «finché quella query non risponde vuol dire *non lo so ancora*» — e vale
+identico qui: un piede che mostrasse «Apri la riparazione» mentre `repair.get` sta ancora
+rispondendo farebbe lampeggiare un bottone che poi sparisce. Aggiungi alla fine di quel docblock
+la riga:
+
+```
+   * Da questa fase `repair.get` sta nelle stesse due guardie e per la stessa
+   * ragione: il piede offre o non offre l'apertura della riparazione, e «non lo
+   * so ancora» non è nessuna delle due.
+```
+
+**(d) Le due prop nuove su `Report`.** Nella chiamata, dentro il `return` finale di `ReportView`:
+
+```tsx
+    <Report
+      leagueId={id}
+      detail={detail.data}
+      versions={versions.data}
+      crystallised={league.data?.league.status === 'closed'}
+      annataMinBid={league.data.league.minBid}
+      repairOpen={repair.data !== null}
+      chosen={chosen}
+      onChoose={setChosen}
+    />
+```
+
+`league.data.league.minBid` senza `?.`: due righe sopra il `if (!league.data)` ha già
+restituito, quindi qui il compilatore sa che c'è.
+
+e nella firma di `Report`, dopo `crystallised`:
+
+```tsx
+  /**
+   * Il minimo dell'annata, che precompila la puntata minima della riparazione
+   * (spec §6 gesto 3). **Non è lo stesso numero**: l'invariante 16 congela
+   * quello dell'annata da `auction` in poi, e la riparazione ne ha uno suo che
+   * vive sulla finestra. Questo è solo il valore da cui il campo parte.
+   */
+  annataMinBid: number
+  /** Vero se una riparazione su questa annata esiste già, in qualunque fase. */
+  repairOpen: boolean
+```
+
+**(e) Lo stato e la chiamata, dentro `Report`.** Accanto a `const [busy, setBusy] = useState(false)`:
+
+```tsx
+  const navigate = useNavigate()
+  const [opening, setOpening] = useState(false)
+
+  /**
+   * Il gesto 3, spec §6: le tre domande, e poi la finestra.
+   *
+   * Naviga sulla schermata degli svincoli invece di restare qui: da questo
+   * momento il posto dove si lavora è quello, e il resoconto che si sta
+   * guardando è diventato «com'era prima» — che è precisamente la frase che il
+   * pannello ha appena promesso.
+   */
+  async function openRepair(rules: RepairRules): Promise<void> {
+    setBusy(true)
+    setRefusal(null)
+    try {
+      await call('repair.open', { leagueId, ...rules })
+      await queryClient.invalidateQueries()
+      navigate(`/lega/${leagueId}/riparazione`)
+    } catch (e) {
+      setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
+      setBusy(false)
+    }
+  }
+```
+
+Niente `finally { setBusy(false) }`, e non è una svista: la strada che riesce naviga via e il
+componente si smonta, quindi uno `setBusy` là dentro scriverebbe su un componente smontato. La
+strada che fallisce lo rimette a mano, come fa già `cancelWindow` nella schermata degli svincoli.
+
+**(f) Il piede.** Il `<footer>` esistente finisce con il ternario su `crystallised` e la riga del
+rifiuto. Fra la riga «La prossima cristallizzazione creerà la versione N» e quel ternario,
+inserisci:
+
+```tsx
+        {/*
+          Il gesto 2 della spec §6: «Apri la riparazione di gennaio», accanto a
+          «Riapri per modifiche».
+
+          **Non sta dentro il ternario di `crystallised`, ed è voluto.** Il §6
+          gesto 2 dice «visibile con almeno una versione cristallizzata, in
+          `closed` o in `review`», e `crystallised` qui vuol dire soltanto
+          `status === 'closed'`: legandolo a quello, il gesto sparirebbe su
+          un'annata riaperta, che è metà dei casi che la finestra sa gestire —
+          `repair_window.opened_from` ha due valori proprio per questo, e serve
+          all'annullamento, che deve rimettere lo stato esatto di prima.
+          La condizione «almeno una versione cristallizzata» questa schermata la
+          garantisce già da sé: `Report` si rende solo quando `snapshot.get` ha
+          risposto non-null. Il rifiuto `REPAIR_NEEDS_SNAPSHOT` resta la guardia
+          vera, nel servizio.
+        */}
+        {repairOpen ? (
+          <Link
+            to={`/lega/${leagueId}/riparazione`}
+            className="text-sm underline underline-offset-2 text-fg-muted hover:text-fg"
+          >
+            Vai alla riparazione
+          </Link>
+        ) : (
+          <button
+            className="rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg disabled:opacity-40"
+            disabled={busy}
+            onClick={() => setOpening((open) => !open)}
+          >
+            Apri la riparazione di gennaio
+          </button>
+        )}
+```
+
+e **sotto** il `</footer>`, come ultimo figlio del `<div className="flex h-screen min-h-0
+flex-col">`:
+
+```tsx
+      {opening && (
+        <RulesPanel
+          purpose={{ kind: 'open', reportVersion: versions[0].version }}
+          initial={{
+            // Le tre risposte di partenza: il minimo dell'annata, e «metà» per
+            // tutte e due le politiche. Non è un default nascosto — il contratto
+            // di `repair.open` le pretende tutte e tre — è la posizione da cui il
+            // dialogo parte, e la spec §6 gesto 3 precompila solo il minimo.
+            minBid: annataMinBid,
+            refundStillInSerieA: 'half',
+            refundGoneFromSerieA: 'half',
+          }}
+          // Il prezzo più alto pagato **nell'annata**, che è la cifra che la spec
+          // chiede per l'esempio. `snapshotReport` lo calcola già: è la stessa
+          // cifra che la statistica «giocatore più pagato» stampa qui sopra.
+          topPricePaid={report.topPurchase?.price ?? null}
+          busy={busy}
+          onSubmit={(rules) => void openRepair(rules)}
+          onCancel={() => setOpening(false)}
+        />
+      )}
+```
+
+Il pannello sta **fuori** dal `<footer>` e non dentro: il piede è una riga di bottoni che manda a
+capo, e tre domande con i loro esempi dentro un `flex-wrap` di bottoni si allineerebbero in
+diagonale. Fuori, prende la larghezza intera sotto il piede, con il proprio `border-t`.
+
+Serve anche il `Link` fra gli import di `react-router-dom`, quindi la riga 3 diventa:
+
+```ts
+import { Link, useNavigate, useParams } from 'react-router-dom'
+```
 
 ```bash
-bash .claude/skills/prova-pacchetto/run.sh dev
+npm run typecheck && npm run lint
 ```
+
+Esito atteso: verde. Se il typecheck si lamenta di `versions[0]`, guarda che il `<footer>` lo
+usava già alla riga «La prossima cristallizzazione creerà la versione {versions[0].version + 1}»:
+è lo stesso accesso, e sta in piedi perché una lega senza versioni non arriva a `Report`.
+
+- [ ] **Passo 17: Il totale dei test**
+
+```bash
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Esito atteso: **N+8**, con N il numero segnato al Passo 1, e un file di prova in più. Nessun
+numero assoluto: i task prima di questo hanno aggiunto le loro prove e la base non è quella di
+`main`. Se il totale è **più basso** di N, un file non compila e Vitest l'ha scartato — è quello
+il guasto, non un test rosso.
+
+- [ ] **Passo 18: Guardala nell'app, sul fissato di questa fase**
+
+Serve un'annata con una versione cristallizzata e **nessuna** riparazione: è esattamente ciò che
+il fissato del **Task 4** semina. «Lega di gennaio», dieci squadre, rose piene, 250 acquisti, il
+prezzo più alto **145** — che è dispari, quindi «metà di 145 fa 73» mostra l'arrotondamento — e
+sette giocatori in rosa già fuori dal listone, di cui due su «Gambe Grosse».
+
+**`run.sh dev` e `npm run dev` non vanno bene qui**, e non è una preferenza: non prendono
+`--user-data-dir` e aprono `~/.config/Fanta Help (dev)`, cioè il database di sviluppo intatto,
+dove questa lega non esiste. Ogni misura presa lì sarebbe plausibile e riferita a un altro mondo.
+Si usano le due righe che il Task 4 stampa a fine esecuzione:
+
+```bash
+npm run fixture:riparazione
+```
+
+```bash
+npm run build
+```
+
+```bash
+env -u ELECTRON_RUN_AS_NODE node_modules/electron/dist/$(cat node_modules/electron/path.txt) . \
+  --user-data-dir="/tmp/fanta-help-riparazione" --remote-debugging-port=9222
+```
+
+`--user-data-dir` vuole il percorso **senza** ` (dev)`: il suffisso lo aggiunge il main. Se la
+Home mostra le quattro leghe di sempre e nessuna «Lega di gennaio», l'app è partita sul database
+di sviluppo. Se è **vuota**, la copia è finita nella cartella sbagliata. Guardare quale delle due
+è, prima di guardare qualunque altra cosa.
 
 Poi, con gli strumenti `mcp__electron-devtools__*` sulla 9222. Le trappole di casa valgono tutte,
-e due mordono proprio qui:
+e tre mordono proprio qui:
 
 - **Dì che stai guidando** prima di toccare qualcosa, e leggi lo stato **prima e dopo** ogni
   gesto: la finestra è una sola, e una battuta dell'utente in mezzo alle tue sembra un difetto
@@ -14182,34 +16560,64 @@ e due mordono proprio qui:
   combacia dentro `hover:bg-surface-raised`, e «quale voce del commutatore è scelta» risponderebbe
   «tutte e due».
 
-Cinque cose da guardare, e la quinta è quella che nessuna rilettura del codice trova:
+Otto cose da guardare, in quest'ordine, perché le prime due aprono la strada alle altre:
 
-1. Naviga a `#/lega/<id>/riparazione` e conta le carte: una per squadra, con la riga
-   «svincolati 0 · recuperati 0 · in mano N» **su tutte**, compresa una squadra che non ha
-   svincolato nessuno. Se una riga si accorcia, il ramo a zero è tornato.
-2. Premi «non è più in Serie A» su una riga che il listone **non** marca, e leggi la cifra della
-   colonna «recupera» prima e dopo: deve cambiare secondo la politica dell'altra ragione. Poi
-   rimettila e guarda che torni esatta.
-3. Svincola una riga. La carta deve mostrare la riga fra le svincolate, la squadra guadagnare
-   crediti, e il conteggio in cima passare a «1 svincolo». Poi «Annulla» e guarda che torni tutto.
-4. Con almeno uno svincolo, «Cambia le regole» e «Annulla la riparazione» devono **sparire**.
-5. La riga di stato in **tutte e tre** le schermate: la home (`#/`), la scheda dell'annata
+1. **La porta.** Vai al resoconto di «Lega di gennaio» (`#/lega/<id>/resoconto`). Nel piede deve
+   esserci «Apri la riparazione di gennaio» accanto a «Riapri per modifiche». Premilo: si apre il
+   pannello delle tre domande, con l'esempio che dice **pagato 145 · recupera 73** su «metà» e
+   **145** su «tutto». Se l'esempio non c'è, `report.topPurchase` è nullo e la lega è quella
+   sbagliata.
+2. **L'apertura.** Scegli «metà» / «tutto», minimo 1, premi «Apri la riparazione»: la finestra
+   nasce e l'app naviga su `#/lega/<id>/riparazione`. Torna al resoconto e guarda che il bottone
+   sia diventato il link «Vai alla riparazione». Nella barra laterale deve essere comparsa la voce
+   **«Riparazione»**.
+3. **Le carte.** Conta le carte: **dieci**, una per squadra, con la riga «svincolati 0 ·
+   recuperati 0 · in mano N» **su tutte**. Se una riga si accorcia, il ramo a zero è tornato.
+4. **La cifra dell'altra ragione.** Premi «non è più in Serie A» su una riga che il listone
+   **non** marca, e leggi la cifra della colonna «recupera» prima e dopo: deve cambiare secondo la
+   politica dell'altra ragione. Poi rimettila e guarda che torni esatta.
+5. **Uno svincolo.** Svincola una riga di «Gambe Grosse». La carta deve mostrarla fra le
+   svincolate, la squadra guadagnare crediti, e il conteggio in cima passare da «nessuno svincolo»
+   a **«1 svincolo»**. Poi «Annulla» e guarda che torni tutto, conteggio compreso.
+6. **I due gesti che si chiudono.** Con almeno uno svincolo, «Cambia le regole» e «Annulla la
+   riparazione» devono **sparire** dalla riga in cima.
+7. **La riga di stato in tutte e tre le schermate**: la home (`#/`), la scheda dell'annata
    (`#/lega/<id>`) e Impostazioni → Dati, se quella lega ha giocatori fuori dal listone. Devono
-   dire tutte e tre «riparazione · svincoli». Leggile davvero: una delle tre che dicesse ancora
-   «in revisione» è vera, e per questo non si nota.
+   dire tutte e tre **«riparazione · svincoli»**. Leggile davvero: una delle tre che dicesse
+   ancora «in revisione» è vera, e per questo non si nota.
+8. **Il piede.** Premi «Chiudi gli svincoli» **senza confermare** e leggi la frase: con svincoli
+   deve dire «1 svincolo, N crediti recuperati. Dopo si compra e basta.», e senza «Nessuno
+   svincolo. Apro lo stesso l’asta di riparazione?». Poi «Annulla» — non confermare: la fase va
+   solo avanti, e chiudendola qui bruci il fissato per il punto 4 e 5. Per provare la conferma si
+   riparte da una copia nuova (`npm run fixture:riparazione`, che riscrive la destinazione).
 
 Un rilievo che nasce da qui va **verificato eseguendo**, e la toppa **rieseguita**: una correzione
 scritta su un rilievo non è una correzione provata.
 
-- [ ] **Passo 17: Il commit**
+- [ ] **Passo 19: Il commit**
 
 ```bash
-git add src/renderer/src/features/repair src/renderer/src/App.tsx src/renderer/src/components/AppShell.tsx
+git add src/renderer/src/features/repair src/renderer/src/features/report/ReportView.tsx src/renderer/src/App.tsx src/renderer/src/components/AppShell.tsx
 ```
 
 ```bash
+git status
+```
+
+Guardalo davvero: un `git add` a cui il permesso è stato negato non ha eseguito niente, nemmeno
+le parti prima della `&&`, e il commit dopo prenderebbe l'indice vecchio — sembra riuscito e gli
+mancano i file.
+
+```bash
 git commit -m "$(cat <<'EOF'
-La schermata degli svincoli, dove il listone propone e l'utente conferma dicendo anche di no
+La schermata degli svincoli, e il bottone del resoconto che la fa esistere
+
+Il piede del resoconto apre la riparazione di gennaio con le tre domande della
+spec, e senza quel bottone tutto il resto era irraggiungibile: il servizio della
+finestra c'era, registrato e provato, e nessun gesto dell'applicazione lo
+chiamava. Le tre domande sono un pannello solo per i due gesti che le fanno —
+aprire la finestra e cambiarne le regole — perché scritte due volte le due
+sarebbero andate per conto loro, e quella che deriva è quella che nessuno guarda.
 
 Ogni rosa con il prezzo pagato e quanto tornerebbe indietro, calcolato dal main
 con la stessa `refundOf` che poi scriverà. Le righe che il listone marca portano
@@ -14219,11 +16627,9 @@ marcata.
 
 L'intestazione di squadra mette l'etichetta prima della cifra e stampa gli stessi
 tre campi anche a zero, così nessuna parola concorda con un numero e due rose si
-confrontano riga per riga. La conferma del passo che chiude gli svincoli si compone
-di due frammenti che contano da soli, perché i due numeri variano per conto loro.
-
-La board si rende in tutte e tre le fasi con i gesti solo nella prima: finché la
-versione 2 del resoconto non esiste, gli svincoli scritti si leggono solo qui.
+confrontano riga per riga. La board si rende in tutte e tre le fasi con i gesti
+solo nella prima: finché la versione 2 del resoconto non esiste, gli svincoli
+scritti si leggono solo qui.
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 EOF
@@ -14232,11 +16638,18 @@ EOF
 
 ---
 
-### Task 14: L'asta di riparazione, il resoconto, e i documenti
+### Task 14: L'asta di riparazione, la chiusura, il resoconto e i documenti
 
-I gesti 8, 10 e 11 della spec — l'asta che si fa dopo gli svincoli, la seconda cristallizzazione, il
-resoconto che distingue i crediti recuperati — più i documenti, che dopo tredici task dicono ancora
-che i canali sono 63 e che le invarianti sono venti.
+I gesti 8, 9, 10 e 11 della spec — l'asta che si fa dopo gli svincoli, **il gesto che chiude la
+riparazione**, la seconda cristallizzazione, il resoconto che distingue i crediti recuperati — più
+i documenti, che dopo tredici task dicono ancora che i canali sono 63 e che le invarianti sono
+venti.
+
+**Il gesto 9 è la chiave, e senza di lui gli altri due sono chiusi a chiave dentro.** «Chiudi la
+riparazione» è l'unico modo di portare la finestra a `phase: 'done'`; l'invariante 32 rifiuta
+`snapshot.create` finché non ci arriva; quindi senza quel bottone non nasce la versione 2 del
+resoconto (gesto 10), e con lei non nasce nemmeno il resoconto di gennaio (gesto 11). Il canale
+`repair.close` esiste, è registrato e implementato — e **nessuno lo chiama**. Questo task lo chiama.
 
 Il gesto 8 **non è una schermata nuova**: è `ReviewView` con dentro `AssignPanel`, cioè un
 componente riusato da un'altra fase. È la trappola che ha colpito T16, e qui è armata più che là:
@@ -14244,97 +16657,228 @@ componente riusato da un'altra fase. È la trappola che ha colpito T16, e qui è
 (`selectable = !owners.has(p.id)`, `AssignPanel.tsx:144` — un posseduto non è attenuato, è **non
 selezionabile**). Il Passo 8 le censisce tutte e cinque prima di toccarne una.
 
-**File:**
-- Modifica: `src/shared/domain.ts` — una funzione pura nuova, `inSerieAInRepair`, accanto a `checkPurchase`
-- Modifica: `src/shared/domain.test.ts` — le sue quattro prove
-- Modifica: `src/shared/errors.ts:191` (accanto a `pairings`, il frammento che conta) e dentro `notices` (`:616-878`)
-- Modifica: `src/shared/errors.test.ts` — i due rami di `freePlayers`
-- Modifica: `src/shared/snapshot.ts:237-241` (`SnapshotReport`) e `:310-318` (la coda di `snapshotReport`)
-- Modifica: `src/shared/snapshot.test.ts` — la prova di `topRefunded`
-- Modifica: `src/renderer/src/features/auction/AssignPanel.tsx` — `:42-79` (le prop), `:113` (l'indice), `:174-178` (le squadre), `:189` (`aggiunta`), `:277-286` (la violazione), `:391-395` (la banda), `:526` (il segnaposto), `:751-839` (`Results`)
-- Modifica: `src/renderer/src/features/review/ReviewView.tsx` — `:1` (gli import), `:117-233` (il contesto), `:217-226` (le anomalie), `:313-328` (l'intestazione), `:434-450` (le righe), `:461-475` (il pannello), `:478-510` (il piede)
-- Modifica: `src/renderer/src/features/review/Row.tsx` — le prop, la cella del prezzo, il selettore di squadra, e il commento `:280-283` che oggi dichiara il contrario dell'invariante 35
-- Modifica: `src/renderer/src/features/review/Controls.tsx:36` (`state.league.minBid` → `state.bidMinimum`)
-- Modifica: `src/renderer/src/features/report/ReportView.tsx` — `:274-290` (le statistiche), `:292-373` (le squadre)
-- Modifica: `src/renderer/src/components/Reference.tsx:255` (la riga `Ctrl/Cmd+Z` di `SHORTCUTS`)
-- Modifica (solo se il Passo 2 lo chiede): `src/shared/contracts.ts` (`playerRow`) e `src/main/ipc/handlers.ts:304-403` (`player.list`)
-- Modifica: `docs/01-scope-e-modello-dati.md` §3 (le due entità), §4 (il DDL dei dati utente), §5 (le invarianti 21-35), §7 (le quattro chiavi dell'impronta)
-- Modifica: `docs/02-flussi-e-schermate.md` §3 (la mappa), §4.10, §4.11, §4.15 (nuova), §6 (una riga), §7 (le righe nuove), §8 (gli stati vuoti)
-- Modifica: `docs/03-architettura.md:277` (il numero) e `:283-303` (l'elenco), più un capoverso di prosa
-- Modifica: `docs/05-roadmap-claude-code.md` §Fase 10 (riscritta) e `:492` (lo stato del progetto)
+**Files:**
+- Modifica: `src/shared/errors.ts` — `freePlayers`, accanto a `pairings` (che finisce a `:193`), e due voci dentro `notices` (che va da `:616` a `:881`)
+- Modifica: `src/shared/errors.test.ts` — un `describe` nuovo in fondo
+- Modifica: `src/shared/snapshot.ts` — `SnapshotReport` (`:237-242`) e la coda di `snapshotReport` (`:310-318`)
+- Modifica: `src/shared/snapshot.test.ts` — tre `it` in fondo al `describe('i numeri del resoconto, documento 2 §4.11', …)`
+- Modifica: `src/shared/contracts.ts` — dentro `playerRow` (che comincia a `:91`), il campo `arrived`
+- Modifica: `src/main/ipc/handlers.ts` — dentro `'player.list'` (`:304-405`): la `select`, la soglia, il `map` finale
+- Modifica: `src/renderer/src/features/auction/AssignPanel.tsx` — il docblock del modulo (`:12-35`), il tipo `RepairContext` e la prop (`:42-79`), l'indice (`:113`), il selettore delle squadre (`:174-178`), `aggiunta` (`:189`), il pavimento della coppia (attorno a `const violation`), il segnaposto (`:526`), la banda sopra l'`h2` (`:393`), e `Results` (`:751-839`)
+- Modifica: `src/renderer/src/features/auction/AuctionView.tsx` — la prop `repair={null}` dove monta `AssignPanel` (`:465`)
+- Modifica: `src/renderer/src/features/review/ReviewView.tsx` — gli import (`:1-27`), il contesto della riparazione dentro `Table`, l'intestazione (`:324`), le righe (`:438-449`), il montaggio del pannello (`:461-475`), il piede (`:477-510`)
+- Modifica: `src/renderer/src/features/review/Row.tsx` — le due prop nuove, il campo prezzo (`:264-277`), il selettore di squadra (`:239-256`), la cella del menu (`:284-306`) e **una frase in coda** al commento sopra quella cella (`:280-283`), che il **task dell'annulla** — l'invariante 35, che passa prima di questo — ha già riscritto: non dichiara più il contrario, e qui si allunga di una riga
+- Modifica: `src/renderer/src/features/report/ReportView.tsx` — il memo degli svincoli sopra il `return` di `Report`, le statistiche (`:274-290`), l'intestazione di squadra (`:320-323`), la riga dei reparti (`:343-347`), e un blocco nuovo dopo la lista degli acquisti (`:350-370`). **Il piede (`:376-414`) non si tocca**: là ci va il bottone «Apri la riparazione di gennaio» del Task 13, che passa prima di questo task. Tutti gli ancoraggi di questo file sono **testuali**, non numeri di riga, per questa ragione.
+- **Non tocca** `src/renderer/src/components/Reference.tsx`, e **non tocca il §6** di `docs/02-flussi-e-schermate.md`. La riga `Ctrl/Cmd+Z` vive in tutti e due, ed è del **task dell'annulla**, che passa prima di questo: è lui a riscrivere la colonna «Dove» del §6, ed è lui a decidere — per iscritto — che `SHORTCUTS` resta identica, perché la sua voce non ha una colonna «dove» e resta vera parola per parola. Il Passo 15 li **verifica** invece di rifarli. Il file `docs/02` si tocca lo stesso, ma in altre sezioni.
+- Modifica: `docs/01-scope-e-modello-dati.md` §3 (le due entità e `arrived_at`), §4 (il DDL, sia in «Dati di riferimento» sia in «Dati utente»), §5 (le invarianti 21-35), §7 (le quattro chiavi dell'impronta)
+- Modifica: `docs/02-flussi-e-schermate.md` §3 (la mappa), §4.10, §4.11, §4.15 (nuova), §7 (le righe nuove), §8 (due righe)
+- Modifica: `docs/03-architettura.md` — il numero (`:275`), l'elenco (`:281-302`), più un capoverso di prosa
+- Modifica: `docs/05-roadmap-claude-code.md` — la Fase 10 riscritta e la riga sullo stato del progetto
 - Modifica: `docs/06-testing.md` §5 (come si prova un servizio con una finestra e tre fasi)
 - Modifica: `CLAUDE.md` — tre righe nuove nella tabella delle trappole
-- Test: nessun file nuovo. Le prove di questo task sono quattro casi in `domain.test.ts`, due in `errors.test.ts`, una in `snapshot.test.ts`, e una misura nell'app in esecuzione — perché il resto è interfaccia, e il `CLAUDE.md` dice «niente test sull'interfaccia in v1».
+- Test: nessun file nuovo. Le prove di questo task sono **due** casi in `errors.test.ts`, **tre** in `snapshot.test.ts`, e le misure nell'app in esecuzione del Passo 21 — perché il resto è interfaccia, e il `CLAUDE.md` dice «niente test sull'interfaccia in v1».
 
-**Interfacce:**
+**Interfaces:**
 
-- *Consuma, dai task precedenti:*
-  - `refundOf(pricePaid: number, policy: RefundPolicy): number` · `sunkOf(pricePaid: number, refund: number): number` · `creditsOf(budget: number, spent: number, sunk: number): number` da `src/shared/domain.ts` — questo task non li chiama, li **cita** nei documenti.
-  - `bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds` con `BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }`, e la firma nuova `checkPurchase(r: RosterState, role: ClassicRole, price: number, bid: BidBounds, severity: 'blocking' | 'advisory'): Violation[]`.
-  - `REPAIR_PHASES`, `type RepairPhase = 'release' | 'bidding' | 'done'`, `RELEASE_REASONS`, `type ReleaseReason`.
-  - La quinta variante di `Violation`, `{ code: 'BELOW_REPURCHASE_FLOOR'; blocking: boolean; detail: { n: number } }`, e il suo ramo in `violationMessage(v, team, role)`.
-  - `type RepairWindow`, `type ReleasedRow`, `type ReleaseBoard` da `src/shared/types.ts`.
-  - I canali `repair.get` (`{ leagueId }` → `RepairWindow | null`) e `repair.board` (`{ windowId }` → `ReleaseBoard`).
-  - `errorMessages.REPAIR_NOT_CLOSED`, `errorMessages.PURCHASE_LOCKED_BY_REPAIR({ phase })`, `errorMessages.PURCHASE_FROM_BEFORE_REPAIR` da `src/shared/errors.ts`.
-  - Su `auction.state`: `bidMinimum: number` (§8 della spec), `severity: 'blocking' | 'advisory'` (invariante 31), `repair` (invariante 30). **Le tre forme si misurano al Passo 2 e non si presumono**: il Passo 2 dice cosa fare per ognuna delle due forme possibili di `repair`.
-  - Su `TeamReport` (`src/shared/snapshot.ts`): `released: number`, `refunded: number`, `sunk: number`, e `byRole[r].sunk`. Su `SnapshotContent`: `repair?: { baseVersion: number; minBid: number; refundStillInSerieA: RefundPolicy; refundGoneFromSerieA: RefundPolicy; releases: SnapshotRelease[] }`, dove ogni svincolo porta `uuid`, `teamUuid`, `playerName`, `pricePaid`, `refund`, `slotRole`, `reason`.
-  - `REPAIR_PHASE_LABELS: Record<RepairPhase, string>` da `src/renderer/src/features/leagues/labels.ts` (gesto 4).
-- *Produce, per chi verrà dopo:*
-  - `inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean` in `src/shared/domain.ts` — l'invariante 29 come funzione pura, la sola definizione di «è in Serie A a gennaio» che il renderer e il servizio possono condividere.
-  - `freePlayers(n: number): string` in `src/shared/errors.ts`, e le due voci di `notices`: `RELEASED_FROM({ team, price })`, `ARRIVED_AFTER()`.
-  - `SnapshotReport.topRefunded: TeamReport | null` in `src/shared/snapshot.ts`.
-  - `type RepairContext` esportato da `src/renderer/src/features/auction/AssignPanel.tsx`, e la prop `repair: RepairContext | null` del pannello.
-  - I documenti allineati: 72 canali nel documento 3 (elenco **e** numero), 35 invarianti nel documento 1, il §4.15 del documento 2, la Fase 10 del documento 5 riscritta, tre righe nuove nella tabella delle trappole.
+*Consumes*
+
+- Da `src/shared/domain.ts`, scritte dai task dell'aritmetica e della popolazione comprabile:
+  - `inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean` — l'invariante 29 come funzione pura. **Questo task non la scrive**: la importa e la chiama in un posto solo, dove costruisce il contesto della riparazione.
+  - `bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds`, con
+    `BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }`.
+  - `checkPurchase(r: RosterState, role: ClassicRole, price: number, bid: BidBounds, severity: 'blocking' | 'advisory'): Violation[]` — la firma nuova, a cinque argomenti.
+  - `REPAIR_PHASES`, `type RepairPhase = 'release' | 'bidding' | 'done'`, `type ReleaseReason = 'still_in_serie_a' | 'gone_from_serie_a'`.
+  - `refundOf`, `sunkOf`, `creditsOf`: questo task **non li chiama**, li **cita** nei documenti.
+- Da `src/shared/errors.ts`: `errorMessages.REPAIR_NOT_CLOSED()`,
+  `errorMessages.PURCHASE_LOCKED_BY_REPAIR({ phase })` (due rami, `release` e `bidding`),
+  `errorMessages.PURCHASE_FROM_BEFORE_REPAIR()`,
+  `errorMessages.REPAIR_BIDDING_NOT_OPEN()` → «Gli svincoli sono ancora aperti: chiudili prima di comprare.»
+- Da `src/shared/snapshot.ts`: su `TeamReport` i campi `released: number`, `refunded: number`,
+  `sunk: number` e `byRole[r].sunk`; su `SnapshotContent`/`SnapshotFile` la quarta chiave
+  `repair?: { baseVersion; minBid; refundStillInSerieA; refundGoneFromSerieA; releases }`, dove ogni
+  svincolo porta `uuid`, `teamUuid`, `playerIdentityKey`, `playerName`, `playerTeam`,
+  `purchaseUuid`, `sequence`, `pricePaid`, `refund`, `slotRole`, `reason`.
+- Da `src/shared/snapshot.test.ts`, i fissati che il task dello snapshot ha lasciato in cima al
+  file: `content` (senza finestra), `conFinestraVuota` (finestra e zero svincoli) e `conSvincoli`
+  (finestra con due svincoli, Politano di `bb02` rimborsato 28 e Zaccagni di `aa01` rimborsato 23).
+- Su `auction.state` (contratto `auctionState` in `src/shared/contracts.ts`):
+  - `bidMinimum: number` — il minimo in vigore, quello della finestra finché è aperta.
+  - `severity: 'blocking' | 'advisory'` — l'invariante 31, calcolata dal main.
+  - `repair: { id: number; phase: RepairPhase; baseSequence: number; releases: readonly { playerId: number; fantaTeamId: number; teamName: string; pricePaid: number; reason: ReleaseReason }[] } | null`
+    — la finestra con i suoi svincoli, **e le righe portano la squadra**: `teamName` è quello che
+    serve a scrivere «svincolato da Gambe Grosse per 47», e `fantaTeamId` è quello che serve a
+    sapere se **questa** squadra è quella che l'aveva.
+  - Su ogni `auctionTeam`: `released` (quanti giocatori ha svincolato), `refunded` (quanti crediti
+    gli sono tornati) e `sunk` (quanti se n'è mangiati la politica di rimborso). **Questo task è il
+    loro lettore, ed è l'unico**: li stampa la banda della riparazione del Passo 9, per la squadra
+    scelta nel pannello, e i tre valori vengono da lì e non si ricalcolano — sommare i rimborsi
+    delle righe di `repair.releases` darebbe una seconda risposta alla stessa domanda, e `sunk` non
+    si ricava affatto senza la politica. Non vengono nemmeno da `TeamReport`, che è il resoconto
+    cristallizzato del Passo 17 e non esiste finché la riparazione è aperta. Se il contratto non li
+    porta, fermati: li scrive il task del bruciato, e riempirli qui vorrebbe dire due sottrazioni
+    sullo stesso `left`.
+- Il canale `repair.close` (`{ windowId: number }` → `RepairWindow`).
+- Da `src/renderer/src/features/leagues/labels.ts`: `REPAIR_STATUS_LABELS: Record<RepairPhase, string>`
+  — `release` → «riparazione · svincoli», `bidding` → «riparazione · asta», `done` → «riparazione
+  chiusa». **Questo nome e non `REPAIR_PHASE_LABELS`**: è quello che il task della schermata degli
+  svincoli esporta.
+- Dal fissato: lo script `npm run fixture:riparazione`, che semina «Lega di gennaio» — dieci
+  squadre, rose piene, 250 acquisti, prezzi da 1 a 145 tutti diversi dentro ogni squadra, una
+  versione cristallizzata — in una copia di `userData`, e stampa a fine esecuzione la riga di
+  lancio con `--user-data-dir`.
+- **Dal task dell'annulla — l'invariante 35 — che passa prima di questo e scrive nello stesso
+  componente.** Non è un aggancio come gli altri cinque: gli altri gli lasciano un campo o una
+  funzione da chiamare, questo gli lascia **codice già scritto dentro `Table`**, in
+  `src/renderer/src/features/review/ReviewView.tsx`. Quello che c'è, e che questo task **non
+  riscrive**:
+  - `const repair = useQuery({ queryKey: ['repair.get', state.league.id], … })` e il booleano
+    `const bidding = repair.data?.phase === 'bidding'`. **Il nome `repair` in quello scope è
+    occupato**: il contesto che questo task costruisce per il pannello si chiama `repairContext`
+    (Passo 12), e la prop del pannello resta `repair`.
+  - `absorb`, che è **già una `useCallback`** con `[queryClient, state.league.id]` fra le
+    dipendenze. Non è più una `function`, quindi un passo che dicesse «sostituisci la `function
+    absorb` esistente» cercherebbe una cosa che non c'è più.
+  - `const undo = useCallback(…)`, che nel `catch` fa **anche** `setRefusalToken((n) => n + 1)`.
+    Quella riga non è decorativa: `refusalToken` è la `key` che rimonta la lista a ogni rifiuto
+    (`ReviewView.tsx:434`), cioè il rimedio alla trappola del «campo che consegna al blur» del
+    `CLAUDE.md`. Una `undo` riscritta senza di lei lascia il campo a mostrare proprio il valore che
+    il messaggio d'errore appena stampato ha respinto, e non fallisce niente.
+  - Il `useEffect` con `window.addEventListener('keydown', …)` per `Ctrl/Cmd+Z`, registrato solo
+    quando `bidding` è vero. **È il primo e l'unico ascoltatore di tastiera della revisione, e
+    questo task non ne apre un secondo**: due ascoltatori sullo stesso tasto fanno due
+    `auction.undo` per una pressione sola, e il rifiuto del secondo si legge come se il primo non
+    fosse riuscito.
+  - Gli import che tutto ciò richiede: `useCallback` nella riga 1 e `import { isMod } from '@/lib/keys'`.
+  - Fuori da quel file: il capoverso del docblock del modulo che dichiarava «niente scorciatoie»,
+    il commento di `Row.tsx:280-283`, la riga 454 e la colonna «Dove» della riga 469 di
+    `docs/02-flussi-e-schermate.md` §6, e la decisione — scritta, non omessa — che `SHORTCUTS` in
+    `Reference.tsx` non si tocca.
+
+*Produces*
+
+- `freePlayers(n: number): string` in `src/shared/errors.ts`, e le due voci di `notices`:
+  `RELEASED_FROM({ team, price })` e `ARRIVED_AFTER()`.
+- `SnapshotReport.topRefunded: TeamReport | null` in `src/shared/snapshot.ts` — la quarta
+  statistica del §4.11, quella che esiste solo a gennaio.
+- `arrived: boolean` dentro `playerRow` in `src/shared/contracts.ts`, riempito da `player.list` in
+  `src/main/ipc/handlers.ts`. **Nessun altro task della fase lo produce**: il task degli arrivi
+  riempie la colonna `player.arrived_at` e allarga `listoneDiffShape`, che vive il tempo di
+  un'anteprima; il viaggio fino alla lista dei giocatori è di questo task.
+- `type RepairContext` esportato da `src/renderer/src/features/auction/AssignPanel.tsx`, e la prop
+  `repair: RepairContext | null` del pannello.
+- Il gesto 9 reso: il bottone «Chiudi la riparazione» nel piede di `ReviewView.tsx`, con la sua
+  conferma in due clic e la voce `notices.CLOSING_REPAIR()`.
+- I documenti allineati: 72 canali nel documento 3 (elenco **e** numero), 35 invarianti e le due
+  tabelle nuove nel documento 1, il §4.15 del documento 2, la Fase 10 del documento 5 riscritta,
+  tre righe nuove nella tabella delle trappole del `CLAUDE.md`.
 
 ---
 
 - [ ] **Passo 1: Da dove si parte, e il numero che serve dopo**
 
-L'albero è quello che il Task 13 ha lasciato. Guardalo, e prendi nota del totale dei test:
+L'albero è quello che il task della schermata degli svincoli ha lasciato. Guardalo, e **prendi nota
+del totale dei test**:
 
 ```bash
 git status --porcelain
-npm test 2>&1 | tail -5
+npm test 2>&1 | grep -E '^ *Test Files |^ *Tests '
 ```
 
-Scrivi il totale su un foglio. Serve ai Passi 5, 7 e 17 per una ragione precisa del `CLAUDE.md`: **un file di test che non compila mostra *meno* test, non test che falliscono**. Se al Passo 17 il totale è calato invece di essere cresciuto, il file nuovo non è stato eseguito e il verde non vuol dire niente.
+Scrivi quel numero su un foglio e chiamalo **N**. Non è un numero assoluto e non va confrontato con
+nessuna cifra scritta qui: i task precedenti di questa fase hanno aggiunto prove, quindi N è più
+alto di qualunque base misurata su `main`. Quello che conta è **una cosa sola**: al Passo 20 il
+totale deve dire **N+5**, e non deve mai scendere sotto N.
 
-Prima del Task 1 di questa fase erano **464 in 19 file** (misurato l'8 settembre 2026 su `main`, commit `24fc400`): i task da 1 a 13 ne hanno aggiunti, quindi il numero di oggi è più alto e la sola cosa che conta è che questo task lo faccia salire di sette.
+Serve per una ragione precisa del `CLAUDE.md`: **un file di test che non compila mostra *meno*
+test, non test che falliscono**. Se alla fine il totale è calato invece di essere cresciuto, un file
+non è stato eseguito e il verde non vuol dire niente.
 
-- [ ] **Passo 2: I cinque agganci di questo task, misurati e non presunti**
+- [ ] **Passo 2: I sette agganci di questo task, misurati e non presunti**
 
-Questo task è l'ultimo della fase e legge cose che hanno scritto altri. Nessuna delle cinque si presume: si guardano tutte adesso, prima di scrivere una riga, perché ognuna decide una forma diversa del codice più sotto.
+Questo task è l'ultimo della fase e legge cose che hanno scritto altri. Nessuna si presume: si
+guardano tutte adesso, prima di scrivere una riga.
 
 ```bash
-# 1. auction.state porta il minimo della finestra e la severità?
-grep -n 'bidMinimum\|severity' src/shared/contracts.ts
+# 1. auction.state porta il minimo, la severità e la finestra?
+grep -n 'bidMinimum\|severity\|repair' src/shared/contracts.ts | head -30
 
-# 2. auction.state porta la finestra, e con dentro cosa?
-grep -n 'repair' src/shared/contracts.ts | head -30
+# 2. il renderer ha già smesso di decidere da sé?
+grep -rn "league.minBid\|bidMinimum\|state.severity" src/renderer/src
 
-# 3. il resoconto sa di svincoli?
+# 3. la funzione pura dell'invariante 29 c'è?
+grep -n 'export function inSerieAInRepair' src/shared/domain.ts
+
+# 4. il resoconto sa di svincoli?
 grep -n 'refunded\|sunk\|released' src/shared/snapshot.ts | head -20
 
-# 4. le etichette delle tre fasi esistono, e come si chiamano?
-grep -rn 'REPAIR_PHASE' src/renderer/src/features/leagues/labels.ts
+# 5. le etichette delle tre fasi, e i tre codici che questo task stampa
+grep -rn 'REPAIR_STATUS_LABELS' src/renderer/src/features/leagues/labels.ts
+grep -n 'REPAIR_NOT_CLOSED\|PURCHASE_LOCKED_BY_REPAIR\|PURCHASE_FROM_BEFORE_REPAIR\|REPAIR_BIDDING_NOT_OPEN' src/shared/errors.ts
 
-# 5. il listone dice chi è arrivato dopo?
-grep -n 'arrived' src/shared/contracts.ts src/main/ipc/handlers.ts
+# 6. i fissati dello snapshot con la finestra
+grep -n 'conSvincoli\|conFinestraVuota' src/shared/snapshot.test.ts
+
+# 7. cosa il task dell'annulla ha gia' lasciato dentro la vista che questo task riapre
+grep -n "queryKey: \['repair.get'\|const bidding\|const absorb = useCallback\|const undo = useCallback\|addEventListener('keydown'\|from '@/lib/keys'" \
+  src/renderer/src/features/review/ReviewView.tsx
+grep -c "addEventListener('keydown'" src/renderer/src/features/review/ReviewView.tsx
 ```
 
 Cosa fare di ogni risposta:
 
-1. **`bidMinimum` e `severity` devono esserci.** Sono il §8 della spec e l'invariante 31, e senza di loro la board stamperebbe `30 · max 27` mentre il servizio rifiuta a 15. Se mancano, fermati e dillo: non calcolarli nel renderer — l'invariante 31 dice per esteso che la severità «la calcola il main una volta sola e la spedisce», e il ternario di `AssignPanel.tsx:284` deve **sparire**, non diventare falso.
-2. **`repair` su `auction.state` ha due forme possibili**, e il Passo 12 le copre tutte e due. Se le righe di svincolo che porta hanno accanto la squadra (un `fantaTeamId` o un `teamName`), il contesto si costruisce da lì. Se portano solo `ReleasedRow` — che nel contratto è `{ id, uuid, playerId, playerName, pricePaid, refund, slotRole, reason }`, cioè **senza squadra**, perché nella board la squadra è il nodo che le contiene — allora la provenienza «svincolato da Gambe Grosse per 47» da lì non si può scrivere, e il Passo 12 aggiunge la query `repair.board`, che la squadra ce l'ha.
-3. **`refunded`, `sunk` e `released` devono esserci su `TeamReport`.** Se mancano, fermati e dillo: **non aggiungerli qui**. Sono la spesa del §7 punto 3 della spec, e scritti due volte darebbero due sottrazioni sullo stesso `left`.
-4. Se le etichette si chiamano in un altro modo, cambia **la riga di import** del Passo 13 e nient'altro.
-5. Se `arrived` non arriva al renderer, lo aggiunge il Passo 3. È tre righe, e senza di lui il gesto 8 perde una delle sue tre provenienze.
+1. **`bidMinimum`, `severity` e `repair` devono esserci tutti e tre su `auctionState`.** Sono il §8
+   della spec, l'invariante 31 e l'invariante 30. Senza `bidMinimum` la board stamperebbe
+   `30 · max 27` mentre il servizio rifiuta a 15; senza `repair` questo task non ha da dove
+   ricavare il pavimento della coppia. Se ne manca uno, **fermati e dillo**: non calcolarli qui, e
+   non aggiungere il campo al contratto — è del task della popolazione comprabile, che tocca il
+   servizio e non solo lo schema.
+   Guarda anche **la forma delle righe di svincolo dentro `repair`**: devono portare `playerId`,
+   `fantaTeamId`, `teamName`, `pricePaid` e `reason`. Se `teamName` non c'è, fermati: la
+   provenienza «svincolato da Gambe Grosse per 47» ha bisogno del nome, e prenderlo con una query
+   in più da `repair.board` è la seconda strada per la stessa domanda.
+2. **Il secondo `grep` deve rispondere `state.bidMinimum` in `AssignPanel.tsx`, `Controls.tsx` e
+   `ReviewView.tsx`**, e `state.severity` in `AssignPanel.tsx`. Sono già state fatte, e **questo
+   task non le rifà**. Le tre occorrenze di `league.minBid` che restano — in `Wizard.tsx`,
+   `LeagueView.tsx` e `PlayersView.tsx` — sono legittime: lì `minBid` è la regola dell'annata che
+   si sta impostando, non un prezzo da giudicare. Se invece `AssignPanel.tsx` ha ancora il ternario
+   `state.league.status === 'review' ? 'advisory' : 'blocking'`, fermati: quel lavoro è del task
+   della popolazione comprabile e rifarlo qui lo scriverebbe due volte.
+3. **`inSerieAInRepair` deve esserci.** Se manca, fermati e dillo: la scrive il task della
+   popolazione comprabile insieme a `requireBuyableInWindow`, e riscriverla qui darebbe due
+   definizioni della stessa popolazione — che è precisamente il difetto che quella funzione esiste
+   per togliere.
+4. **`refunded`, `sunk` e `released` devono esserci su `TeamReport`.** Se mancano, fermati e dillo:
+   **non aggiungerli qui**. Sono la spesa del §7 punto 3 della spec, e scritti due volte darebbero
+   due sottrazioni sullo stesso `left`.
+5. Se le etichette si chiamano in un altro modo, cambia **la riga di import** del Passo 13 e
+   nient'altro; e se il `grep` tace, riaprilo con `grep -rn 'RepairPhase, string' src/renderer/src`,
+   perché il silenzio di un `grep` non prova un'assenza ma solo che il pattern non combacia. I
+   quattro codici invece devono esserci tutti: le loro frasi sono quelle che l'interfaccia stampa
+   accanto ai bottoni spenti, e riscriverle a mano è il modo in cui due testi per lo stesso rifiuto
+   prendono strade diverse.
+6. Se `conSvincoli` e `conFinestraVuota` non ci sono, fermati: li scrive il task della quarta
+   chiave dell'impronta, e inventarne qui una copia più gentile dell'originale è la trappola del
+   doppione scritto da chi poi lo guarda.
+7. **Tutte e sei le righe della sonda 7 devono uscire, e l'ultimo `grep -c` deve dire `1`.** Sono il
+   task dell'annulla, che ha già scritto dentro lo stesso `Table` che questo task riapre: la query
+   su `['repair.get', …]` **chiamata `repair`**, il booleano `bidding`, `absorb` e `undo` come
+   `useCallback`, l'ascoltatore di `keydown` su `window` e l'import di `isMod`. Questo task **ci si
+   aggancia e non le riscrive**: il contesto che costruisce per il pannello si chiama
+   `repairContext` (Passo 12), e il Passo 15 verifica l'ascoltatore invece di aprirne un secondo.
+   Se le righe **mancano**, il task dell'annulla non è passato: fermati e dillo, invece di
+   scriverle qui — `undo` senza `setRefusalToken` nel `catch` lascia la lista a mostrare il nome
+   che il rifiuto ha appena respinto, e un secondo `addEventListener` sullo stesso tasto fa due
+   annulli per una pressione. Se il `grep -c` dice **2**, qualcuno l'ha già aperto: è quel secondo
+   ascoltatore ad andare via, non questo passo.
 
 - [ ] **Passo 3: «Non c'era nel listone precedente» deve arrivare fino al renderer**
 
-Da fare **solo se il punto 5 del Passo 2 non ha trovato niente.** La colonna `player.arrived_at` esiste dalla `0005`; qui le si dà il viaggio fino alla lista dei giocatori.
+La colonna `player.arrived_at` esiste dalla `0005` e il task degli arrivi la riempie. Qui le si dà
+il viaggio fino alla lista dei giocatori, che è l'unico posto da cui il pannello d'asta può
+leggerla.
 
-In `src/shared/contracts.ts`, dentro `playerRow`, sotto `delisted`:
+In `src/shared/contracts.ts`, dentro `playerRow`, subito sotto il campo `delisted` e il suo
+commento:
 
 ```ts
   /**
@@ -14344,13 +16888,16 @@ In `src/shared/contracts.ts`, dentro `playerRow`, sotto `delisted`:
    *
    * Falso per tutti finché un secondo listone della stessa stagione non entra:
    * la `0005` riempie `arrived_at` a `0` su ogni riga esistente, quindi subito
-   * dopo la migrazione «nuovo a gennaio» è l'insieme vuoto. Non è un difetto,
-   * è la data d'ingresso che comincia a essere registrata da lì in poi.
+   * dopo la migrazione «nuovo a gennaio» è l'insieme vuoto. Non è un difetto, è
+   * la data d'ingresso che comincia a essere registrata da lì in poi.
    */
   arrived: z.boolean(),
 ```
 
-In `src/main/ipc/handlers.ts`, dentro `player.list`: aggiungi `arrivedAt: player.arrivedAt,` alla `select` (accanto a `delistedAt: player.delistedAt,`), e sotto la `.all()` la soglia:
+In `src/main/ipc/handlers.ts`, dentro `'player.list'`, aggiungi alla `select` la riga
+`arrivedAt: player.arrivedAt,` subito dopo `delistedAt: player.delistedAt,`; poi, subito dopo la
+`.all()` che chiude quella query e prima del docblock che comincia con «Every season of history»,
+la soglia:
 
 ```ts
     /**
@@ -14359,97 +16906,59 @@ In `src/main/ipc/handlers.ts`, dentro `player.list`: aggiungi `arrivedAt: player
      * «Nuovo» è relativo al listone che ha fondato la stagione, e quello vale
      * `0` solo finché la `0005` è l'ultima cosa che ha toccato queste righe: un
      * database seminato dopo, o un import di una stagione nata dopo la
-     * migrazione, ha una base diversa da zero e il confronto con lo zero
-     * direbbe che sono nuovi tutti.
+     * migrazione, ha una base diversa da zero e il confronto con lo zero direbbe
+     * che sono nuovi tutti.
+     *
+     * `Infinity` su una stagione senza righe non arriva a nessuno: il `map` qui
+     * sotto gira sullo stesso array vuoto.
      */
     const arrivedFloor = rows.reduce((min, r) => (r.arrivedAt < min ? r.arrivedAt : min), Infinity)
 ```
 
-e nel `map` finale, accanto a `delisted`, la riga `arrived: row.arrivedAt > arrivedFloor,`.
+e nel `map` finale, subito dopo `delisted: row.delistedAt !== null,`:
+
+```ts
+        arrived: row.arrivedAt > arrivedFloor,
+```
 
 ```bash
 npm run typecheck
 ```
 
-- [ ] **Passo 4: La prova che fallisce — l'invariante 29 come funzione pura**
+Esito atteso: verde. Se `player.arrivedAt` non esiste nello schema Drizzle, il typecheck lo dice
+per nome — e allora la colonna manca ed è del task della migrazione, non di questo.
 
-L'invariante 29 dice quale insieme si compra dentro la finestra: **chiunque sia in Serie A a gennaio e non sia di nessuno**, dove «in Serie A» è la **ragione confermata** dove esiste e `player.delisted_at IS NULL` altrove. Ha tre lettori — il filtro dei risultati, il conteggio della banda, e `requireBuyableInWindow` nel servizio — quindi è una funzione pura, o le tre risposte divergeranno il giorno che qualcuno cambia una delle tre.
+- [ ] **Passo 4: La prova che fallisce — la frase che conta i giocatori liberi**
 
-In `src/shared/domain.test.ts`, in coda al blocco delle prove di `checkPurchase`:
+In `src/shared/errors.test.ts`, in fondo al file, dopo l'ultimo `describe`:
 
 ```ts
-describe('inSerieAInRepair', () => {
-  // I quattro casi sono 2×2 e non tre: la conferma vince in tutti e due i
-  // versi, ed è il punto dell'invariante 29. Con un solo verso provato, la
-  // metà che il §5 della spec chiama «correzione e non aggiunta» resterebbe
-  // scoperta — un confermato `still_in_serie_a` che il listone ha già tolto.
-  it('senza svincolo decide il listone', () => {
-    expect(inSerieAInRepair(false, null)).toBe(true)
-    expect(inSerieAInRepair(true, null)).toBe(false)
+describe('freePlayers', () => {
+  it('conta fino a uno', () => {
+    expect(freePlayers(1)).toBe('1 giocatore libero')
   })
 
-  it('con uno svincolo decide la ragione confermata, anche contro il listone', () => {
-    expect(inSerieAInRepair(true, 'still_in_serie_a')).toBe(true)
-    expect(inSerieAInRepair(false, 'gone_from_serie_a')).toBe(false)
+  it('e oltre', () => {
+    expect(freePlayers(34)).toBe('34 giocatori liberi')
   })
 })
 ```
 
-Aggiungi `inSerieAInRepair` all'import da `./domain` in cima al file.
+Aggiungi `freePlayers` all'import da `./errors` in testa al file, che oggi è
+`import { errorMessages, notices, openAnnate, pairings, teamsLeaving, unpairedTeams } from './errors'`
+— in ordine alfabetico, quindi fra `errorMessages` e `notices`.
 
 ```bash
-npm test -- domain
+npm test -- errors
 ```
 
-Deve fallire perché la funzione non esiste. Un fallimento di *tipo*, non un test rosso: leggilo e vai avanti.
+Deve fallire perché la funzione non esiste. È un fallimento di **tipo**, non un test rosso: leggilo
+e vai avanti.
 
-- [ ] **Passo 5: La funzione, e il totale che sale di quattro**
+- [ ] **Passo 5: La frase, e le due provenienze**
 
-In `src/shared/domain.ts`, subito dopo `checkPurchase`:
-
-```ts
-/**
- * Invariante 29: chi si può comprare dentro la finestra di riparazione.
- *
- * «In Serie A a gennaio» ha due fonti che possono dire il contrario l'una
- * dell'altra, e la conferma dell'utente vince **in tutti e due i versi**. Un
- * giocatore che qualcuno ha svincolato dichiarando «non è più in Serie A» non si
- * ricompra nemmeno se il listone di gennaio è in ritardo e lo porta ancora; uno
- * svincolato come «resta in Serie A» si ricompra anche se il listone lo ha già
- * tolto. Il listone decide solo dove nessuno ha svincolato niente.
- *
- * Era il difetto comune alle tre proposte del §3 della spec: filtravano tutte su
- * `delisted_at`, e su quello la conferma dell'utente avrebbe spostato i
- * **crediti** e non la **disponibilità**.
- *
- * Qui e non nel servizio perché i lettori sono tre: il filtro dei risultati del
- * pannello, il conteggio della banda che gli sta sopra — che è la sola
- * definizione di questa popolazione che l'utente legge — e
- * `requireBuyableInWindow`, che è quello che rifiuta davvero. Tre risposte
- * scritte a mano sarebbero tre popolazioni.
- */
-export function inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean {
-  return released === null ? !delisted : released === 'still_in_serie_a'
-}
-```
-
-```bash
-npm test
-```
-
-Verde, e il totale è salito di **quattro**. Se è salito di meno, o è calato, il file di test non ha compilato: guarda il totale, non solo i falliti.
-
-- [ ] **Passo 6: Rompila apposta**
-
-```
-/muta src/shared/domain.ts
-```
-
-La mutazione da guardare è quella che rovescia la ragione (`=== 'still_in_serie_a'` → `!==`) e quella che toglie la conferma (`released === null ? !delisted : !delisted`). Devono morire tutte e due. Se una sopravvive, il caso che le manca è il verso che il Passo 4 chiama «la conferma vince anche contro il listone».
-
-- [ ] **Passo 7: Le tre frasi, e il ramo a uno**
-
-In `src/shared/errors.ts`, dopo `pairings` (`:191-193`):
+In `src/shared/errors.ts`, subito dopo `pairings` (che finisce alla riga 193) e prima di
+`export const errorMessages`:
 
 ```ts
 /**
@@ -14460,19 +16969,23 @@ In `src/shared/errors.ts`, dopo `pairings` (`:191-193`):
  * giocatori liberi» sotto un titolo che dice «riparazione» è la prima cosa che
  * legge chi apre quella schermata.
  *
- * Nessun ramo per lo zero. Il conteggio è il listone intero meno le rose, e il
- * database di sviluppo dà **531 giocatori vivi nel 2026-27 contro i 300 slot
- * della lega più grande** — dodici squadre per venticinque caselle. Uno zero
+ * Nessun ramo per lo zero, e non per distrazione. Il conteggio è il listone
+ * intero meno le rose, e il listone 2026-27 porta **524 giocatori** installato
+ * da `tools/dataset/input` o **531** da `fanta-help-dati` — le due cartelle
+ * hanno gli stessi otto nomi di file e contenuti diversi, quindi il numero va
+ * scritto con la cartella accanto. Contro, i **300** slot della lega più grande
+ * del database di sviluppo: dodici squadre per venticinque caselle. Uno zero
  * vorrebbe dire un listone più piccolo delle rose, che è la lega su cui
  * `coherenceWarnings` avvisa già alla creazione; e se arrivasse, «0 giocatori
- * liberi» è italiano, mentre «1 giocatori liberi» non lo è.
+ * liberi» è italiano corretto, mentre «1 giocatori liberi» non lo è — che è il
+ * ramo che questa funzione esiste per avere.
  */
 export function freePlayers(n: number): string {
   return n === 1 ? '1 giocatore libero' : `${n} giocatori liberi`
 }
 ```
 
-Dentro `notices`, prima di `PICK_A_TEAM`:
+Poi dentro `notices`, subito prima di `PICK_A_TEAM` (oggi `:698`):
 
 ```ts
   /**
@@ -14500,34 +17013,125 @@ Dentro `notices`, prima di `PICK_A_TEAM`:
    * Non «ad agosto» e non «nel listone di agosto»: il mese non è un dato che
    * l'app abbia, e il §6 gesto 1 lo dice per la frase gemella dell'anteprima
    * d'import. Quella è al plurale e conta, questa è singolare e non conta:
-   * riguarda una riga sola, quella sotto cui è scritta.
+   * riguarda una riga sola, quella sotto cui è scritta, quindi non ha nessun
+   * numero con cui concordare.
    *
    * Chi era rimasto invenduto non porta niente, ed è il terzo caso: le
    * provenienze sono due e le righe senza provenienza sono la maggioranza.
    */
   ARRIVED_AFTER: () => 'non c’era nel listone precedente',
-```
-
-In `src/shared/errors.test.ts`, accanto alle altre prove dei frammenti:
-
-```ts
-describe('freePlayers', () => {
-  it('sa contare fino a uno', () => {
-    expect(freePlayers(1)).toBe('1 giocatore libero')
-    expect(freePlayers(34)).toBe('34 giocatori liberi')
-  })
-})
+  /**
+   * La conferma del gesto 9, «Chiudi la riparazione».
+   *
+   * Un fatto e una domanda, come `CLOSE_WITH_FREE_SLOTS`, e il fatto dice quello
+   * che si **guadagna** e non solo quello che si perde: da lì in poi si
+   * correggono anche gli acquisti di settembre, che la risposta 9 aveva
+   * rimandato. È l'unica cosa che rende quel passo desiderabile, ed è la ragione
+   * per cui la frase non si limita a dire che non si torna indietro.
+   *
+   * Nessun numero: gli svincoli li ha già contati la conferma del gesto 7, e
+   * quanti acquisti abbia fatto la riparazione non cambia niente di questa
+   * decisione.
+   */
+  CLOSING_REPAIR: () =>
+    'La riparazione non si riapre, e da qui in poi si correggono anche gli acquisti di prima. Chiudere?',
 ```
 
 ```bash
 npm test -- errors
 ```
 
-Verde, due prove in più.
+Verde, e **due prove in più** rispetto a quante ne dava il file al Passo 1.
+
+- [ ] **Passo 6: Le tre prove che falliscono — la quarta statistica**
+
+Il §6 gesto 11: «in cima, una quarta statistica che compare solo qui: più crediti recuperati». Tre
+casi e non due, per la stessa ragione per cui l'impronta ne ha tre: «nessuna finestra» e «finestra
+senza svincoli» sono due stati diversi che devono dare la stessa risposta — nessuno — e con due
+sole prove il caso di mezzo non si distingue da nessuno dei due estremi.
+
+In `src/shared/snapshot.test.ts`, in fondo al `describe('i numeri del resoconto, documento 2 §4.11', …)`:
+
+```ts
+  it('senza riparazione non nomina nessuno: la domanda non è stata posta', () => {
+    expect(snapshotReport(content).topRefunded).toBe(null)
+  })
+
+  it('con una finestra e zero svincoli nemmeno, e non è lo stesso stato di prima', () => {
+    // Il gesto 7 dichiara legittima una riparazione in cui nessuno ha svincolato
+    // nessuno: la finestra c'è, porta il suo minimo e le sue due politiche, e
+    // «Real Fanta 0» sarebbe una risposta finta a una domanda senza risposta.
+    expect(snapshotReport(conFinestraVuota).topRefunded).toBe(null)
+  })
+
+  it('nomina chi ha recuperato di più, con la cifra recuperata', () => {
+    // I due svincoli del fissato hanno rimborsi **diversi** — 28 a `bb02`,
+    // 23 ad `aa01` — quindi uno scambio fra le due squadre si vede. Con due
+    // cifre uguali questa prova sarebbe passata anche col codice che nomina
+    // l'altra.
+    const top = snapshotReport(conSvincoli).topRefunded
+    expect(top?.name).toBe('Bomber Team')
+    expect(top?.refunded).toBe(28)
+  })
+```
+
+```bash
+npm test -- snapshot
+```
+
+Devono fallire tutte e tre: `topRefunded` non esiste. Guarda il **totale** del file, non solo i
+falliti — se è sceso invece di salire, il file non compila e i tre rossi che vedi sono un'altra
+cosa.
+
+- [ ] **Passo 7: La quarta statistica, e il totale che sale di tre**
+
+In `src/shared/snapshot.ts`, dentro il tipo `SnapshotReport`, dopo `richest`:
+
+```ts
+  /**
+   * Chi ha recuperato più crediti svincolando, e `null` senza una riparazione.
+   *
+   * La quarta statistica del §4.11, e l'unica delle quattro che non esiste su
+   * ogni resoconto: un'annata senza finestra non ha svincoli, quindi la domanda
+   * non ha una risposta e «Real Fanta 0» ne sarebbe una finta — lo stesso
+   * argomento con cui `topAttack` tace quando nessuno ha comprato un attaccante.
+   */
+  topRefunded: TeamReport | null
+```
+
+e la coda di `snapshotReport`, cioè le righe da `const topAttack = best(…)` fino alla graffa che
+chiude la funzione:
+
+```ts
+  const topAttack = best((t) => t.byRole.A.spent)
+  const topRefunded = best((t) => t.refunded)
+  return {
+    teams,
+    topPurchase,
+    // Nessuno ha comprato un attaccante: la domanda non ha una risposta, e
+    // «Real Fanta, 0 crediti» ne sarebbe una finta.
+    topAttack: topAttack && topAttack.byRole.A.spent > 0 ? topAttack : null,
+    richest: best((t) => t.left),
+    // A zero è null, e i due modi di arrivarci si equivalgono: nessuna finestra,
+    // oppure una finestra in cui nessuno ha svincolato — che il §6 gesto 7
+    // dichiara legittima. In tutti e due i casi non c'è nessuno da nominare, e
+    // sono i due casi che le due prove qui accanto tengono distinti.
+    topRefunded: topRefunded && topRefunded.refunded > 0 ? topRefunded : null,
+  }
+```
+
+```bash
+npm test -- snapshot
+```
+
+Verde, e **tre prove in più** rispetto al Passo 6. Se il totale del file è calato, non compila.
 
 - [ ] **Passo 8: Il censimento delle cinque decisioni, scritto prima di toccarle**
 
-`AssignPanel` è il componente che il §12 della spec elenca fra le trappole armate: riusato in riparazione, si porterebbe dietro le regole della revisione. Prima di cambiarlo, scrivi cosa decide. In cima al file, in coda al docblock del modulo (`AssignPanel.tsx:12-35`):
+`AssignPanel` è il componente che il §12 della spec elenca fra le trappole armate: riusato in
+riparazione, si porterebbe dietro le regole della revisione. Prima di cambiarlo, **scrivi cosa
+decide**. In cima al file, in coda al docblock del modulo (`AssignPanel.tsx:12-35`, subito prima
+della riga che lo chiude):
 
 ```
  * ## Lo stesso pannello in tre schermate, e cosa decide da sé
@@ -14550,10 +17154,10 @@ Verde, due prove in più.
  *      riparazione mai, per la stessa ragione e una in più: il giro di chiamata
  *      non è montato qui, e un turno che nessuno vede non può precompilare
  *      niente.
- *   4. **Quali violazioni bloccano.** Non è più un ternario: è
- *      `state.severity`, che il main calcola una volta sola (invariante 31). In
- *      revisione `advisory`, in riparazione `blocking` — le invarianti di merito
- *      tornano vere mentre si compra.
+ *   4. **Quali violazioni bloccano, e sotto quale pavimento.** La severità è
+ *      `state.severity`, che il main calcola una volta sola (invariante 31); il
+ *      pavimento è `bidBounds`, e dipende dalla **coppia** (giocatore ×
+ *      squadra), non dalla finestra.
  *   5. **Chi è selezionabile.** Un posseduto non è attenuato, è **non
  *      selezionabile** (`selectable`, e `nextSelectable` che ci salta sopra).
  *      Questa è l'unica delle cinque che non guarda lo stato, e per questo è la
@@ -14563,19 +17167,28 @@ Verde, due prove in più.
  *      dall'indice della ricerca, quindi non è nemmeno un risultato.
 ```
 
-Poi la prop, in coda a quelle esistenti (`AssignPanel.tsx:78`), con il tipo esportato sopra il componente:
+Poi, **sopra** la dichiarazione del componente e sotto `export type AssignInput`, il tipo del
+contesto:
 
 ```ts
 /**
  * Quello che l'asta di riparazione aggiunge al pannello, e `null` fuori da una
- * finestra aperta.
+ * finestra.
  *
  * Costruito dalla vista e non chiesto qui dentro: il pannello non fa query — è
  * la stessa ragione per cui `pastPrices` arriva già pronta — e la vista è il
- * solo posto che sa se questa lega ha una finestra.
+ * solo posto che sa se questa annata ha una finestra.
+ *
+ * Resta pieno anche a finestra `done`, ed è voluto: l'invariante 21 ammette una
+ * finestra sola per annata e la sua riga non sparisce quando la riparazione
+ * finisce. Quindi ogni **restrizione** qui dentro si lega alla *fase* e non
+ * all'esistenza — vedi `buying` — mentre i **fatti** (la provenienza di una
+ * riga) restano veri e si continuano a mostrare.
  */
 export type RepairContext = {
-  /** La fase, che decide se questo pannello è montato e se `Ctrl/Cmd+Z` vive. */
+  /** Per `repair.close`: il gesto 9 vuole l'id della finestra, non della lega. */
+  id: number
+  /** La fase, che decide se qui si compra e se `Ctrl/Cmd+Z` vive. */
   phase: RepairPhase
   /** La sequenza dell'ultimo acquisto di prima: sopra di lei è roba di gennaio. */
   baseSequence: number
@@ -14588,35 +17201,66 @@ export type RepairContext = {
 }
 ```
 
-e la prop:
+e la prop, in coda a quelle esistenti, dopo `onAssign`:
 
 ```ts
   /** La riparazione in corso, o null: vedi il punto 1 del docblock del modulo. */
   repair: RepairContext | null
 ```
 
-Aggiungi `RepairPhase` all'import da `@shared/domain`. Non compilerà finché il Passo 12 non passa la prop dai due siti di montaggio: è voluto, ed è il compilatore che li nomina.
+ricordandoti di aggiungere `repair,` alla destrutturazione in cima al componente, accanto a
+`onAssign,`.
 
-- [ ] **Passo 9: La banda, che dice quale insieme conta**
+Aggiungi `type RepairPhase` all'import da `@shared/domain`, che dopo il task della popolazione
+comprabile è
+`import { bidBounds, checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'`.
 
-Il §6 gesto 8: «Riparazione di gennaio · minimo 1 · 34 giocatori liberi». Il conteggio è la sola definizione della popolazione che l'utente vede, quindi la banda deve dire **quale** insieme conta — quello dell'invariante 29, non «svincolati più arrivi», che è un altro insieme e più piccolo.
+Non compilerà finché il Passo 12 non passa la prop dai due siti di montaggio: è voluto, ed è il
+compilatore che li nomina.
 
-Sopra il `return`, accanto agli altri `useMemo`:
+- [ ] **Passo 9: La banda, che dice quale insieme conta — e con che soldi compra chi compra**
+
+Il §6 gesto 8: «Riparazione di gennaio · minimo 1 · 34 giocatori liberi». Il conteggio è la sola
+definizione della popolazione che l'utente vede, quindi la banda deve dire **quale** insieme conta
+— quello dell'invariante 29, non «svincolati più arrivi», che è un altro insieme e più piccolo.
+
+**E porta una cosa in più delle tre che il gesto 8 elenca**: quando una squadra è scelta, i suoi
+`released`, `refunded` e `sunk`. È una deviazione voluta dal testo della spec, e la ragione non è
+estetica. Quei tre campi sono **obbligatori** su `auctionTeam`, il main li calcola a ogni rendering
+dell'asta, e questa è la sola riga dell'applicazione che li legge: senza di lei sarebbero tre
+numeri che nessuno stampa, cioè la trappola del token dichiarato e mai usato applicata a un
+contratto — dove una cifra sbagliata è indistinguibile da una giusta perché non la guarda nessuno.
+Ed è anche la domanda che uno si fa proprio lì, mentre assegna: questa squadra, con che soldi sta
+comprando. Il §4.15 che il Passo 22 scrive deve dirlo, o il documento e la banda raccontano due
+schermate diverse.
+
+Nel corpo del componente, subito sopra `const index = useMemo(…)` (oggi `:113`):
 
 ```ts
+  /**
+   * La finestra è aperta *e* qui si sta comprando dentro di lei.
+   *
+   * `done` non vieta niente — la riparazione è finita e questa è di nuovo una
+   * revisione normale, che è precisamente il gesto 9, e `editablePhase` nel main
+   * dice la stessa cosa con le stesse parole. La riga della finestra però resta,
+   * perché l'invariante 21 ne ammette una sola per annata: quindi tutto quello
+   * che **restringe** guarda questo booleano, non `repair !== null`.
+   */
+  const buying = repair !== null && repair.phase !== 'done'
+
   /**
    * Chi si può comprare adesso, e chi non compare affatto.
    *
    * Il filtro sta **sull'indice della ricerca** e non sui risultati: uscito di
    * qui, un giocatore fuori dalla Serie A di gennaio non è un risultato
    * attenuato — non è un risultato. È la differenza fra le due righe del §7,
-   * «già acquistato» (compare, non selezionabile) e «non è più in Serie A»
-   * (non compare), e messo sui risultati avrebbe accorciato la lista di otto a
-   * numeri arbitrari senza dire perché.
+   * «già acquistato» (compare, non selezionabile) e «non è più in Serie A» (non
+   * compare), e messo sui risultati avrebbe accorciato la lista di otto a numeri
+   * arbitrari senza dire perché.
    */
   const buyable = useMemo(
-    () => (repair === null ? players : players.filter((p) => !repair.outOfSerieA.has(p.id))),
-    [players, repair],
+    () => (repair === null || !buying ? players : players.filter((p) => !repair.outOfSerieA.has(p.id))),
+    [players, repair, buying],
   )
 
   /**
@@ -14632,49 +17276,111 @@ Sopra il `return`, accanto agli altri `useMemo`:
   )
 ```
 
-e `const index = useMemo(() => haystack(buyable), [buyable])` al posto della riga 113.
+**L'ordine di dichiarazione va rifatto**, perché `free` legge `owners`, che oggi è dichiarata più
+in basso (`:133-141`). Dopo questo passo le righe fra `const chosen` e `const selectable` stanno in
+quest'ordine, e non in un altro: `byId`, `chosen`, `chosenSpelled`, `past`, `owners`, `buying`,
+`buyable`, `index`, `free`, `selectable`. `index` cambia anche sorgente:
 
-`byId` resta su `players` e non su `buyable`: una bozza può nominare un giocatore che nel frattempo è uscito dall'insieme, e allora il pannello deve poterlo ancora leggere per dire di no — con `buyable` diventerebbe `null`, cioè «nessun giocatore scelto», e il campo prezzo si spegnerebbe da solo senza una riga che lo spieghi.
+```ts
+  const index = useMemo(() => haystack(buyable), [buyable])
+```
 
-Poi la banda, sopra l'`h2` di `:393`:
+`byId` resta su `players` e **non** su `buyable`: una bozza può nominare un giocatore che nel
+frattempo è uscito dall'insieme,
+e allora il pannello deve poterlo ancora leggere per dire di no — con `buyable` diventerebbe
+`null`, cioè «nessun giocatore scelto», e il campo prezzo si spegnerebbe da solo senza una riga che
+lo spieghi.
+
+Poi la banda, subito sopra l'`h2` che dice «Assegna» (`:393`):
 
 ```tsx
-      {repair !== null && (
+      {buying && repair !== null && (
         <div className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-line bg-surface-raised px-2 py-1">
           <span className="label text-micro text-fg-muted">Riparazione di gennaio</span>
           {/* `animate={false}`: il minimo della finestra non cambia mai mentre
               questa banda è a schermo — `repair.update` è rifiutato dal primo
-              svincolo in poi e in fase `bidding` non esiste (§14). Una cifra che
-              conta annuncerebbe un cambiamento che non può avvenire. */}
+              svincolo in poi e in fase `bidding` non esiste. Una cifra che conta
+              annuncerebbe un cambiamento che non può avvenire. */}
           <span className="text-base text-fg-muted">
             · minimo <Figure value={state.bidMinimum} kind="money" animate={false} />
           </span>
+          {/* Il conteggio **non** è una `Figure`: non è denaro, e l'ambra è dei
+              crediti soltanto. E il sostantivo sta dentro `freePlayers`, quindi
+              concorda per costruzione con la cifra che gli sta davanti. */}
           <span className="text-base text-fg-muted">· {freePlayers(free)}</span>
+          {/*
+            I tre campi che il task del bruciato ha messo su ogni `auctionTeam`,
+            e questa è la riga che li legge — l'unica dell'applicazione. Senza un
+            lettore sarebbero tre campi **obbligatori** su un contratto che
+            attraversa ogni rendering dell'asta e che nessuno stampa, cioè la
+            trappola del token dichiarato e mai usato applicata a un contratto:
+            indistinguibile da tre campi rotti, perché una cifra sbagliata non la
+            vede nessuno.
+
+            Non si ricalcolano qui. Sommare i rimborsi di `repair.releasedBy`
+            darebbe una seconda risposta alla stessa domanda — e `sunk` non si
+            ricava affatto senza la politica della finestra, che questo pannello
+            non legge. Vengono dallo stato, come i crediti.
+
+            Per la squadra **scelta**, non per tutte: la banda è alta una riga e
+            dieci squadre non ci stanno; e mentre si assegna la domanda è una
+            sola — questa squadra, con che soldi sta comprando. La riga della
+            squadra non c'è finché la squadra non c'è.
+
+            Anche a zero, tutti e tre. Una squadra che non ha svincolato nessuno
+            dice «svincolati 0 · recuperati 0 · bruciati 0», e non tace: un
+            gruppo che sparisce si legge come «non lo so», mentre lo zero è la
+            risposta; e la banda cambierebbe larghezza a ogni squadra scritta.
+
+            `animate={false}` su tutte e due le cifre. In fase `bidding` gli
+            svincoli sono chiusi, quindi i tre numeri non cambiano mai mentre
+            questa banda è a schermo: quello che cambia è **quale squadra** stai
+            guardando, e animare quel salto racconterebbe crediti che salgono
+            mentre l'unica cosa successa è che hai scritto un altro nome.
+
+            «svincolati» conta giocatori e resta testo nudo, l'ambra è dei
+            crediti soltanto — la stessa riga del conteggio qui sopra. E le tre
+            etichette stanno **prima** delle cifre, come nell'intestazione di
+            squadra del resoconto: così nessuna parola concorda con un numero, ed
+            è la ragione per cui «bruciati» va bene anche quando vale 1.
+          */}
+          {team !== null && (
+            <span className="text-base text-fg-muted">
+              · {team.name}: svincolati {team.released} · recuperati{' '}
+              <Figure value={team.refunded} kind="money" animate={false} /> · bruciati{' '}
+              <Figure value={team.sunk} kind="money" animate={false} />
+            </span>
+          )}
         </div>
       )}
 ```
 
-Aggiungi `freePlayers` all'import da `@shared/errors`.
+Aggiungi `freePlayers` all'import da `@shared/errors`, che oggi è
+`import { errorMessages, notices, violationMessage } from '@shared/errors'`.
 
 - [ ] **Passo 10: La provenienza, sotto ogni riga dei risultati**
 
-Nel corpo del componente, accanto a `owners`:
+Nel corpo del componente, subito dopo `owners`:
 
 ```ts
   /**
    * Da dove viene ogni riga, per il §6 gesto 8.
    *
    * Tre casi e due frasi: svincolato da qualcuno, arrivato col listone nuovo, e
-   * — la maggioranza — rimasto invenduto ad agosto, che non porta niente. Il
-   * silenzio è la terza risposta e non un caso non gestito: scrivere «era
-   * libero» sotto quasi ogni riga sarebbe rumore su una lista che si legge in
-   * pochi secondi, ed è lo stesso argomento con cui `NEVER_BOUGHT_BEFORE` resta
-   * fuori da questo pannello e vive nel dettaglio giocatore.
+   * — la maggioranza — rimasto invenduto, che non porta niente. Il silenzio è la
+   * terza risposta e non un caso non gestito: scrivere «era libero» sotto quasi
+   * ogni riga sarebbe rumore su una lista che si legge in pochi secondi, ed è lo
+   * stesso argomento con cui `NEVER_BOUGHT_BEFORE` resta fuori da questo
+   * pannello e vive nel dettaglio giocatore.
+   *
+   * Su `repair` e non su `buying`: a finestra chiusa questi restano fatti veri —
+   * il giocatore è libero *perché* qualcuno l'ha svincolato — e sono l'unica
+   * spiegazione che una riga senza padrone abbia.
    *
    * Lo svincolo vince sull'arrivo quando un giocatore è tutti e due — è
-   * possibile: uno svincolato a gennaio può essere entrato con lo stesso
-   * listone che lo ha portato — perché nomina una squadra e una cifra, mentre
-   * l'altra dice solo che è nuovo.
+   * possibile: uno svincolato a gennaio può essere entrato con lo stesso listone
+   * che lo ha portato — perché nomina una squadra e una cifra, mentre l'altra
+   * dice solo che è nuovo.
    */
   const provenance = useMemo(() => {
     const map = new Map<number, string>()
@@ -14687,14 +17393,16 @@ Nel corpo del componente, accanto a `owners`:
   }, [repair])
 ```
 
-Passala a `Results` (`:431-437`) come `provenance={provenance}`, dichiarala fra le sue prop —
+Passala a `Results` là dove è montato (`:430-438`) come `provenance={provenance}`, dichiarala fra
+le sue prop, dopo `owners`:
 
 ```ts
   /** Da dove viene la riga, durante l'asta di riparazione. Vuota fuori. */
   provenance: ReadonlyMap<number, string>
 ```
 
-— e disegnala dentro `Results`, **dopo** il blocco `{owner && …}` (`:824-828`):
+e disegnala dentro `Results`, **dopo** il blocco `{owner && …}` che stampa `PLAYER_ALREADY_OWNED`
+(`:824-828`) e prima della graffa che chiude il `<li>`:
 
 ```tsx
             {/*
@@ -14709,49 +17417,73 @@ Passala a `Results` (`:431-437`) come `provenance={provenance}`, dichiarala fra 
             )}
 ```
 
-`owner === undefined` prima: un giocatore di qualcuno non ha una provenienza da mostrare — se l'hanno ricomprato dentro la finestra, la riga che conta è «Già a Real Fanta per 61», che è quella di adesso.
+`owner === undefined` prima: un giocatore di qualcuno non ha una provenienza da mostrare — se
+l'hanno ricomprato dentro la finestra, la riga che conta è «Già a Real Fanta per 61», che è quella
+di adesso.
 
-- [ ] **Passo 11: Il pavimento della coppia, il segnaposto, e il ternario che sparisce**
+- [ ] **Passo 11: Il pavimento della coppia, il segnaposto, il selettore e il titolo**
 
-Tre modifiche nello stesso giro, perché sono la stessa cosa vista in tre punti.
+Quattro modifiche nello stesso giro, perché sono la stessa cosa vista in quattro punti.
 
-Al posto del blocco `violation` (`:277-286`), e sopra di lui:
+**Uno.** Sopra `const violation`, e al posto dell'ultimo capoverso del docblock che gli sta sopra —
+quello che comincia con «Il pavimento invece è quello di lega e non quello di riacquisto» e finisce
+con «che arriva con la schermata di riparazione». Quel capoverso descriveva un buco, e da qui il
+buco è chiuso: lasciarlo sarebbe un commento che dichiara il contrario del codice sotto. Al suo
+posto:
+
+```
+   * Il pavimento invece dipende dalla **coppia**: `paidByThisTeam` è la cifra
+   * che *questa* squadra aveva pagato per *questo* giocatore, o `null` per
+   * chiunque altro — §2 risposta 5. È la ragione per cui il pavimento non può
+   * stare sulla finestra né sul giocatore, e per cui non può viaggiare al posto
+   * del vecchio quarto argomento di `checkPurchase`: quello faceva anche da
+   * riserva dentro `maxBid`, e passargli il pavimento del riacquisto avrebbe
+   * spostato in silenzio il tetto di ogni squadra con più di uno slot libero —
+   * misurato al §8 della spec, a rosa vuota con 500 crediti un prezzo di 24
+   * passa con minimo 1 e diventa `EXCEEDS_MAX_BID {max: 0}` con minimo 24.
+```
+
+e sopra la `const violation`, i tre valori che il pavimento richiede:
 
 ```ts
   /**
    * Lo svincolo di **questo** giocatore, se c'è.
    *
-   * Serve due volte e per due mestieri diversi: qui sotto per il pavimento —
-   * che vale solo per la squadra che l'aveva, §2 risposta 5 — e nel segnaposto
-   * del campo prezzo. La riga della lista invece porta la cifra come
-   * informazione, e non è la stessa domanda: là la squadra non è ancora scelta.
+   * Serve due volte e per due mestieri diversi: qui sotto per il pavimento — che
+   * vale solo per la squadra che l'aveva — e nel segnaposto del campo prezzo. La
+   * riga della lista invece porta la cifra come informazione, e non è la stessa
+   * domanda: là la squadra non è ancora scelta.
    */
-  const released = chosen === null || repair === null ? null : repair.releasedBy.get(chosen.id) ?? null
+  const released =
+    chosen === null || repair === null || !buying ? null : repair.releasedBy.get(chosen.id) ?? null
 
   /**
    * Quanto ha pagato **questa** squadra per **questo** giocatore, o null.
    *
    * Chiunque altro paga il minimo della finestra: è la risposta 5 del §2 della
-   * spec, e la ragione per cui il pavimento non può stare sulla finestra o sul
-   * giocatore. Dipende dalla coppia.
+   * spec. Le due condizioni vanno insieme — lo svincolo giusto e la squadra
+   * giusta — e tenerne una sola darebbe due pavimenti sbagliati in due versi
+   * opposti.
    */
   const paidByThisTeam =
     released !== null && team !== null && released.teamId === team.id ? released.pricePaid : null
 
   /**
-   * Pavimento e riserva, separati.
+   * Pavimento e riserva, separati, e calcolati una volta sola.
    *
-   * Il quarto argomento di `checkPurchase` faceva due mestieri — pavimento e
-   * riserva dentro `maxBid` — e passargli il pavimento del riacquisto avrebbe
-   * spostato in silenzio anche il tetto di ogni squadra con più di uno slot
-   * libero: misurato al §8 della spec, a rosa vuota con 500 crediti un prezzo
-   * di 24 passa con minimo 1 e diventa `EXCEEDS_MAX_BID {max: 0}` con minimo 24.
+   * Letto da due posti — la violazione qui sotto e il segnaposto del campo
+   * prezzo — e sono due letture della stessa risposta: scritti due volte, il
+   * segnaposto potrebbe promettere una cifra che la violazione non pretende.
    */
   const bounds = useMemo(
     () => bidBounds(state.bidMinimum, paidByThisTeam),
     [state.bidMinimum, paidByThisTeam],
   )
+```
 
+e nella `const violation` il quarto argomento diventa `bounds`:
+
+```ts
   const violation =
     chosen && team && priceValue !== null
       ? checkPurchase(
@@ -14764,28 +17496,18 @@ Al posto del blocco `violation` (`:277-286`), e sopra di lui:
       : null
 ```
 
-Il docblock che stava sopra il ternario (`:261-276`) va riscritto, non cancellato: dice una cosa vera e ne prometteva una che adesso è falsa.
+**Due.** Il segnaposto del campo prezzo (`:526`), che oggi dice `String(state.bidMinimum)`:
 
-```
-  /**
-   * La severità viene dal main, e in revisione **niente blocca**.
-   *
-   * Era un ternario su `status === 'review'`, e il §12 della spec lo elenca fra
-   * le trappole: nel main `editablePhase` e `severityOf` sono un'unione chiusa e
-   * il typecheck parla, qui un ternario **taceva** e cadeva su `blocking`.
-   * Dentro la finestra di riparazione sarebbe caduto dalla parte sbagliata due
-   * volte — la revisione non blocca, la riparazione sì, e sono lo stesso stato.
-   *
-   * Il resto dell'argomento originale resta vero e vale ancora per la revisione
-   * fuori dalla finestra: il §4.10 chiede l'opposto dell'asta, «mentre sposti un
-   * giocatore da una squadra all'altra la seconda è per forza sforata per un
-   * istante», e i crediti di una squadra sforata sono negativi, quindi
-   * `INSUFFICIENT_CREDITS` direbbe «Real Fanta ha -4 crediti». Il pannello
-   * controlli lo dice meglio a due dita di distanza.
-   */
+```tsx
+          /* Il pavimento della coppia, che compare **quando la squadra è
+             scelta**: prima di allora non esiste, perché dipende da chi compra.
+             Fuori dalla riparazione `bidBounds(minimo, null)` dà il minimo
+             dell'annata, che è esattamente quello che c'era scritto prima. */
+          placeholder={String(bounds.floor)}
 ```
 
-Il selettore delle squadre (`:174-178`), che smette di guardare lo stato:
+**Tre.** Il selettore delle squadre (`:174-178`), che smette di guardare lo stato — docblock
+compreso, che oggi dice «ma in revisione no» e da adesso ha un terzo caso:
 
 ```ts
   /**
@@ -14805,7 +17527,7 @@ Il selettore delle squadre (`:174-178`), che smette di guardare lo stato:
   )
 ```
 
-`aggiunta` (`:189`), che nella finestra torna a essere un'assegnazione:
+**Quattro.** `aggiunta` (`:189`), che nella finestra torna a essere un'assegnazione:
 
 ```ts
   /**
@@ -14816,21 +17538,12 @@ Il selettore delle squadre (`:174-178`), che smette di guardare lo stato:
    * acquisto». L'asta di riparazione **assegna**: è un'asta, con un tavolo e
    * delle chiamate, e chiamarla «aggiungi» sotto una banda che dice
    * «Riparazione di gennaio» direbbe che si sta correggendo qualcosa.
+   *
+   * A finestra `done` torna «Aggiungi un acquisto», e va bene così: la
+   * riparazione è finita e quella è di nuovo la revisione del §4.10.
    */
-  const aggiunta = state.league.status === 'review' && repair === null
+  const aggiunta = state.league.status === 'review' && !buying
 ```
-
-E il segnaposto del prezzo (`:526`):
-
-```tsx
-          /* Il pavimento della coppia, che compare **quando la squadra è
-             scelta**: prima di allora non esiste, perché dipende da chi compra.
-             Fuori dalla riparazione `bidBounds(minimo, null)` dà il minimo
-             dell'annata, che è esattamente quello che c'era scritto prima. */
-          placeholder={String(bounds.floor)}
-```
-
-Aggiungi `bidBounds` all'import da `@shared/domain`.
 
 ```bash
 npm run typecheck
@@ -14840,29 +17553,54 @@ Fallisce sui due siti di montaggio, che non passano `repair`. È il Passo 12.
 
 - [ ] **Passo 12: Il contesto della riparazione, costruito una volta sola**
 
-In `src/renderer/src/features/auction/AuctionView.tsx`, dove monta `AssignPanel`, passa `repair={null}` con la ragione accanto:
+In `src/renderer/src/features/auction/AuctionView.tsx`, dove monta `AssignPanel` (`:465`), aggiungi
+la prop con la ragione accanto, dopo `onAssign={assign}`:
 
 ```tsx
-            {/* Mai qui: la finestra vive in `review` (§3 della spec), e questa
-                vista è montata su `/lega/:id/asta`. Esplicito e non predefinito,
-                perché un valore predefinito vorrebbe dire che il sito che se ne
-                dimentica non fallisce — la stessa ragione per cui `pastPrices`
-                è obbligatoria. */}
-            repair={null}
+              {/* Mai qui: la finestra vive in `review` (§3 della spec), e questa
+                  vista è montata su `/lega/:id/asta`. Esplicito e non
+                  predefinito, perché un valore predefinito vorrebbe dire che il
+                  sito che se ne dimentica non fallisce — la stessa ragione per
+                  cui `pastPrices` è obbligatoria. */}
+              repair={null}
 ```
 
-In `ReviewView.tsx`, dentro `Table`, dopo la query `priceHistory`:
+In `ReviewView.tsx`, dentro `Table`, **sotto** la query `repair` e il booleano `bidding` che il task
+dell'annulla ha già lasciato lì (la sonda 7 del Passo 2):
 
 ```tsx
   /**
-   * La finestra di riparazione di quest'annata, se c'è.
+   * La finestra di riparazione di quest'annata, tradotta in ciò che il pannello
+   * legge.
    *
-   * `auction.state` la porta già (§11 della spec) e questa è la sua traduzione
-   * in ciò che il pannello legge: **una sola conversione, in un solo posto**. Se
-   * la forma spedita dal main cambia, cambia questo `useMemo` e nient'altro —
-   * nessun'altra riga di questa vista o del pannello legge `state.repair`.
+   * **Si chiama `repairContext` e non `repair` perché `repair` è già preso.** Il
+   * task dell'annulla ha messo qui sopra `const repair = useQuery({ queryKey:
+   * ['repair.get', …] })`, che è la finestra nuda e serve a una domanda sola:
+   * `Ctrl/Cmd+Z` vive adesso? Due `const` con lo stesso nome nello stesso scope
+   * sono `TS2451` e il compilatore lo direbbe subito — il modo silenzioso di
+   * sbagliare è l'altro, cioè rinominare *quella* e lasciare l'ascoltatore a
+   * leggere un oggetto che ha sei campi invece dei suoi.
+   *
+   * Sono due letture della **stessa** riga per due domande diverse, e restano
+   * d'accordo perché `closeRepair` qui sotto invalida tutte e due le chiavi —
+   * `repair.get` e `auction.state` — nello stesso gesto. La sorgente di questo
+   * memo è `auction.state` e non la query, e non è una preferenza: `repair.get`
+   * risponde la finestra e basta, mentre qui servono anche gli **svincoli con il
+   * nome della squadra**, che solo `auction.state` porta (§11 della spec).
+   * Prenderne metà da una e metà dall'altra darebbe un oggetto solo con dentro
+   * due risposte.
+   *
+   * A parte quelle due chiavi, questa è **l'unica conversione, in un solo
+   * posto**: se la forma spedita dal main cambia, cambia questo `useMemo` e
+   * nient'altro — nessun'altra riga di questa vista o del pannello legge
+   * `state.repair`.
+   *
+   * `inSerieAInRepair` e non due condizioni scritte a mano: l'invariante 29 ha
+   * tre lettori — il filtro dei risultati, il conteggio della banda e
+   * `requireBuyableInWindow` nel servizio, che è quello che rifiuta davvero — e
+   * tre risposte scritte a mano sarebbero tre popolazioni.
    */
-  const repair = useMemo<RepairContext | null>(() => {
+  const repairContext = useMemo<RepairContext | null>(() => {
     const open = state.repair
     if (open === null) return null
     const releasedBy = new Map<number, { teamId: number; teamName: string; pricePaid: number }>()
@@ -14873,89 +17611,67 @@ In `ReviewView.tsx`, dentro `Table`, dopo la query `priceHistory`:
         teamName: r.teamName,
         pricePaid: r.pricePaid,
       })
+      // Primo argomento a `false`, e non `p.delisted`: per uno svincolato il
+      // listone non ha voce in capitolo — la conferma vince in tutti e due i
+      // versi — e passargli la colonna darebbe la risposta giusta per caso,
+      // facendo credere il contrario a chi legge.
       if (!inSerieAInRepair(false, r.reason)) outOfSerieA.add(r.playerId)
     }
-    for (const p of players.data?.players ?? []) {
+    const rows = players.data?.players ?? []
+    for (const p of rows) {
       if (releasedBy.has(p.id)) continue
       if (!inSerieAInRepair(p.delisted, null)) outOfSerieA.add(p.id)
     }
     return {
+      id: open.id,
       phase: open.phase,
       baseSequence: open.baseSequence,
       releasedBy,
-      arrived: new Set((players.data?.players ?? []).filter((p) => p.arrived).map((p) => p.id)),
+      arrived: new Set(rows.filter((p) => p.arrived).map((p) => p.id)),
       outOfSerieA,
     }
   }, [state.repair, players.data])
 ```
 
-`inSerieAInRepair(false, r.reason)` col primo argomento a `false`: per uno svincolato il listone non ha voce in capitolo, e passargli `p.delisted` avrebbe dato la risposta giusta per caso — la funzione ignora il primo argomento quando il secondo c'è, ma scriverlo così fa credere il contrario a chi legge.
+Poi passa la prop al pannello, dove è montato: `repair={repairContext}`. **La prop resta `repair`**:
+è il nome che `AssignPanel` dichiara al Passo 8 e che `AuctionView` riempie con `repair={null}`. A
+cambiare è la variabile di questa vista, non l'interfaccia del pannello — e da qui in avanti ogni
+passo che nomina la finestra dentro `ReviewView` scrive `repairContext`.
 
-**Se il Passo 2 ha trovato che `state.repair` non porta la squadra su ogni svincolo**, la mappa si costruisce dalla board, che ce l'ha: aggiungi accanto alle altre query
-
-```tsx
-  /**
-   * La board degli svincoli, per la sola provenienza.
-   *
-   * `state.repair` porta le righe ma non la squadra — nella board la squadra è
-   * il nodo che le contiene — e «svincolato da Gambe Grosse per 47» ha bisogno
-   * del nome. Una query in più su una schermata che non ha fretta: la revisione
-   * è la vista che il §4.10 disegna con «la logica opposta a quella dell'asta».
-   */
-  const board = useQuery({
-    queryKey: ['repair.board', state.repair?.id ?? null],
-    queryFn: () => call('repair.board', { windowId: state.repair?.id as number }),
-    enabled: state.repair !== null,
-  })
-```
-
-e nel `useMemo` il ciclo diventa
-
-```tsx
-    for (const t of board.data?.teams ?? []) {
-      for (const r of t.released) {
-        releasedBy.set(r.playerId, { teamId: t.teamId, teamName: t.name, pricePaid: r.pricePaid })
-        if (!inSerieAInRepair(false, r.reason)) outOfSerieA.add(r.playerId)
-      }
-    }
-```
-
-con `board.data` fra le dipendenze.
-
-Poi passa la prop al pannello (`:465-474`): `repair={repair}`.
-
-Import da aggiungere in cima: `inSerieAInRepair` da `@shared/domain`, `type RepairContext` da `@/features/auction/AssignPanel`.
+Import da aggiungere in cima al file: `inSerieAInRepair` nella lista da `@shared/domain` (in ordine
+alfabetico, fra `CLASSIC_ROLES` e `normalizeName`), e `type RepairContext` accanto ad `AssignInput`
+nell'import da `@/features/auction/AssignPanel`. `useCallback` e `isMod` invece **ci sono già**: li
+ha messi il task dell'annulla, e riscriverli darebbe un identificatore dichiarato due volte, che è
+un errore del compilatore e non un doppione innocuo.
 
 ```bash
 npm run typecheck
 ```
 
-- [ ] **Passo 13: L'intestazione, le anomalie, e la fase in cui non si compra**
+Esito atteso: verde.
 
-Tre righe della stessa vista, e la terza è quella che un pannello riusato non prenderebbe mai da sé.
+- [ ] **Passo 13: L'intestazione, e la fase in cui non si compra**
+
+Due righe della stessa vista, e la seconda è quella che un pannello riusato non prenderebbe mai da
+sé.
 
 **L'intestazione** (`:324`) smette di dire «revisione» quando non è quello che sta succedendo:
 
 ```tsx
         <span className="shrink-0 text-base text-fg-muted">
-          {repair === null ? 'revisione' : REPAIR_PHASE_LABELS[repair.phase]}
+          {repairContext === null ? 'revisione' : REPAIR_STATUS_LABELS[repairContext.phase]}
         </span>
 ```
 
-Non è `STATUS_LABELS`: quello lo leggono le tre schermate del §6 gesto 4, questa parola è scritta a mano qui dentro da T16 e sarebbe rimasta a dire «revisione» sopra un'asta.
+Non è `statusLabel`: quello lo leggono le tre schermate del §6 gesto 4, dove serve anche lo stato
+della lega; qui lo stato è `review` per costruzione — `ReviewView` non rende `Table` altrimenti — e
+la parola che manca è solo la fase. Questa stringa era scritta a mano qui dentro da T16 e sarebbe
+rimasta a dire «revisione» sopra un'asta.
 
-**Le anomalie** (`:217-226`) e il pannello controlli (`Controls.tsx:36`) passano al minimo della finestra:
+Aggiungi in cima al file `import { REPAIR_STATUS_LABELS } from '@/features/leagues/labels'`.
 
-```ts
-        rosterAnomalies(
-          { credits: t.credits, filled: t.filled, slots: state.slots },
-          state.bidMinimum,
-        )
-```
-
-La completabilità si misura sul minimo che vale **adesso**: con la finestra aperta a minimo 5, una squadra con 4 crediti e uno slot libero non è a posto, e con `league.minBid` il pannello direbbe di sì mentre il servizio dice di no.
-
-**La fase `release`**: qui non si compra (invariante 25), e un pannello che rifiuta ogni Invio è peggio di un pannello assente. Al posto del blocco che monta `AssignPanel` (`:461-475`):
+**La fase `release`**: qui non si compra (invariante 25), e un pannello che rifiuta ogni Invio è
+peggio di un pannello assente. Al posto del blocco che monta `AssignPanel` (`:461-475`):
 
 ```tsx
           {/* «+ Aggiungi un acquisto in fondo, per le righe dimenticate durante
@@ -14965,23 +17681,40 @@ La completabilità si misura sul minimo che vale **adesso**: con la finestra ape
 
               In fase `release` non c'è: l'invariante 25 rifiuta ogni acquisto
               finché gli svincoli sono aperti, e tre Invio che finiscono in un
-              rifiuto sono la definizione di un bottone morto. */}
+              rifiuto sono la definizione di un bottone morto. La frase è quella
+              che il servizio risponderebbe — `REPAIR_BIDDING_NOT_OPEN` — e non
+              una scritta a mano: spegnere per cortesia non autorizza a dire la
+              stessa cosa con altre parole. Dove si chiudono gli svincoli lo dice
+              la voce «Riparazione» della barra laterale, che in quella fase c'è. */}
           <div className="border-t border-line">
-            {repair !== null && repair.phase === 'release' ? (
+            {repairContext !== null && repairContext.phase === 'release' ? (
               <p className="px-4 py-3 text-base text-fg-muted">
-                Gli svincoli sono aperti: qui si compra quando li chiudi.
+                {errorMessages.REPAIR_BIDDING_NOT_OPEN()}
               </p>
             ) : (
-              <AssignPanel …le prop di prima, più repair={repair} />
+              <AssignPanel
+                state={state}
+                players={players.data?.players ?? []}
+                playersError={players.isError ? errorMessages.IPC_UNAVAILABLE() : null}
+                pastPrices={pastPrices}
+                refusal={addRefusal}
+                focusToken={0}
+                onEdit={() => setAddRefusal(null)}
+                onAssign={add}
+                repair={repairContext}
+              />
             )}
           </div>
 ```
 
 - [ ] **Passo 14: La tabella durante la finestra, e i due rifiuti che la coprono**
 
-La risposta 9 del §2: dentro la finestra non si corregge e non si cancella, e la correzione aspetta la fine della riparazione. Sono **due codici e non uno** perché dicono due cose diverse, e l'interfaccia li deve distinguere allo stesso modo: `purchase.delete` è chiuso per **tutte** le righe finché la finestra è aperta, `purchase.update` solo per le righe **di prima**.
+La risposta 9 del §2: dentro la finestra non si corregge e non si cancella, e la correzione aspetta
+la fine della riparazione. Sono **due codici e non uno** perché dicono due cose diverse, e
+l'interfaccia li deve distinguere allo stesso modo: `purchase.delete` è chiuso per **tutte** le
+righe finché la finestra è aperta, `purchase.update` solo per le righe **di prima**.
 
-In `ReviewView.tsx`, sopra il `map` delle righe:
+In `ReviewView.tsx`, subito sopra il `return` del componente `Table`:
 
 ```tsx
   /**
@@ -14998,28 +17731,30 @@ In `ReviewView.tsx`, sopra il `map` delle righe:
    * li toglie `Ctrl/Cmd+Z`, che è l'invariante 35 e non passa da qui.
    */
   const deleteWhy =
-    repair === null || repair.phase === 'done'
+    repairContext === null || repairContext.phase === 'done'
       ? null
-      : errorMessages.PURCHASE_LOCKED_BY_REPAIR({ phase: repair.phase })
+      : errorMessages.PURCHASE_LOCKED_BY_REPAIR({ phase: repairContext.phase })
 ```
 
-e dentro il `map`, per riga:
+e dentro il `map` delle righe, sulla `<Row>`, dopo `onDelete`:
 
 ```tsx
-                    {/* Solo gli acquisti nati dentro la finestra si correggono:
-                        sulla sequenza e non sul tempo, come l'invariante 35 —
-                        `sequence` è l'ordine di registrazione dell'annata, e un
-                        orario direbbe la stessa cosa solo finché nessuno
-                        importa una sessione. */}
-                    frozenWhy={
-                      repair === null || repair.phase === 'done' || line.sequence > repair.baseSequence
-                        ? null
-                        : errorMessages.PURCHASE_FROM_BEFORE_REPAIR()
-                    }
-                    deleteWhy={deleteWhy}
+                      {/* Solo gli acquisti nati dentro la finestra si
+                          correggono: sulla sequenza e non sul tempo, come
+                          l'invariante 35 — `sequence` è l'ordine di
+                          registrazione dell'annata, e un orario direbbe la
+                          stessa cosa solo finché nessuno importa una sessione. */}
+                      frozenWhy={
+                        repairContext === null ||
+                        repairContext.phase === 'done' ||
+                        line.sequence > repairContext.baseSequence
+                          ? null
+                          : errorMessages.PURCHASE_FROM_BEFORE_REPAIR()
+                      }
+                      deleteWhy={deleteWhy}
 ```
 
-In `Row.tsx`, le due prop nuove:
+In `Row.tsx`, le due prop nuove, dichiarate dopo `owners` e destrutturate accanto ad essa:
 
 ```ts
   /** Perché questa riga non si corregge, o null. Spegne prezzo e squadra. */
@@ -15028,14 +17763,30 @@ In `Row.tsx`, le due prop nuove:
   deleteWhy: string | null
 ```
 
-Il campo prezzo e il selettore di squadra prendono `disabled={frozenWhy !== null}`, e la cella del menu diventa:
+Il selettore di squadra e il campo prezzo prendono `disabled={frozenWhy !== null}`. Il bottone che
+apre la ricerca del giocatore prende `disabled={frozenWhy !== null}` anche lui: sostituire un
+giocatore è una `purchase.update` come le altre due, e lasciarlo vivo aprirebbe una ricerca che
+finisce in un rifiuto.
+
+**Le due ragioni stanno tutte e due nel menu, e non sotto i campi.** La colonna del prezzo è larga
+72px — misurata in T22, `w-14` più il padding — e una frase di quindici parole lì dentro è la
+trappola del `truncate` che non tronca, presa dal lato opposto: non si accorcia, allarga la
+colonna e spinge fuori le altre. Il menu invece ha già il suo `max-w-64` e già un mestiere, che è
+dire cosa si può fare con questa riga. Quindi la cella del menu (`:284-306`) diventa:
 
 ```tsx
         {menu && (
-          <div className="absolute right-2 top-8 z-20 rounded-lg border border-line bg-surface-panel shadow-overlay">
+          <div className="absolute right-2 top-8 z-20 max-w-64 rounded-lg border border-line bg-surface-panel shadow-overlay">
+            {/* Perché i campi della riga sono spenti. Sopra la voce di
+                cancellazione perché è l'altra domanda, e perché correggere è il
+                gesto che si prova per primo: si clicca sul prezzo, non succede
+                niente, e il `⋯` accanto è il posto dove si va a chiedere. */}
+            {frozenWhy !== null && (
+              <p className="px-3 py-1.5 text-sm text-fg-muted">{frozenWhy}</p>
+            )}
             {deleteWhy === null ? (
               <button
-                className="whitespace-nowrap px-3 py-1.5 text-base text-blocking hover:bg-surface-panel"
+                className="w-full whitespace-nowrap px-3 py-1.5 text-left text-base text-blocking hover:bg-surface-panel"
                 onClick={() => {
                   setMenu(false)
                   onDelete()
@@ -15046,183 +17797,223 @@ Il campo prezzo e il selettore di squadra prendono `disabled={frozenWhy !== null
             ) : (
               // La frase al posto del bottone, non il bottone spento con la
               // frase sotto: un menu con dentro una voce grigia si legge come
-              // «non adesso», e questa è invece una via che esiste ed è
-              // un'altra — si svincola.
-              <p className="max-w-64 px-3 py-1.5 text-sm text-fg-muted">{deleteWhy}</p>
+              // «non adesso», e questa è invece una via che esiste ed è un'altra
+              // — si svincola.
+              <p className="px-3 py-1.5 text-sm text-fg-muted">{deleteWhy}</p>
             )}
           </div>
         )}
 ```
 
-E il commento sopra quella cella (`Row.tsx:280-283`), che oggi dichiara il contrario di quello che questa fase rende vero:
+E il commento sopra quella cella (`Row.tsx:280-283`), che **il task dell'annulla ha già riscritto**:
+non dichiara più che un annulla lì non c'è, perché l'invariante 35 gliel'ha tolto di bocca. Qui si
+allunga di una riga sola, quella sulla cancellazione, che è la metà che questo task rende vera.
+
+Se invece il commento dice ancora «eliminare una riga in revisione non ha un annulla» **e basta**,
+senza nominare la finestra, il task dell'annulla non è passato: fermati e dillo, come al Passo 2.
 
 ```tsx
       {/* Il menu del §4.10, e il menu *è* la cautela: eliminare una riga in
-          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto
-          registrato, non una riga qualunque — quindi la protezione è che ci
-          vogliano due gesti, non una domanda in mezzo allo schermo.
-          L'eccezione è la finestra di riparazione: lì `undo` è ammesso
-          (invariante 35) e toglie solo l'ultimo acquisto **nato dentro la
-          finestra**, e la cancellazione di una riga qualunque non lo è affatto —
-          il menu porta la frase al posto del bottone. */}
+          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto,
+          non una riga qualunque — quindi la protezione è che ci vogliano due
+          gesti, non una domanda in mezzo allo schermo.
+
+          L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
+          `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
+          all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
+          della tabella non ha un annulla nemmeno lì, e le righe di settembre
+          non si eliminano affatto — `purchase.delete` è chiuso finché la
+          riparazione è aperta, e qui sotto il menu porta la frase al posto del
+          bottone. */}
 ```
 
-- [ ] **Passo 15: `Ctrl/Cmd+Z` dove non c'è mai stato, e i due posti che lo dicono**
+- [ ] **Passo 15: `Ctrl/Cmd+Z` c'è già — si verifica, non si riscrive**
 
-L'invariante 35, dal lato del renderer. Oggi il gestore di tastiera vive in `AuctionView.tsx:375`, che in `review` **non è montato**: senza questa parte il servizio saprebbe annullare e nessuno potrebbe chiederglielo.
+L'invariante 35 dal lato del renderer **è del task dell'annulla**, che passa prima di questo e
+scrive dentro lo stesso componente: `Table`, in `ReviewView.tsx`. Ha già messo lì `absorb` come
+`useCallback`, `undo` come `useCallback`, e il `useEffect` che registra `keydown` su `window`
+mentre `bidding` è vero. Questo passo non ne scrive nessuno: li **guarda**, perché sono la cosa che
+il Passo 12 e il Passo 16 danno per fatta.
 
-In `ReviewView.tsx`, `absorb` e un `undo` stabili, perché un effetto che si riscrive a ogni render riaggancia il listener a ogni battuta:
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+grep -n "const absorb = useCallback\|const undo = useCallback\|setRefusalToken((n) => n + 1)\|addEventListener('keydown'\|removeEventListener('keydown'\|from '@/lib/keys'" \
+  src/renderer/src/features/review/ReviewView.tsx
+grep -c "addEventListener('keydown'" src/renderer/src/features/review/ReviewView.tsx
+```
+
+Cosa deve dire, e cosa fare se non lo dice:
+
+- `const absorb = useCallback` e `const undo = useCallback` **ci sono già, e non si riscrivono**. In
+  particolare `undo` fa `setRefusalToken((n) => n + 1)` dentro il `catch`, e quella riga non è
+  decorativa: `refusalToken` è la `key` che rimonta la lista a ogni rifiuto
+  (`ReviewView.tsx:434`), cioè il rimedio alla trappola del «campo che consegna al blur» del
+  `CLAUDE.md`. Una `undo` riscritta senza di lei lascia il campo a mostrare proprio il valore che
+  il messaggio d'errore appena stampato ha respinto — typecheck verde, test verdi, e non se ne
+  accorge nessuno.
+- Il secondo `grep` deve stampare **1**. È l'unico ascoltatore di tastiera della revisione. **Non
+  aprirne un secondo**: due ascoltatori sullo stesso tasto fanno due `auction.undo` per una
+  pressione sola, e il rifiuto del secondo compare sopra la tabella come se il primo non fosse
+  riuscito. Se dice **2**, è quel secondo ad andare via.
+- Se **nessuna** delle righe esce, il task dell'annulla non è passato: fermati e dillo. Senza di
+  lui `Ctrl/Cmd+Z` in revisione non esiste — e non è un buco che si tappa da qui, perché la metà
+  che conta sta nel servizio: senza il filtro sulla sequenza il primo annulla di gennaio si
+  mangerebbe l'ultimo acquisto di settembre.
+
+**E i due posti che elencano le scorciatoie non si toccano.** La riga `Ctrl/Cmd+Z` non è nuova:
+guadagna un luogo, e a scriverlo è il task dell'annulla, in tutti e due i posti e in due modi
+diversi.
+
+- In `docs/02-flussi-e-schermate.md` §6 la colonna «Dove» diventa `asta, asta di riparazione`, e il
+  §5 guadagna la frase sul confine della finestra. Le scrive lui.
+- In `src/renderer/src/components/Reference.tsx` `SHORTCUTS` resta **identica**, ed è una decisione
+  scritta di quel task e non una dimenticanza: la sua voce dice «annulla l'ultimo acquisto» e **non
+  ha una colonna «dove»**, quindi è vera parola per parola anche a gennaio. Cambiarla qui vorrebbe
+  dire riaprire una decisione già presa da un altro task, sullo stesso file, per la stessa riga.
+
+Il conto resta **14 righe** nel §6 contro **13** in `SHORTCUTS`, con la sola differenza voluta e
+commentata a `Reference.tsx:263-278` (`Ctrl/Cmd+F`).
+
+```bash
+grep -n "Ctrl/Cmd+Z" docs/02-flussi-e-schermate.md src/renderer/src/components/Reference.tsx
+grep -c "^  \['" src/renderer/src/components/Reference.tsx
+```
+
+Atteso: la riga del §6 porta già «asta, asta di riparazione» nella terza colonna, la prosa del §5
+la frase sugli acquisti nati nella finestra, `Reference.tsx` la sua riga invariata, e il conteggio
+**13**. Se il documento dice ancora soltanto «asta», è di nuovo il segnale che il task dell'annulla
+non è passato — e allora manca anche l'ascoltatore, che è la metà che si vede.
+
+- [ ] **Passo 16: Il gesto 9 — «Chiudi la riparazione» — e la cristallizzazione che si sblocca**
+
+**È il passo che rende raggiungibile tutto il resto della fase.** `repair.close` è dichiarato,
+registrato e implementato, e finora nessuna riga del renderer lo chiama: senza questo bottone la
+finestra non arriva mai a `done`, l'invariante 32 rifiuta `snapshot.create` per sempre, e i gesti
+10 e 11 — la versione 2 del resoconto e il resoconto di gennaio, che sono di questo stesso task —
+restano irraggiungibili dall'applicazione.
+
+In `ReviewView.tsx`, dentro `Table`, accanto alle altre funzioni di scrittura:
 
 ```tsx
-  const absorb = useCallback(
-    (next: AuctionState): void => {
-      queryClient.setQueryData(['auction.state', state.league.id], next)
+  /**
+   * Il gesto 9: la finestra passa a `done` e l'annata torna una revisione
+   * normale — «adesso si correggono i prezzi di prima e si sistemano le sviste,
+   * che la risposta 9 aveva rimandato».
+   *
+   * Le chiavi invalidate sono quattro e sono nominate, invece di un
+   * `invalidateQueries()` nudo: quello rifarebbe anche `player.list`, che sono
+   * cinquecentoventiquattro righe, e `series.priceHistory`, per una risposta che
+   * non è cambiata. `crystallise` qui sotto lo fa perché **naviga via**; questa
+   * vista resta dov'è.
+   *
+   * `auction.state` porta la finestra, la severità e il minimo, e li cambia
+   * tutti e tre; `repair.get` è quello che legge la schermata degli svincoli, che
+   * può essere aperta in un'altra scheda della stessa finestra; `league.list`
+   * porta la fase, che la barra laterale e la Home stampano; `auction.history` la
+   * riga di registro che `repair.close` scrive.
+   */
+  const [closing, setClosing] = useState(false)
+
+  async function closeRepair(windowId: number): Promise<void> {
+    setRefusal(null)
+    setClosing(false)
+    try {
+      await call('repair.close', { windowId })
+      void queryClient.invalidateQueries({ queryKey: ['auction.state', state.league.id] })
+      void queryClient.invalidateQueries({ queryKey: ['repair.get', state.league.id] })
       void queryClient.invalidateQueries({ queryKey: ['league.list'] })
       void queryClient.invalidateQueries({ queryKey: ['auction.history', state.league.id] })
-    },
-    [queryClient, state.league.id],
-  )
-
-  const undo = useCallback(async (): Promise<void> => {
-    setRefusal(null)
-    try {
-      absorb(await call('auction.undo', { leagueId: state.league.id }))
     } catch (e) {
       setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
     }
-  }, [absorb, state.league.id])
-
-  /**
-   * `Ctrl/Cmd+Z`, e **solo** dentro un'asta di riparazione aperta.
-   *
-   * Fuori dalla finestra il servizio risponde `AUCTION_NOT_OPEN`, e una
-   * scorciatoia che rifiuta sempre è indistinguibile da una scorciatoia rotta:
-   * il §12 della spec la chiama «stato con un lettore solo», e qui il lettore
-   * sarebbe un rifiuto. Registrato solo in `bidding`, così il tasto o annulla o
-   * non c'è.
-   *
-   * Su `window` e non su un campo, come in `AuctionView`: il §6 dà a
-   * `Ctrl/Cmd+Z` come ambito «asta», non «assegnazione», e in revisione il fuoco
-   * sta quasi sempre in una cella della tabella.
-   */
-  useEffect(() => {
-    if (repair === null || repair.phase !== 'bidding') return
-    function onKey(e: KeyboardEvent): void {
-      if (!isMod(e) || e.key.toLowerCase() !== 'z') return
-      e.preventDefault()
-      void undo()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [repair, undo])
+  }
 ```
 
-Import: `useCallback` da `react`, `isMod` da `@/lib/keys`.
+e nel piede (`:477-510`), dentro il `<div className="flex items-center gap-3">` e **prima** del
+bottone «Cristallizza», il gesto e la sua conferma:
 
-Poi i **due posti** che elencano le scorciatoie. Non se ne aggiunge una: `Ctrl/Cmd+Z` ne guadagna un luogo, e il conto resta 14 righe nel documento contro 13 in `SHORTCUTS`, con la differenza voluta e commentata a `Reference.tsx:263-278`. Ma la colonna «dove» cambia in tutti e due, o uno dei due promette meno di quello che il tasto fa.
+```tsx
+              {/*
+                Il gesto 9, e la sua conferma in due clic invece di una modale:
+                il §1 le vieta, e il precedente è «Chiudi l'asta», che è l'altra
+                porta di questa applicazione che non si riapre. Le fasi vanno
+                solo avanti (invariante 23), quindi un click solo qui vorrebbe
+                dire che una mano storta chiude l'asta di gennaio mentre qualcuno
+                sta ancora chiamando.
 
-In `src/renderer/src/components/Reference.tsx:255`:
-
-```ts
-  ['Ctrl/Cmd+Z', 'annulla l’ultimo acquisto, in asta e nell’asta di riparazione'],
+                Solo in `bidding`: in `release` il passo che tocca è un altro —
+                «Chiudi gli svincoli», che vive nella schermata degli svincoli —
+                e in `done` non c'è più niente da chiudere.
+              */}
+              {repairContext !== null && repairContext.phase === 'bidding' &&
+                (closing ? (
+                  <>
+                    <span className="text-sm text-fg-muted">{notices.CLOSING_REPAIR()}</span>
+                    <button
+                      className="rounded-md border border-line px-3 py-1 text-base"
+                      onClick={() => void closeRepair(repairContext.id)}
+                    >
+                      Chiudi
+                    </button>
+                    <button
+                      className="rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg"
+                      onClick={() => setClosing(false)}
+                    >
+                      Annulla
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className="rounded-md border border-line bg-surface-raised px-4 py-1.5 text-base"
+                    onClick={() => setClosing(true)}
+                  >
+                    Chiudi la riparazione
+                  </button>
+                ))}
 ```
 
-In `docs/02-flussi-e-schermate.md` §6:
-
-```bash
-python3 - <<'PY'
-import io
-p = 'docs/02-flussi-e-schermate.md'
-s = io.open(p, encoding='utf-8').read()
-vecchio = "| `Ctrl/Cmd+Z` | Annulla l'ultimo acquisto | asta |"
-nuovo = "| `Ctrl/Cmd+Z` | Annulla l'ultimo acquisto | asta, e asta di riparazione (solo gli acquisti nati nella finestra) |"
-assert s.count(vecchio) == 1, s.count(vecchio)
-io.open(p, 'w', encoding='utf-8').write(s.replace(vecchio, nuovo))
-PY
-```
-
-- [ ] **Passo 16: Cristallizzare durante la riparazione**
-
-L'invariante 32: `snapshot.create` è rifiutato finché la finestra non è `done`. Il rifiuto esiste già nel servizio; qui il bottone smette di prometterlo.
-
-Nel piede della revisione (`:503-508`):
+Poi il bottone «Cristallizza», che smette di promettere quello che il servizio rifiuterebbe —
+l'invariante 32:
 
 ```tsx
               <button
                 className="mx-auto rounded-md border border-line bg-surface-raised px-4 py-1.5 text-base disabled:opacity-40"
-                disabled={repair !== null && repair.phase !== 'done'}
+                disabled={repairContext !== null && repairContext.phase !== 'done'}
                 onClick={() => void crystallise()}
               >
                 {asking ? 'Cristallizza lo stesso' : 'Cristallizza il resoconto'}
               </button>
-              {/* La frase accanto al bottone spento, e presa da `errors.ts`:
-                  è quella che il servizio rifiuterebbe, quindi spegnere il
-                  bottone non nasconde niente — dice la stessa cosa prima. Un
-                  bottone spento senza la sua ragione è la cosa che il §8 chiama
-                  «manda a cercare il guasto dalla parte sbagliata». */}
-              {repair !== null && repair.phase !== 'done' && (
+              {/* La frase accanto al bottone spento, e presa da `errors.ts`: è
+                  quella che il servizio rifiuterebbe, quindi spegnere il bottone
+                  non nasconde niente — dice la stessa cosa prima. Un bottone
+                  spento senza la sua ragione è la cosa che il §8 chiama «manda a
+                  cercare il guasto dalla parte sbagliata», e la ragione qui
+                  nomina il gesto che sblocca, che è il bottone lì accanto. */}
+              {repairContext !== null && repairContext.phase !== 'done' && (
                 <p className="text-sm text-fg-muted">{errorMessages.REPAIR_NOT_CLOSED()}</p>
               )}
 ```
 
-- [ ] **Passo 17: La quarta statistica, che esiste solo a gennaio**
-
-Il §6 gesto 11: «in cima, una quarta statistica che compare solo qui: più crediti recuperati».
-
-Prima la prova, in `src/shared/snapshot.test.ts`, accanto a quelle di `snapshotReport`:
-
-```ts
-  it('nomina chi ha recuperato di più, e nessuno quando non c’è una riparazione', () => {
-    // Il fissato senza `repair` è quello che il file usa già: la statistica non
-    // esiste, e la sua assenza è la differenza fra il resoconto di settembre e
-    // quello di gennaio.
-    expect(snapshotReport(content).topRefunded).toBe(null)
-  })
-```
-
-più il caso pieno, sul fissato con la riparazione che il task dello snapshot ha lasciato in questo file — se non c'è, costruiscilo qui con due squadre e due svincoli **di cifre diverse**, perché due valori uguali rendono invisibile uno scambio fra le due squadre.
-
-In `src/shared/snapshot.ts`, `SnapshotReport` guadagna un campo:
-
-```ts
-  /**
-   * Chi ha recuperato più crediti svincolando, e `null` senza una riparazione.
-   *
-   * La quarta statistica del §4.11, e l'unica delle quattro che non esiste su
-   * ogni resoconto: un'annata senza finestra non ha svincoli, quindi la domanda
-   * non ha una risposta e «Real Fanta 0» ne sarebbe una finta — lo stesso
-   * argomento con cui `topAttack` tace quando nessuno ha comprato un attaccante.
-   */
-  topRefunded: TeamReport | null
-```
-
-e la coda di `snapshotReport`:
-
-```ts
-  const topRefunded = best((t) => t.refunded)
-  return {
-    teams,
-    topPurchase,
-    topAttack: topAttack && topAttack.byRole.A.spent > 0 ? topAttack : null,
-    richest: best((t) => t.left),
-    // A zero è null, e i due modi di arrivarci si equivalgono: nessuna finestra,
-    // oppure una finestra in cui nessuno ha svincolato — che il §6 gesto 7
-    // dichiara legittima. In tutti e due i casi non c'è nessuno da nominare.
-    topRefunded: topRefunded && topRefunded.refunded > 0 ? topRefunded : null,
-  }
-```
+Aggiungi `notices` all'import da `@shared/errors` se non c'è già — in questa vista c'è (`:24`).
 
 ```bash
-npm test
+npm run typecheck
 ```
 
-Il totale è salito di uno o due secondo quante prove hai scritto. Se è calato, il file non compila.
+Esito atteso: verde.
 
-- [ ] **Passo 18: Il resoconto di gennaio**
+- [ ] **Passo 17: Il resoconto di gennaio**
 
-`ReportView.tsx`, quattro modifiche, e tutte condizionate a `file.repair !== undefined` perché **un resoconto di settembre deve restare identico a com'era**: è la stessa proprietà che il §9 della spec chiede all'impronta, letta dal lato dello schermo.
+`ReportView.tsx`, cinque modifiche, e tutte condizionate a `file.repair !== undefined` perché **un
+resoconto di settembre deve restare identico a com'era**: è la stessa proprietà che il §9 della
+spec chiede all'impronta, letta dal lato dello schermo.
 
-Sopra il `return` di `Report`:
+**Ancorati al contenuto, non ai numeri di riga.** Il task della schermata degli svincoli passa
+prima di questo e aggiunge al **piede** di questo stesso file il bottone «Apri la riparazione di
+gennaio», quindi tutto ciò che sta sotto la riga 374 si è spostato. Le cinque modifiche qui sotto
+stanno tutte **sopra** il `<footer>` e si trovano per il testo che le circonda.
+
+**Uno.** Sopra il `return` di `Report`, accanto al `useMemo` di `byTeam`:
 
 ```tsx
   /**
@@ -15240,7 +18031,8 @@ Sopra il `return` di `Report`:
   }, [file])
 ```
 
-**Uno.** La quarta statistica, in coda alle tre (`:290`):
+**Due.** La quarta statistica, in coda alle tre — dentro l'`<ul className="flex flex-wrap gap-x-8 gap-y-2 pb-4">`,
+dopo lo `<Stat label="più crediti in mano" …/>`:
 
 ```tsx
           {/* Solo quando c'è, e i due modi di non esserci sono entrambi
@@ -15257,7 +18049,8 @@ Sopra il `return` di `Report`:
           )}
 ```
 
-**Due.** I tre numeri che sommano al budget, nell'intestazione di squadra (`:320-323`):
+**Tre.** I numeri dell'intestazione di squadra — lo `<span className="ml-auto text-base text-fg-muted">`
+che oggi dice «spesi … · in mano …»:
 
 ```tsx
                 {/*
@@ -15288,7 +18081,7 @@ Sopra il `return` di `Report`:
                 </span>
 ```
 
-**Tre.** Il bruciato per reparto, nella riga delle quattro spese (`:343-347`):
+**Quattro.** Il bruciato per reparto, dentro il `CLASSIC_ROLES.map`:
 
 ```tsx
                 {CLASSIC_ROLES.map((role) => (
@@ -15309,7 +18102,8 @@ Sopra il `return` di `Report`:
                 ))}
 ```
 
-**Quattro.** Il blocco degli svincoli, dopo la lista degli acquisti (`:370`) e dentro lo stesso `li` della squadra:
+**Cinque.** Il blocco degli svincoli, subito dopo l'`<ul className="px-3 py-1">` degli acquisti
+(quello che chiude con «Nessun acquisto.») e **dentro** lo stesso `<li>` della squadra:
 
 ```tsx
               {(releasedByTeam.get(team.uuid) ?? []).length > 0 && (
@@ -15340,61 +18134,165 @@ Sopra il `return` di `Report`:
               )}
 ```
 
-«recuperati» e non «rientrati»: il §10 della spec dice perché, ed è una collisione dentro lo stesso flusso — «rientrati» è già stampato da `Comparison.tsx:57` e nomina i **giocatori** tornati nel listone, cioè la popolazione del gesto 1, due schermate prima.
+«recuperati» e non «rientrati»: il §10 della spec dice perché, ed è una collisione dentro lo stesso
+flusso — «rientrati» è già stampato da `Comparison.tsx:57` e nomina i **giocatori** tornati nel
+listone, cioè la popolazione del gesto 1, due schermate prima.
 
 ```bash
-npm run typecheck && npm test
+npm run typecheck
 ```
 
-- [ ] **Passo 19: I tre hook, prima di guardare l'app**
+- [ ] **Passo 18: I due hook, su cinque file, prima di guardare l'app**
 
 ```bash
-for f in src/shared/errors.ts src/renderer/src/features/auction/AssignPanel.tsx \
+for f in src/shared/errors.ts \
+         src/renderer/src/features/auction/AssignPanel.tsx \
          src/renderer/src/features/review/ReviewView.tsx \
+         src/renderer/src/features/review/Row.tsx \
          src/renderer/src/features/report/ReportView.tsx; do
   for h in palette copy; do
+    echo "--- $h $f"
     jq -n --arg f "$f" --arg c "$(cat "$f")" '{tool_input:{file_path:$f, content:$c}}' \
       | bash .claude/hooks/$h.sh
   done
 done
 ```
 
-Si invocano col contenuto e non col solo percorso: gli hook leggono le **righe aggiunte** dal payload, e col solo `file_path` escono in silenzio dopo tre righe — un silenzio indistinguibile da «nessun rilievo».
+Si invocano col **contenuto** e non col solo percorso: gli hook leggono le righe aggiunte dal
+payload, e col solo `file_path` escono in silenzio dopo tre righe — un silenzio indistinguibile da
+«nessun rilievo».
 
-`palette` avviserà sull'ambra: le cifre nuove sono tutte crediti, quindi è corretta e frequente. `copy` guarda i testi italiani, e l'unica cosa che deve dire è che i numeri delle frasi sanno contare fino a uno.
+`palette` avviserà sull'ambra: le cifre nuove sono tutte crediti — pagati, recuperati, bruciati,
+minimo — quindi è corretta e frequente. L'unico caso da guardare è il conteggio della banda, che
+**non** è denaro e infatti non passa da `Figure`. `copy` guarda i testi italiani, e l'unica cosa
+che deve dire è che i numeri delle frasi sanno contare fino a uno.
 
-- [ ] **Passo 20: Le due misure che nessun test può fare**
-
-L'app in esecuzione, sul fissato del §13 (dieci squadre, rose piene, prezzi a due e tre cifre tutti diversi, una versione cristallizzata, una finestra in `bidding`):
+- [ ] **Passo 19: Il typecheck e i test, prima delle misure**
 
 ```bash
-bash .claude/skills/prova-pacchetto/run.sh dev
+npm run typecheck
+npm run lint
+npm test 2>&1 | grep -E '^ *Test Files |^ *Tests '
 ```
 
-Poi, dal protocollo DevTools, cinque letture. Dichiarale prima di farle, se l'utente sta usando l'app: la finestra è una sola e il DOM non dice chi ha premuto.
+Il totale è **N+5**: due di `freePlayers`, tre di `topRefunded`. Se è calato rispetto a N, un file
+di test non compila e il verde è di **meno prove**, non di prove passate.
 
-1. **La banda.** Deve dire tre cose e la terza è un numero: `Riparazione di gennaio · minimo N · M giocatori liberi`. Verifica `M` contro la definizione, non contro l'occhio — dal contesto della pagina, `player.list` meno i posseduti meno gli esclusi. Se `M` è «svincolati più arrivi» invece che «tutti i liberi in Serie A», il filtro è finito sui risultati invece che sull'indice.
-2. **La provenienza.** Cerca un giocatore svincolato: sotto la riga, `svincolato da <squadra> per <cifra>`. Cerca un arrivo: `non c’era nel listone precedente`. Cerca un invenduto qualunque: **niente**. Le tre righe sono tre casi diversi e un test non le distingue.
-3. **Il segnaposto del prezzo.** Scegli un giocatore svincolato, lascia vuota la squadra: il segnaposto è il minimo della finestra. Scrivi la squadra che l'aveva: diventa la cifra pagata. Scrivi un'altra squadra: torna al minimo. È il pavimento della coppia, ed è l'unica cosa in questa schermata che dipende da due scelte insieme.
-   Guidando da DevTools, `el.focus()` **prima** di scrivere e un `focusout` emesso a mano: con la finestra non a fuoco, un `blur()` non fa scattare niente e il modello non riceve il testo — ha già finto due bug che non c'erano.
-4. **`Ctrl/Cmd+Z`.** Emetti il `keydown` su **uno** dei due fra `document` e `window`, non su tutti e due: un evento con `bubbles` emesso su `document` risale a `window`, e il gestore registrato lì girerebbe due volte. Il listener di questa vista sta su `window`. Leggi il numero di acquisti prima e dopo.
-5. **Il selettore di versione, con due righe.** È il §6 gesto 10, ed è un ramo (`versions.length > 1`, `ReportView.tsx:243`) che **nessun dato vero ha mai reso**. Cristallizza la seconda versione e guarda: due opzioni, la più recente per prima — `listSnapshots` ordina `desc(version)` e la barra sceglie `versions[0]` — ognuna con la sua data e la sua impronta corta; il piede che dice «creerà la versione 3»; e passando dalla 2 alla 1 solo le cifre cambiate che contano, perché `Figure` con `money` anima 200ms e quelle ferme restano ferme.
+- [ ] **Passo 20: Le sei misure che nessun test può fare**
 
-Scrivi i numeri misurati accanto alle righe che li reggono, come fa il resto della repo: una misura giusta invecchia, e senza «da cosa dipende» il prossimo lettore non sa quando è scaduta.
+L'app in esecuzione, **sul fissato di questa fase e non sul database di sviluppo**. `run.sh dev` e
+`npm run dev` non prendono `--user-data-dir` e aprono `~/.config/Fanta Help (dev)`, dove «Lega di
+gennaio» non esiste: ogni misura presa lì sarebbe plausibile e riferita a un altro mondo.
 
-- [ ] **Passo 21: `docs/01` — le due tabelle, il DDL, quindici invarianti, e una frase che è diventata falsa**
+```bash
+npm run fixture:riparazione
+npm run build
+env -u ELECTRON_RUN_AS_NODE node_modules/electron/dist/$(cat node_modules/electron/path.txt) . \
+  --user-data-dir="/tmp/fanta-help-riparazione" --remote-debugging-port=9222
+```
 
-Il §3, dopo la voce `**Purchase**` dell'elenco delle entità:
+`--user-data-dir` vuole il percorso **senza** il « (dev)»: il suffisso lo aggiunge il main, e
+passandogli la cartella col suffisso l'app apre un database nuovo e vuoto, la Home è vuota, e
+sembra che la copia non sia riuscita. Se lo script stampa un percorso diverso, usa quello: la riga
+autorevole è quella che stampa lui, non questa.
+
+**Poi porta la finestra dove serve, con i gesti e non con una `INSERT`.** Il fissato lascia
+l'annata `closed` con una versione cristallizzata: dal resoconto, «Apri la riparazione di gennaio»
+e le tre domande; dalla schermata degli svincoli, svincola due o tre giocatori con ragioni
+**diverse** — almeno uno «non è più in Serie A», o l'insieme escluso è vuoto e il punto 1 qui sotto
+non prova niente — e poi «Chiudi gli svincoli». Adesso la fase è `bidding`.
+
+Sei letture, dal protocollo DevTools. **Dichiarale prima di farle** se l'utente sta usando l'app:
+la finestra è una sola e il DOM non dice chi ha premuto.
+
+1. **La banda.** In fondo alla revisione deve dire tre cose, e la terza è un numero:
+   `Riparazione di gennaio · minimo N · M giocatori liberi`. Verifica `M` contro la **definizione**
+   e non contro l'occhio: dal contesto della pagina, i giocatori della stagione meno i posseduti
+   meno gli esclusi. Se `M` è «svincolati più arrivi» invece che «tutti i liberi in Serie A», il
+   filtro è finito sui risultati invece che sull'indice.
+   Poi **scegli una squadra** e guarda la quarta: `· <squadra>: svincolati R · recuperati X ·
+   bruciati Y`. È l'unico posto dell'applicazione che legge `released`, `refunded` e `sunk` da
+   `auction.state`, quindi qui una cifra sbagliata non la prende nessun altro. Verificale contro lo
+   stato e non contro la memoria — dal contesto della pagina, la squadra dentro `auction.state` —
+   e su **due** squadre con svincoli diversi: tre campi che valgono tutti la stessa cifra
+   renderebbero uno scambio fra loro invisibile per costruzione. Su una squadra che non ha
+   svincolato nessuno devono comparire lo stesso, a zero. E cambiando squadra le cifre **saltano
+   senza animarsi**: è `animate={false}`, perché a muoversi è la domanda e non il denaro.
+2. **La provenienza.** Cerca uno degli svincolati: sotto la riga, `svincolato da <squadra> per <cifra>`.
+   Cerca un invenduto qualunque: **niente**. E cerca chi hai svincolato come «non è più in Serie A»:
+   non deve comparire affatto — nessuna riga, non una riga attenuata. Le tre risposte sono tre casi
+   diversi e un test non le distingue.
+   `non c’era nel listone precedente` si vede solo dopo il reimport del listone che semina gli
+   arrivi: se `arrived` è falso per tutti perché il secondo listone non è ancora entrato, dillo
+   invece di dichiarare la riga rotta — è lo stato che il commento di `playerRow` descrive.
+3. **Il segnaposto del prezzo.** Scegli un giocatore svincolato e lascia vuota la squadra: il
+   segnaposto è il minimo della finestra. Scrivi la squadra che l'aveva: diventa la cifra pagata.
+   Scrivi un'altra squadra: torna al minimo. È il pavimento della coppia, ed è l'unica cosa in
+   questa schermata che dipende da due scelte insieme.
+   Guidando da DevTools, `el.focus()` **prima** di scrivere e un `focusout` emesso a mano: con la
+   finestra non a fuoco un `blur()` non fa scattare niente e il modello non riceve il testo — ha già
+   finto due bug che non c'erano.
+4. **`Ctrl/Cmd+Z`.** Emetti il `keydown` su **uno** dei due fra `document` e `window`, non su tutti
+   e due: un evento con `bubbles` emesso su `document` risale a `window`, e il gestore registrato lì
+   girerebbe due volte. Il listener di questa vista sta su `window`. Leggi il numero di acquisti
+   prima e dopo, non solo dopo.
+5. **La tabella irrigidita, e la larghezza che una frase può rompere.** Apri il `⋯` su una riga di
+   settembre: due frasi, «Questo acquisto è di prima della riparazione…» e «Gli svincoli sono
+   chiusi. Le correzioni…», e i suoi campi prezzo e squadra spenti. Apri il `⋯` su una riga nata
+   stasera: una frase sola, e i campi vivi. Poi **misura la colonna del prezzo** con
+   `getBoundingClientRect()` prima e dopo aver aperto il menu: deve restare quella di prima. Una
+   frase lunga dentro una cella stretta non si accorcia, allarga — ed è il modo in cui questa
+   modifica romperebbe la tabella senza che niente fallisca.
+6. **Il gesto 9 e i due che sblocca.** Prima di premerlo: «Cristallizza il resoconto» è **spento** e
+   accanto c'è «Chiudi la riparazione prima di cristallizzare la versione 2.» Premi «Chiudi la
+   riparazione», leggi la conferma, conferma. Dopo: l'intestazione dice «riparazione chiusa», la
+   banda è sparita, il titolo del pannello è tornato «Aggiungi un acquisto», e «Cristallizza» è
+   acceso. Cristallizza, e guarda il resoconto — che è il gesto 10 e il gesto 11 insieme:
+   - il **selettore di versione** mostra per la prima volta due righe (`versions.length > 1`, un
+     ramo che nessun dato vero aveva mai reso), la più recente per prima, ognuna con la sua data e
+     la sua impronta corta; il piede dice «creerà la versione 3»;
+   - in cima, la **quarta statistica** «più crediti recuperati»;
+   - per ogni squadra che ha svincolato, tre numeri invece di due, e **i tre sommano al budget** —
+     verificalo su una squadra, a mano;
+   - sotto la sua rosa, il blocco «svincolati a gennaio» con il marchio solo su chi non è più in
+     Serie A;
+   - e passando dalla versione 2 alla 1, solo le cifre cambiate si muovono, perché `Figure` con
+     `money` anima 200ms e quelle ferme restano ferme.
+
+Scrivi i numeri misurati accanto alle righe che li reggono, come fa il resto della repo: una misura
+giusta invecchia, e senza «da cosa dipende» il prossimo lettore non sa quando è scaduta.
+
+- [ ] **Passo 21: `docs/01` — le due entità, il DDL, quindici invarianti, e una frase diventata falsa**
+
+**Il §4 è una decisione di questo task.** La tabella del §15 della spec elenca `docs/01` §3, §5 e
+§7 e **non** il §4, che è la sezione dello schema: lasciarlo com'è vorrebbe dire un documento che
+descrive per esteso ogni tabella del database tranne le due che questa fase aggiunge, e una colonna
+di `player` che non esiste. È l'affermazione di completezza applicata a una sezione intera. Il §4 si
+aggiorna, e questa riga dice che è una scelta e non una svista della spec.
+
+**Il §3**, dopo la voce `**Purchase**` dell'elenco delle entità:
 
 ```markdown
-**RepairWindow** — l'asta di riparazione di gennaio, come riga figlia dell'annata: la fase in cui si trova, da quale stato è stata aperta, la puntata minima della riparazione e le due politiche di rimborso. Ce n'è **al più una per annata** (invariante 21). Non è un sesto valore di `league.status`: la finestra vive dentro `review`, che è già scrivibile, e allargare il CHECK di quella colonna avrebbe voluto dire un rebuild di tabella — misurato, `DROP TABLE league` con sette tabelle svuotate in cascata e `migrate: ok` in uscita.
+**RepairWindow** — l'asta di riparazione di gennaio, come riga figlia dell'annata: la fase in cui si trova, da quale stato è stata aperta, la puntata minima della riparazione e le due politiche di rimborso. Ce n'è **al più una per annata** (invariante 21), e la sua riga **non sparisce** quando la riparazione finisce: la fase diventa `done` e resta lì, che è ciò che rende il resoconto di gennaio rileggibile. Non è un sesto valore di `league.status`: la finestra vive dentro `review`, che è già scrivibile, e allargare il CHECK di quella colonna avrebbe voluto dire un rebuild di tabella — misurato, `DROP TABLE league` con sette tabelle svuotate in cascata e `migrate: ok` in uscita.
 
 **PlayerRelease** — uno svincolo, con **congelato dentro** tutto quello che serve a disfarlo: uuid, sequenza, prezzo, data d'acquisto, ruolo di slot e la ragione confermata. Non è una `purchase` con una data di fine: la riga `purchase` viene cancellata per davvero, perché l'indice unico su `(league_id, player_id)` è quello che rende il riacquisto possibile. È anche il motivo per cui i sei campi sono copiati e non riletti: `player.role_classic` lo riscrive il listone di gennaio, `player.delisted_at` si azzera al reimport successivo, e uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da quello che si è liberato.
 ```
 
-E alla voce `**Player**`, in coda: `arrived_at` è la data d'ingresso nel listone della stagione — `0` per tutte le righe che c'erano prima della `0005`, più alta per chi arriva con un listone successivo. È la sola cosa che distingue la popolazione «nuovo a gennaio», e **non sta nell'oggetto `columns` dei due import**, che è insieme i valori da inserire e il `set` dell'upsert: messa lì si riscriverebbe a ogni reimport e «nuovo» diventerebbe «tutti».
+E alla voce `**Player**`, in coda al capoverso esistente:
 
-Il §4, `### Dati utente`, dopo `CREATE TABLE purchase` e i suoi indici:
+```markdown
+`arrived_at` è la data d'ingresso nel listone della stagione — `0` per tutte le righe che c'erano prima della `0005`, più alta per chi arriva con un listone successivo. È la sola cosa che distingue la popolazione «nuovo a gennaio», e **non sta nell'oggetto `columns` dei due import**, che è insieme i valori da inserire e il `set` dell'upsert: messa lì si riscriverebbe a ogni reimport e «nuovo» diventerebbe «tutti».
+```
+
+**Il §4.** Nella sottosezione `### Dati di riferimento`, dentro `CREATE TABLE player`, subito dopo
+la riga di `delisted_at` e prima di `UNIQUE (season_id, source_id)`:
+
+```sql
+  arrived_at           INTEGER NOT NULL DEFAULT 0,   -- entrato con un listone successivo
+```
+
+Nella sottosezione `### Dati utente`, dopo i tre indici di `purchase` e prima di
+`CREATE TABLE auction_log`:
 
 ```sql
 CREATE TABLE repair_window (
@@ -15443,22 +18341,34 @@ CREATE UNIQUE INDEX idx_release_player ON player_release (window_id, player_id);
 CREATE INDEX idx_release_team ON player_release (fanta_team_id);
 ```
 
-più, su `player`, la colonna `arrived_at INTEGER NOT NULL DEFAULT 0`.
+**Prima di scriverlo, riapri lo schema Drizzle e confrontalo colonna per colonna.** Questo blocco
+descrive quello che la `0005` ha applicato davvero, non quello che ci si ricorda:
 
-Sotto il blocco, accanto alla frase sull'antenata che lo schema non può dire:
-
-```markdown
-**I primi due CHECK che legano due colonne della stessa riga.** Prima della `0005` ogni CHECK dello schema ne guardava una sola. `repair_window`'s ultimo lega fase e timbri, e `player_release.refund <= price_paid` vieta di inventare crediti. Sono immediati e non differibili: fase e timbro devono viaggiare nello **stesso** `UPDATE`, o la transazione muore a metà. E il secondo è una rete, non la regola — la regola è `refundOf`, e un rifiuto che passasse dal CHECK arriverebbe al renderer come `UNKNOWN`.
+```bash
+grep -n "repairWindow\|playerRelease" -A 30 src/main/db/schema.ts | head -80
+grep -c CONSTRAINT drizzle/0005_repair_window.sql
 ```
 
-Il §5, dopo la 20:
+Il secondo comando deve dire **10**, che è il numero di CHECK del blocco qui sopra contando i due
+`CHECK` di colonna di `repair_window` (`phase`, `opened_from`, `min_bid`, e i due dei rimborsi), il
+`CHECK` di riga che lega fase e timbri, e i quattro di `player_release` (`price_paid`, `refund`,
+`slot_role`, `reason`). Se dice un altro numero, ha ragione il file `.sql` e va corretto questo
+documento.
+
+Poi, sotto il blocco, accanto alla sottosezione `### Due trappole nello schema`:
+
+```markdown
+**I primi due CHECK che legano due colonne della stessa riga.** Prima della `0005` ogni CHECK dello schema ne guardava una sola. L'ultimo di `repair_window` lega fase e timbri, e `player_release.refund <= price_paid` vieta di inventare crediti. Sono immediati e non differibili: fase e timbro devono viaggiare nello **stesso** `UPDATE`, o la transazione muore a metà. E il secondo è una rete, non la regola — la regola è `refundOf`, e un rifiuto che passasse dal CHECK arriverebbe al renderer come `UNKNOWN`.
+```
+
+**Il §5**, dopo l'invariante 20:
 
 ```markdown
 21. Un'annata ha **al più una finestra di riparazione**, e una finestra appartiene a un'annata sola. *(indice unico `idx_repair_league`, più la guardia gemella in `repair.open`)*
 22. La finestra si apre solo su un'annata con **almeno una versione cristallizzata**, e solo da `closed` o `review`; aprendola da `closed` la riporta in `review` nella stessa transazione, riusando la scrittura di `snapshot.reopen`.
 23. Le fasi vanno **solo avanti**: `release → bidding → done`. Lo dicono `REPAIR_TRANSITIONS` e `canRepairStep` in `domain.ts`, gemelle di `LEAGUE_TRANSITIONS`; la coerenza fra fase e timbri la ridice il CHECK, che però non vede la riga di prima.
 24. Una finestra **si annulla solo in fase `release` e con zero svincoli**, e allora rimette lo stato da cui era stata aperta. Funziona perché in `release` non si scrive nient'altro: con zero svincoli l'annata è identica all'istante dell'apertura.
-25. **In fase `release` non si compra e non si corregge. In fase `bidding` non si svincola**, `purchase.delete` resta rifiutato, e `purchase.update` vale solo su un acquisto nato dentro la finestra.
+25. **In fase `release` non si compra e non si corregge. In fase `bidding` non si svincola**, `purchase.delete` resta rifiutato, e `purchase.update` vale solo su un acquisto nato dentro la finestra. Una finestra `done` non vieta niente.
 26. Uno svincolo cancella la riga `purchase` e ne **congela** prezzo, ruolo di slot, sequenza, uuid, data d'acquisto e ragione, in una transazione sola. Un giocatore si svincola al più una volta per finestra.
 27. **Il rimborso lo calcola il servizio** con la politica in vigore, non lo porta la richiesta, e non si ricalcola mai. Le due politiche e il minimo si cambiano solo finché non c'è nessuno svincolo **e** la fase è `release`.
 28. I crediti residui di una rosa hanno **una sola implementazione**, `creditsOf`, ed è `budget − spesi − bruciati`. `snapshotReport` scala il residuo un acquisto e uno svincolo per volta, e `planTotals` risponde a un'altra domanda: entrambi lo dicono nel proprio docblock.
@@ -15466,7 +18376,7 @@ Il §5, dopo la 20:
 30. Il pavimento del prezzo ha **una sola implementazione**, `bidBounds`, e dipende dalla **coppia** (giocatore × squadra): chi svincola paga la cifra intera per riprendersi il suo, chiunque altro il minimo della finestra.
 31. In fase `bidding` le invarianti di merito **tornano bloccanti**, e la severità la calcola il main una volta sola e la spedisce dentro `auction.state`.
 32. `snapshot.create` è **rifiutato finché la finestra non è `done`**.
-33. L'impronta di uno snapshot copre **anche gli svincoli**, e un'annata senza finestra produce l'impronta di prima **byte per byte**: la quarta chiave è omessa, non messa a `null`.
+33. L'impronta di uno snapshot copre **anche gli svincoli**, e un'annata senza finestra produce l'impronta di prima **carattere per carattere**: la quarta chiave è omessa, non messa a `null`.
 34. Il prezzo pagato per un giocatore in un'annata **non si perde quando lo si svincola**: la storia dei prezzi legge acquisti **∪** svincoli.
 35. In fase `bidding` `auction.undo` è ammesso, e toglie **solo** l'ultimo acquisto nato dentro la finestra — cercato sulla `sequence` maggiore di `base_sequence`, non sul tempo. Fuori dalla finestra resta rifiutato com'è oggi.
 ```
@@ -15479,7 +18389,7 @@ E in coda alla sezione:
 **La 28 e la 30 sono la stessa forma di regola, e per lo stesso motivo.** Sono aritmetica su crediti e slot, quindi funzioni pure in `domain.ts` provate con Vitest, chiamate dal servizio dentro la transazione e dal pannello per spegnere il bottone. Il §12 del documento 2 lo dice al negativo: senza il minimo della finestra spedito dentro `auction.state`, la board stamperebbe una puntata massima che il servizio rifiuta.
 ```
 
-Il §7, la frase sull'impronta:
+**Il §7**, la frase sull'impronta:
 
 ```bash
 python3 - <<'PY'
@@ -15500,13 +18410,16 @@ io.open(p, 'w', encoding='utf-8').write(s.replace(vecchio, nuovo))
 PY
 ```
 
-Lo stesso commento vive anche in `src/shared/snapshot.ts:74-78` e cita il documento alla lettera. Se il task dello snapshot non l'ha già riscritto, riscrivilo qui: una frase falsa in un documento **e** in un commento è la trappola dell'affermazione di completezza, contata due volte.
+Lo stesso commento vive anche in `src/shared/snapshot.ts` e cita il documento alla lettera. Se il
+task della quarta chiave non l'ha già riscritto, riscrivilo qui: una frase falsa in un documento
+**e** in un commento è la trappola dell'affermazione di completezza, contata due volte.
 
 ```bash
-grep -n 'copre solo' src/shared/snapshot.ts docs/01-scope-e-modello-dati.md
+grep -rn 'copre solo' src/shared/snapshot.ts docs/01-scope-e-modello-dati.md
 ```
 
-Deve tacere. E se tace perché il pattern è sbagliato invece che per assenza, apri i due punti e guardali: il silenzio di un `grep` non prova un'assenza.
+Deve tacere. E se tace perché il pattern è sbagliato invece che per assenza, **apri i due punti e
+guardali**: il silenzio di un `grep` non prova un'assenza.
 
 - [ ] **Passo 22: `docs/02` — la mappa, due schermate, i casi limite, gli stati vuoti**
 
@@ -15519,19 +18432,23 @@ p = 'docs/02-flussi-e-schermate.md'
 s = io.open(p, encoding='utf-8').read()
 vecchio = " ├─ Revisione         (a asta finita: correzione libera, poi cristallizzazione)\n"
 nuovo = (" ├─ Revisione         (a asta finita: correzione libera, poi cristallizzazione)\n"
-         " ├─ Riparazione      (a gennaio: prima gli svincoli, poi l'asta di riparazione)\n")
+         " ├─ Riparazione       (solo mentre l'annata ne ha una: svincoli, poi asta di riparazione)\n")
 assert s.count(vecchio) == 1, s.count(vecchio)
 io.open(p, 'w', encoding='utf-8').write(s.replace(vecchio, nuovo))
 PY
 grep -n 'path="/lega/:id' src/renderer/src/App.tsx
+grep -n 'riparazione' src/renderer/src/components/AppShell.tsx
 ```
 
-La seconda riga è il controllo: **vince il codice, si corregge il documento.** Se la schermata degli svincoli ha una rotta, scrivila accanto come fanno le tre viste del confronto; se sta dentro `/lega/:id/revisione`, la riga della mappa lo dice invece di promettere una stanza che non c'è.
+Le due righe dopo il `python3` sono il controllo, ed è il codice a vincere: la voce «Riparazione»
+compare nella barra laterale **solo mentre l'annata ha una finestra**, in tutte e tre le fasi, e la
+riga della mappa lo dice invece di promettere una stanza che la maggior parte delle annate non ha.
+Se `App.tsx` non registra `/lega/:id/riparazione`, correggi la mappa e segnalalo.
 
 Poi il §4.10, in coda, la sola cosa che cambia della revisione:
 
 ```markdown
-**Durante la riparazione la tabella si irrigidisce, e in due modi diversi.** Nessuna riga si **toglie**, in nessuna delle due fasi: dentro la finestra un acquisto si toglie svincolando, non cancellando — se `purchase.delete` restasse aperto restituirebbe il 100% dei crediti senza lasciare traccia, cioè due clic per aggirare la politica «metà». E si **corregge** solo quello che è nato dentro la finestra: gli acquisti di settembre aspettano la fine della riparazione, perché correggerne il prezzo mentre qualcuno se lo ricompra vorrebbe dire spostare il pavimento sotto un'asta in corso. Sono due rifiuti e non uno, e la tabella li dice in due posti diversi: il menu della riga porta la frase al posto del bottone, i campi delle righe vecchie sono spenti.
+**Durante la riparazione la tabella si irrigidisce, e in due modi diversi.** Nessuna riga si **toglie**, in nessuna delle due fasi: dentro la finestra un acquisto si toglie svincolando, non cancellando — se `purchase.delete` restasse aperto restituirebbe il 100% dei crediti senza lasciare traccia, cioè due clic per aggirare la politica «metà». E si **corregge** solo quello che è nato dentro la finestra: gli acquisti di settembre aspettano la fine della riparazione, perché correggerne il prezzo mentre qualcuno se lo ricompra vorrebbe dire spostare il pavimento sotto un'asta in corso. Sono due rifiuti e non uno, e la tabella li dice in due posti diversi: il menu della riga porta la frase al posto del bottone, i campi delle righe vecchie sono spenti con la ragione sotto. **Il piede intanto porta un bottone in più**, «Chiudi la riparazione», e «Cristallizza il resoconto» resta spento finché non è stato premuto.
 ```
 
 Poi il §4.11, in coda alla riga sui numeri che si guardano sempre:
@@ -15555,13 +18472,13 @@ Si apre dal resoconto, accanto a «Riapri per modifiche», e solo su un'annata c
 
 Finché nessuno ha svincolato niente, «Cambia le regole» riapre il dialogo e «Annulla la riparazione» rimette l'annata dov'era. Al primo svincolo spariscono tutti e due, e il servizio rifiuta comunque.
 
-**L'asta.** Lo stesso pannello dell'asta, con una banda in cima: `Riparazione di gennaio · minimo 1 · 34 giocatori liberi`. Quel conteggio è la sola definizione della popolazione comprabile che si veda, quindi la banda deve dire **quale** insieme conta: chiunque sia in Serie A a gennaio e non sia di nessuno — gli svincolati di stasera, chi era rimasto invenduto ad agosto, e chi nel listone di gennaio c'è e in quello di prima non c'era. Non «svincolati più arrivi», che è un insieme più piccolo.
+**L'asta.** Non è una schermata nuova: è la revisione, con lo stesso pannello d'assegnazione e una banda in cima — `Riparazione di gennaio · minimo 1 · 34 giocatori liberi`. Quel conteggio è la sola definizione della popolazione comprabile che si veda, quindi la banda deve dire **quale** insieme conta: chiunque sia in Serie A a gennaio e non sia di nessuno — gli svincolati di stasera, chi era rimasto invenduto ad agosto, e chi nel listone di gennaio c'è e in quello di prima non c'era. Non «svincolati più arrivi», che è un insieme più piccolo.
 
-Ogni riga dei risultati porta la sua provenienza: «svincolato da Gambe Grosse per 47», «non c'era nel listone precedente», e niente per chi era rimasto libero, che è la maggioranza. La cifra sulla riga è **informazione, non il pavimento**: il pavimento dipende dalla coppia — solo la squadra che l'aveva paga la cifra intera per riprenderselo — e la squadra si sceglie dopo, quindi compare come segnaposto del campo prezzo appena la squadra è scelta. Chi non è in Serie A a gennaio non compare affatto.
+Ogni riga dei risultati porta la sua provenienza: «svincolato da Gambe Grosse per 47», «non c’era nel listone precedente», e niente per chi era rimasto libero, che è la maggioranza. La cifra sulla riga è **informazione, non il pavimento**: il pavimento dipende dalla coppia — solo la squadra che l'aveva paga la cifra intera per riprenderselo — e la squadra si sceglie dopo, quindi compare come segnaposto del campo prezzo appena la squadra è scelta. Chi non è in Serie A a gennaio non compare affatto.
 
 `Ctrl/Cmd+Z` funziona, e **solo sugli acquisti nati nella finestra**: quelli di settembre non si annullano, si correggono quando la riparazione è chiusa.
 
-**La chiusura.** «Chiudi la riparazione» riporta l'annata a essere una revisione normale — adesso si sistemano le sviste di settembre — e poi si cristallizza la versione 2. Prima di allora «Cristallizza» è spento e dice perché.
+**La chiusura.** «Chiudi la riparazione», nel piede della revisione, riporta l'annata a essere una revisione normale — adesso si sistemano le sviste di settembre — e sblocca «Cristallizza», che fino a quel momento è spento e dice perché. Chiede conferma in due clic e non con una finestra in mezzo allo schermo, come «Chiudi l'asta»: è l'altra porta che non si riapre.
 ```
 
 Le righe nuove dei casi limite del §7, in coda alla tabella:
@@ -15569,33 +18486,37 @@ Le righe nuove dei casi limite del §7, in coda alla tabella:
 ```markdown
 | Riparazione aperta su un'annata senza resoconto | Bloccata | "Cristallizza il resoconto prima di aprire la riparazione." |
 | Seconda riparazione sulla stessa annata | Bloccata | "Questa annata ha già avuto la sua riparazione." |
-| Annullare la riparazione con degli svincoli fatti | Bloccata | "Ci sono già 3 svincoli: la riparazione non si annulla più." · al singolare "C'è già 1 svincolo: …" |
-| Cambiare le regole dopo il primo svincolo | Bloccata | "C'è già 1 svincolo: le regole non si cambiano più." |
+| Annullare la riparazione con degli svincoli fatti | Bloccata | "Ci sono già 3 svincoli: la riparazione non si annulla più." · al singolare "C’è già 1 svincolo: …" |
+| Cambiare le regole dopo il primo svincolo | Bloccata | "C’è già 1 svincolo: le regole non si cambiano più." |
 | Stesso giocatore svincolato due volte | Bloccata | "È già svincolato." |
 | Svincolare a svincoli chiusi | Bloccata | "Gli svincoli sono chiusi: adesso si compra." |
-| Comprare mentre gli svincoli sono aperti | Bloccato | "L'asta di riparazione non è ancora aperta." |
+| Comprare mentre gli svincoli sono aperti | Bloccato, e il pannello non c'è affatto | "Gli svincoli sono ancora aperti: chiudili prima di comprare." |
 | Riprendersi il proprio svincolato sotto la cifra pagata | Bloccata | "Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra" |
 | Comprare chi non è più in Serie A | Bloccato, e non compare nemmeno nei risultati | "Non è più in Serie A: a gennaio non si compra." |
 | Togliere un acquisto durante la riparazione | Bloccato, con la via che esiste | in `release`: "Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando." · in `bidding`: "Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione." |
 | Correggere un acquisto di settembre durante la riparazione | Bloccata | "Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa." |
-| Cristallizzare a riparazione aperta | Bloccata | "Chiudi la riparazione prima di cristallizzare la versione 2." |
+| Cristallizzare a riparazione aperta | Bloccata, e il bottone è spento con la ragione accanto | "Chiudi la riparazione prima di cristallizzare la versione 2." |
 | Import del listone con un'altra annata della stessa stagione in riparazione | Bloccato, e nomina una lega che può non essere quella | "Fanta fotta è in revisione su questa stagione. Aggiorna il listone quando il resoconto è cristallizzato." |
 ```
 
-L'ultima riga è scomoda e va scritta lo stesso: il rifiuto nomina **una lega qualsiasi** della stagione, non quella che stai riparando, perché il filtro è per stagione e non per lega. È la ragione per cui il listone si importa prima di aprire qualunque finestra.
+L'ultima riga è scomoda e va scritta lo stesso: il rifiuto nomina **una lega qualsiasi** della
+stagione, non quella che stai riparando, perché il filtro è per stagione e non per lega. È la
+ragione per cui il listone si importa prima di aprire qualunque finestra.
 
-E gli stati vuoti del §8, due righe:
+E gli stati vuoti del §8, due righe in coda alla tabella:
 
 ```markdown
 | Svincoli, nessuno fuori dal listone e nessuno svincolato a mano | "Nessun giocatore in rosa è fuori dal listone. Se il listone di gennaio non è ancora importato, annulla la riparazione, importalo e riaprila." |
 | Svincoli, nessuno fuori dal listone ma qualche svincolo già fatto | "Nessun giocatore in rosa è fuori dal listone. Il listone di gennaio si importa prima di aprire la riparazione, e adesso la finestra non si annulla più." |
 ```
 
-Due righe e non una perché le due condizioni sono indipendenti: la proposta del listone può essere vuota mentre degli svincoli a mano esistono già, e il consiglio della prima — annulla e riapri — nella seconda sarebbe un invito a un gesto che non c'è più.
+Due righe e non una perché le due condizioni sono indipendenti: la proposta del listone può essere
+vuota mentre degli svincoli a mano esistono già, e il consiglio della prima — annulla e riapri —
+nella seconda sarebbe un invito a un gesto che non c'è più.
 
 - [ ] **Passo 23: `docs/03` — nove canali, e un numero che si conta**
 
-L'elenco, in coda al gruppo `snapshot.*` e prima di `update.*`:
+L'elenco (`docs/03-architettura.md:281-302`), in coda al gruppo `snapshot.*` e prima di `update.*`:
 
 ```
 repair.open             repair.get              repair.update           repair.cancel
@@ -15603,17 +18524,24 @@ repair.board            repair.release          repair.undoRelease      repair.c
 repair.close
 ```
 
-Il numero (`docs/03-architettura.md:277`) passa da **63** a **72**. Non contarlo a mano e non contarlo col `grep` che la riga cita: quel comando ne conta 65 su una repo dove i canali sono 63, e due di quelli canali non sono. Il numero autorevole è l'espressione che usa `coverage.test.ts`:
+Il numero sta alla riga **275** («63, raggruppati per prefisso») e passa a **72**. Non contarlo a
+mano e non contarlo col `grep` che quella riga cita: il numero autorevole è l'espressione che usa
+`coverage.test.ts`.
 
 ```bash
-npx tsx -e "import {contracts} from './src/shared/contracts.ts'; console.log(Object.keys(contracts).length)"
+npx tsx -e "import {contracts} from './src/shared/contracts'; console.log(Object.keys(contracts).length)"
 ```
 
-Poi il verso che il conteggio da solo non copre — due errori opposti si annullano, e il numero è il modo peggiore di accorgersene:
+`npx tsx` e non `node --experimental-strip-types`: `contracts.ts` importa `./snapshot` e `./domain`
+**senza estensione**, che il caricatore ESM di Node non risolve, e il fallimento in mezzo a un `||`
+si legge come un conteggio riuscito.
+
+Poi il verso che il conteggio da solo non copre — due errori opposti si annullano, e il numero è il
+modo peggiore di accorgersene:
 
 ```bash
 npx tsx -e "
-import {contracts} from './src/shared/contracts.ts'
+import {contracts} from './src/shared/contracts'
 import {readFileSync} from 'node:fs'
 const doc = new Set(readFileSync('docs/03-architettura.md','utf8')
   .split('### I canali')[1].split('\`\`\`')[1].split(/\s+/).filter(Boolean))
@@ -15623,17 +18551,22 @@ console.log('nel codice e non nel documento:', [...code].filter(c => !doc.has(c)
 "
 ```
 
-Le due liste devono essere vuote. Provalo piantando un nome inventato nel blocco del documento: se l'harness non parla, non è l'elenco a essere giusto.
+Le due liste devono essere **vuote**. Provalo piantando un nome inventato nel blocco del documento:
+se l'harness non parla, non è l'elenco a essere giusto — è l'harness. Poi togli il nome inventato e
+rilancia.
 
 Infine il capoverso, dopo quello sugli otto canali della lega multi-annata:
 
 ```markdown
-**I nove canali della riparazione sono quattro coppie e una lettura.** `repair.open`/`repair.cancel` e `repair.release`/`repair.undoRelease` sono gesti rifattibili, e lo sono per la stessa ragione dei confronti: si sbaglia a scriverli, non a leggerli. `repair.closeReleases` e `repair.close` invece **non hanno inverso**, ed è la risposta 7 fatta canale — le fasi vanno solo avanti, come gli stati della lega. `repair.update` cambia le regole finché nessuno ha svincolato niente, e `repair.get`/`repair.board` leggono. Quattro canali esistenti cambiano forma: `auction.state` porta il minimo della finestra, la severità e la finestra stessa; `auction.undo` smette di pretendere un'asta aperta e accetta anche una revisione con una finestra in `bidding`; `league.list` porta la fase della riparazione, perché lo stato è davvero `review` e la parola «in revisione» da sola direbbe una cosa vera e inutile; `snapshot.report` porta per squadra i crediti recuperati e bruciati.
+**I nove canali della riparazione sono quattro coppie e una lettura.** `repair.open`/`repair.cancel` e `repair.release`/`repair.undoRelease` sono gesti rifattibili, e lo sono per la stessa ragione dei confronti: si sbaglia a scriverli, non a leggerli. `repair.closeReleases` e `repair.close` invece **non hanno inverso**, ed è la risposta 7 fatta canale — le fasi vanno solo avanti, come gli stati della lega. `repair.update` cambia le regole finché nessuno ha svincolato niente, e `repair.get`/`repair.board` leggono. Quattro canali esistenti cambiano forma: `auction.state` porta il minimo della finestra, la severità e la finestra stessa con i suoi svincoli; `auction.undo` smette di pretendere un'asta aperta e accetta anche una revisione con una finestra in `bidding`; `league.list` porta la fase della riparazione, perché lo stato è davvero `review` e la parola «in revisione» da sola direbbe una cosa vera e inutile; `snapshot.report` porta per squadra i crediti recuperati e bruciati.
 ```
 
 - [ ] **Passo 24: `docs/05` — la Fase 10 come è andata davvero**
 
-I cinque ostacoli erano previsioni fatte prima di guardare. Due sono caduti, tre erano veri e più grandi di così, e tre che nell'elenco non c'erano sono i più costosi. Sostituisci la sezione «Cinque ostacoli che la fase eredita» con:
+I cinque ostacoli erano previsioni fatte prima di guardare. Due sono caduti, tre erano veri e più
+grandi di così, e tre che nell'elenco non c'erano sono i più costosi. Sostituisci la sezione
+`### Cinque ostacoli che la fase eredita` — dal suo titolo fino al `---` che la chiude, cioè
+compresa la riga «Il ragionamento completo su questi cinque sta nel §7 di …» — con:
 
 ```markdown
 ### I cinque ostacoli, come sono risultati
@@ -15643,7 +18576,7 @@ Erano previsioni scritte il 5 settembre 2026, prima di aprire il codice. Verific
 | Ostacolo previsto | Come è andata |
 |---|---|
 | Un giocatore non può essere comprato due volte | **Vero, e va bene così.** `idx_purchase_player` resta, e lo svincolo cancella la riga `purchase` per davvero — che è la ragione scritta accanto all'indice fin dal primo giorno: «un soft delete romperebbe questo indice e il giocatore annullato non sarebbe più riacquistabile». Il problema non era il vincolo, era l'**ordine** delle due scritture |
-| `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **si azzera da solo** a ogni reimport, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file. E decide in cinque punti su tre strati. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
+| `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **si azzera da solo** a ogni reimport, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
 | I crediti residui non sono una colonna | **Vero, e il conto è toccato in sei punti, non in uno.** Tre scrivono la sottrazione, uno la scala a rate, e due ne consumano il risultato senza sottrarre. Il conteggio è cresciuto tre volte durante la progettazione: uno, poi tre, poi sei |
 | L'invariante 16 congela le regole | **Smontato**, ed era già scritta la via d'uscita: le regole della riparazione stanno sulla **finestra** e non su `league`, quindi l'invariante resta vera parola per parola. `min_bid` della finestra non è `league.min_bid`, che viaggia dentro lo snapshot e non può cambiare senza rendere illegali gli acquisti di settembre |
 | Il precedente di `delisted` che decide | **Smontato, e non era il punto.** Il divieto che quel precedente sembrava anticipare — «nessuno può comprare un delistato» — **non esisteva affatto**: misurato, un giocatore marcato è stato comprato il giorno dopo, e due commenti del confine dichiaravano il contrario. Va scritto da zero, ed è l'invariante 29 |
@@ -15659,43 +18592,56 @@ Erano previsioni scritte il 5 settembre 2026, prima di aprire il codice. Verific
 Il ragionamento completo sta in `docs/superpowers/specs/2026-09-08-asta-di-riparazione-design.md`; il piano che l'ha eseguito, in `docs/superpowers/plans/`.
 ```
 
-E la riga sullo stato del progetto (`:492`), che diceva «resta una fase prevista e non ancora iniziata»: la Fase 10 è fatta, e non resta nessuna fase prevista. La tabella dei documenti in fondo dice «20 invarianti»: sono **35**.
+E la riga sullo stato del progetto, nel §4, che diceva «Resta **una fase prevista e non ancora
+iniziata**, la 10 qui sopra»: la Fase 10 è fatta, e non resta nessuna fase prevista. Nella tabella
+dei documenti in fondo, la riga del documento 1 dice «20 invarianti»: sono **35**.
+
+```bash
+grep -n 'una fase prevista e non ancora iniziata\|20 invarianti' docs/05-roadmap-claude-code.md
+```
+
+Deve rispondere due righe prima e **nessuna** dopo.
 
 - [ ] **Passo 25: `docs/06` — provare un servizio che ha una finestra e tre fasi**
 
-In coda al §5, dopo «la strada pulita è uno script separato eseguito sotto Electron, non Vitest»:
+In coda al §5, dopo il capoverso che finisce con «la strada pulita è uno script separato eseguito
+sotto Electron, non Vitest. Va tenuto fuori dal ciclo veloce dei test, che deve restare istantaneo
+per essere usato.»:
 
 ```markdown
 ### Un servizio con una finestra e tre fasi
 
-`repair.ts` è il primo servizio di questa repo il cui rifiuto dipende da **dove si trova una riga di stato** e non dai soli argomenti della chiamata: la stessa `repair.release` riesce in fase `release` e risponde `REPAIR_RELEASES_CLOSED` in `bidding`. Cambia il modo di provarlo, in tre punti.
+`repair.ts` è il primo servizio di questa repo il cui rifiuto dipende da **dove si trova una riga di stato** e non dai soli argomenti della chiamata: la stessa `repair.release` riesce in fase `release` e risponde `REPAIR_RELEASES_CLOSED` in `bidding`. Cambia il modo di provarlo, in quattro punti.
 
-**Il fissato viene prima del gesto.** Non basta una lega: serve un'annata con una versione cristallizzata (o l'invariante 22 non lascia aprire niente), rose piene, e **prezzi a due e tre cifre tutti diversi fra loro** — con ogni prezzo a 1 l'arrotondamento di «metà» non è osservabile, e con ogni valore a zero non lo è la larghezza delle colonne. È la trappola del fissato in cui ogni valore è zero, applicata due volte.
+**Il fissato viene prima del gesto.** Non basta una lega: serve un'annata con una versione cristallizzata (o l'invariante 22 non lascia aprire niente), rose piene, e **prezzi a due e tre cifre tutti diversi fra loro** — con ogni prezzo a 1 l'arrotondamento di «metà» non è osservabile, e con ogni valore a zero non lo è la larghezza delle colonne. È la trappola del fissato in cui ogni valore è zero, applicata due volte. Lo semina `npm run fixture:riparazione`, che scrive una copia di `userData` e stampa la riga di lancio: `run.sh dev` non la vede, perché non prende `--user-data-dir`.
 
 **Ogni prova va eseguita nei due versi, e il verso che conta è quello rotto.** Un harness che stampa i numeri giusti li stamperebbe identici col codice rotto: l'invariante 34 si prova **togliendo** la union da `readSeriesPurchases` e guardando sparire il prezzo dell'annata, non guardandolo comparire.
 
 **Le fasi si attraversano una volta sola.** `release → bidding → done` va solo avanti, come `league.status`: un harness che porta la finestra in `bidding` per guardarla non la riporta indietro. Si lavora su una copia di `userData` — tutti e tre i file, `.db`, `-wal` e `-shm`, o `node:sqlite` risponde `database disk image is malformed` — e la copia va messa in `<dir> (dev)`, perché il main fa `app.setPath('userData', … + ' (dev)')`.
 
-**E `repair.ts` dichiara cosa legge da `ctx` prima di essere provato.** Un servizio chiamato con un contesto finto non fallisce dicendo «mi manca il contesto»: la funzione che non c'è lancia, il servizio converte l'eccezione nel proprio rifiuto, e il messaggio parla d'altro.
+**E `repair.ts` dichiara cosa legge da `ctx` prima di essere provato.** Un servizio chiamato con un contesto finto non fallisce dicendo «mi manca il contesto»: la funzione che non c'è lancia, il servizio converte l'eccezione nel proprio rifiuto, e il messaggio parla d'altro. `repair.ts` legge `ctx.db` e `ctx.instance.uuid`, e nient'altro.
 ```
 
 - [ ] **Passo 26: `CLAUDE.md` — tre righe che nessuno ha ancora pagato due volte**
 
-In coda alla tabella delle trappole. Conta prima e dopo, invece di crederci:
+In coda alla tabella delle trappole. **Conta prima e dopo**, invece di crederci:
 
 ```bash
 awk '/^\| Trappola \| Cosa fare \|/,0' CLAUDE.md | tail -n +3 | grep -c '^| '
 ```
 
-Oggi risponde **99**; dopo questo passo deve rispondere **102**.
+Misurato l'8 settembre 2026 su `main` a `24fc400`: **102**. Nessun altro task di questa fase tocca
+`CLAUDE.md`, quindi qui deve rispondere ancora 102 prima e **105** dopo. Se prima dice un altro
+numero, prendi quello e verifica che dopo sia quello più tre.
 
 ```markdown
 | L'oggetto `columns` di un upsert, letto dai due lati | In `listone-import.ts` e `dataset-import.ts` quell'oggetto è **insieme** i valori da inserire e il `set` dell'`onConflictDoUpdate`, e le due letture si sbagliano in direzioni opposte. Dentro: `delisted_at: null` ci sta, ed è il motivo per cui la marcatura si azzera da sola a ogni reimport — misurato, un reimport identico della 2026-27 riporta a `null` tutti e ventiquattro i delistati. Fuori: tenere `arrived_at` nei soli `values` lascia indietro i **rientrati**, che per definizione prendono il ramo del `DO UPDATE` e conservano lo zero della migrazione, quindi non risultano mai «nuovi» mentre l'anteprima li elenca. La forma giusta è nei `values` **più un ciclo a parte** sui rientrati, simmetrico a quello che marca chi esce — e la definizione dell'insieme va scritta in tutti e due i posti, o le due prove tornano a divergere al primo che ne cambia una sola |
 | `INTEGER PRIMARY KEY` in SQLite non fa rispettare il `NOT NULL` | È un alias del rowid: la colonna omessa viene **auto-assegnata**, quindi `team_id integer PRIMARY KEY NOT NULL` accetta un insert che non la nomina. E la chiave esterna non salva, perché il rowid inventato è quasi sempre un id che esiste davvero. Una riga figlia che deve avere un genitore vuole un `id` autoincrementale **più** la colonna del genitore `NOT NULL` con il suo indice, non la chiave esterna promossa a chiave primaria |
-| `boundaries.sh` non copre `src/main/services/*` | L'hook che tiene il database fuori dal renderer non ha **nessun ramo** per i servizi: un servizio che importasse `electron` — o una libreria che lo importa, come `electron-updater` — non viene bloccato mentre lo scrivi. Lo prende `coverage.test.ts`, che importa `handlers.ts` e quindi tutta la catena dei servizi, ma non con il `NODE_MODULE_VERSION mismatch` che è l'errore di better-sqlite3: `electron` sotto Vitest fallisce in un altro modo, e il messaggio parla comunque d'altro. La via di casa è l'iniezione: il servizio dichiara una porta e `index.ts` gliela passa dentro `HandlerContext` |
+| Un canale dichiarato, registrato, implementato e mai chiamato | `repair.close` è arrivato a fine fase con il servizio scritto e nessuna riga del renderer che lo invocasse, e il difetto non si vede da nessuna delle due parti: `coverage.test.ts` confronta i contratti con gli **handler**, non con i chiamanti, quindi era verde; e il task che disegnava il bottone spento a valle («Cristallizza», con accanto «Chiudi la riparazione prima di…») aveva scritto la porta chiusa e non la chiave. Il conto si fa dal lato del renderer — `grep -o "call('[a-z]*\.[a-zA-Z]*'" -r src/renderer/src \| sed "s/.*call('//;s/'//" \| sort -u` contro `Object.keys(contracts)` — **e la lista che ne esce è corta di cinque, misurato**: `update.check`, `update.download` e `update.install` passano da una variabile (`UpdatesSection.tsx:57`), `snapshot.exportJson` e `snapshot.exportXlsx` da un ternario dentro la `call` (`ReportView.tsx:189`). Quindi è una lista di **sospetti**, non di morti, e ognuno si apre prima di crederci; la differenza la dice la spec, dove un canale nella tabella dei gesti **deve** avere un gesto che lo chiama |
 ```
 
-Poi l'hook che guarda quella tabella, provato **nei due versi** — su un file che viola e su uno che no, perché un fissato che non viola dà lo stesso silenzio di una guardia rotta:
+Poi l'hook che guarda quella tabella, provato **nei due versi** — su un file che viola e su uno che
+no, perché un fissato che non viola dà lo stesso silenzio di una guardia rotta:
 
 ```bash
 jq -n --arg f CLAUDE.md --arg c "$(cat CLAUDE.md)" '{tool_input:{file_path:$f, content:$c}}' \
@@ -15706,39 +18652,48 @@ jq -n --arg f CLAUDE.md --arg c "$(cat CLAUDE.md)" '{tool_input:{file_path:$f, c
 
 ```bash
 npm run typecheck
-npm test 2>&1 | tail -5
+npm run lint
+npm test 2>&1 | grep -E '^ *Test Files |^ *Tests '
 git status --porcelain
 ```
 
-Il totale dei test è quello del Passo 1 più **sette**: quattro di `inSerieAInRepair`, due di `freePlayers`, una o due di `topRefunded`. Se è calato, un file di test non compila e il verde è di meno prove, non di prove passate.
+Il totale dei test è **N+5**, con N quello del Passo 1. Se è calato, un file di test non compila e
+il verde è di meno prove, non di prove passate.
 
-`git status` va guardato perché il `git add` nomina i percorsi per esteso, e non `-A`: un commit deve contenere i file che il task nomina, non quelli che si trovano lì nel frattempo. E se una chiamata a Bash viene negata, **non è stato eseguito niente**, nemmeno le parti prima della `&&`: `add` e `commit` restano due chiamate separate.
+`git status` va guardato perché il `git add` nomina i percorsi per esteso, e non `-A`: un commit
+deve contenere i file che il task nomina, non quelli che si trovano lì nel frattempo. E se una
+chiamata a Bash viene negata, **non è stato eseguito niente**, nemmeno le parti prima della `&&`:
+`add` e `commit` restano due chiamate separate.
 
 ```bash
-git add src/shared/domain.ts src/shared/domain.test.ts src/shared/errors.ts src/shared/errors.test.ts \
+git add src/shared/errors.ts src/shared/errors.test.ts \
         src/shared/snapshot.ts src/shared/snapshot.test.ts \
+        src/shared/contracts.ts src/main/ipc/handlers.ts \
         src/renderer/src/features/auction/AssignPanel.tsx \
         src/renderer/src/features/auction/AuctionView.tsx \
         src/renderer/src/features/review/ReviewView.tsx \
         src/renderer/src/features/review/Row.tsx \
-        src/renderer/src/features/review/Controls.tsx \
         src/renderer/src/features/report/ReportView.tsx \
-        src/renderer/src/components/Reference.tsx \
         docs/01-scope-e-modello-dati.md docs/02-flussi-e-schermate.md docs/03-architettura.md \
         docs/05-roadmap-claude-code.md docs/06-testing.md CLAUDE.md
 ```
 
-più `src/shared/contracts.ts` e `src/main/ipc/handlers.ts` se il Passo 3 li ha toccati.
-
 ```bash
 git commit -m "$(cat <<'EOF'
-A gennaio si compra chi è in Serie A e non è di nessuno, e il resoconto dice quanto si è bruciato
+A gennaio si compra chi è in Serie A e non è di nessuno, e la riparazione adesso si chiude
+
+Il canale che porta la finestra a «done» era scritto, registrato e implementato, e
+nessuno lo chiamava: senza quel bottone l'invariante 32 rifiutava per sempre la
+cristallizzazione, quindi la versione 2 del resoconto e il resoconto di gennaio
+erano irraggiungibili dall'applicazione. Adesso «Chiudi la riparazione» sta nel
+piede della revisione, con la conferma in due clic di «Chiudi l'asta», che è
+l'altra porta che non si riapre.
 
 L'asta di riparazione è lo stesso pannello dell'asta, e riusarlo voleva dire
 ereditarne le regole: prendeva quattro decisioni su «siamo in revisione» più una
 quinta implicita, e tutte e cinque avrebbero risposto per la revisione dove
-serviva la risposta dell'asta. Adesso le decide la severità che manda il main,
-che è la stessa cosa vista da un solo posto.
+serviva la risposta dell'asta. Adesso le decidono la severità che manda il main e
+la fase della finestra, e una finestra chiusa non vieta più niente.
 
 La banda in cima dice quale insieme conta, perché quel numero è la sola
 definizione della popolazione comprabile che si veda: chiunque sia in Serie A a
@@ -15753,16 +18708,20 @@ si annulla, e stanno accanto agli svincoli che li hanno prodotti.
 
 I documenti dicevano ancora 63 canali e venti invarianti. Il numero dei canali è
 contato con l'espressione di coverage.test.ts e gli insiemi confrontati nei due
-versi, non con un grep che ne conta 65.
+versi, non con un grep che ne conta 65. Il documento 1 guadagna anche il DDL delle
+due tabelle nuove, che la tabella della spec non elencava: senza, la sezione dello
+schema descriverebbe ogni tabella tranne quelle di questa fase.
 
 Release: minor
-
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
 EOF
 )"
 ```
 
-Il trailer `Release:` sta **accanto** a `Co-Authored-By:`, senza righe vuote in mezzo: git considera trailer solo l'ultimo blocco contiguo del messaggio, e staccato farebbe dire a `npm run release:bump -- --spiega` che nessun commit dichiara un salto — mentre il salto verrebbe applicato lo stesso, perché le due metà di `bump.ts` lo leggono in due modi diversi.
+Il trailer `Release:` sta **accanto** a `Co-Authored-By:`, senza righe vuote in mezzo: git considera
+trailer solo l'ultimo blocco contiguo del messaggio, e staccato farebbe dire a
+`npm run release:bump -- --spiega` che nessun commit dichiara un salto — mentre il salto verrebbe
+applicato lo stesso, perché le due metà di `bump.ts` lo leggono in due modi diversi.
 
 ---
 
