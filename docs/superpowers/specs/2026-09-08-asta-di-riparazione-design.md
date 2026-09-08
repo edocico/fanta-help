@@ -915,9 +915,13 @@ Modificati: `auction.state` guadagna `bidMinimum`, `severity` e `repair`
 guadagna `repairPhase`; `snapshot.report` guadagna `released`, `refunded`,
 `sunk` per squadra e `sunk` per reparto.
 
-Il **conteggio** dei canali in `docs/03` — che sta in due posti, l'elenco e il
-numero di riepilogo — si ricalcola sul ramo fuso, non su `main` e non sulla Fase
-9 da sola: sono tre risposte diverse alla stessa domanda.
+Il **conteggio** dei canali in `docs/03` sta in due posti, l'elenco e il numero di
+riepilogo, e si ricalcola sul ramo fuso. **Contato l'8 settembre 2026 su `main`
+dopo la fusione della Fase 9 (`3ec049d`, 0.4.0): 63 canali**, con i nove di questa
+fase diventano **72**. Il numero autorevole è `Object.keys(contracts).length`,
+cioè la stessa espressione di `coverage.test.ts` — un `grep` che assomiglia alla
+forma di un canale ne conta 65, e due di quelli canali non sono. I codici
+d'errore sono **68**, e nessun canale `repair.*` esiste.
 
 ---
 
@@ -1054,9 +1058,16 @@ esiste per prendere.
 
 ## 16. Il prossimo passo
 
-`superpowers:writing-plans`, dopo che la Fase 9 è fusa in `main` e rilasciata.
-Il piano non si può scrivere prima per **quattro** ragioni tecniche, non
-organizzative:
+`superpowers:writing-plans`.
+
+**La Fase 9 è stata fusa in `main` l'8 settembre 2026 alle 19.28** — commit di
+merge `3ec049d`, versione **0.4.0**, 464 test verdi — quindi le condizioni qui
+sotto sono tutte sciolte. Verificato che la fusione non abbia spostato niente: i
+diciassette file che questa spec cita sono **byte-identici** fra il ramo e `main`,
+quindi ogni numero di riga qui dentro regge senza correzioni.
+
+Restano scritte perché sono la ragione per cui il piano non è stato scritto prima,
+e perché la prossima volta si ripresenteranno uguali:
 
 1. **Il numero della migrazione.** Su `main` il prossimo è `0004`, sul ramo della
    Fase 9 è `0005`. E `drizzle/meta/0003_snapshot.json` manca su entrambi, quindi
