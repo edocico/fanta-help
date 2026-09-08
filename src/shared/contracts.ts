@@ -453,6 +453,72 @@ const leagueSummary = z.object({
   updatedAt: z.number().int(),
 })
 
+/* le forme dei due confronti fra annate — spec §7 */
+
+/**
+ * Una colonna della matrice: un'annata della lega.
+ *
+ * `version` è la cristallizzazione da cui vengono le cifre, e **null vuol dire
+ * annata mai cristallizzata**. Non è ridondante con `status`: una lega riaperta
+ * è tornata in `review` e ha comunque uno snapshot da cui leggere, e resta una
+ * colonna piena — è `version` a dire da dove viene il numero, che è la domanda a
+ * cui la colonna deve rispondere.
+ */
+const annataColumn = z.object({
+  leagueId: z.number().int(),
+  seasonId: z.string(),
+  seasonLabel: z.string(),
+  status: LEAGUE_STATUS,
+  version: z.number().int().positive().nullable(),
+})
+
+const unpairedTeam = z.object({
+  teamId: z.number().int(),
+  leagueId: z.number().int(),
+  seasonLabel: z.string(),
+  teamName: z.string(),
+})
+
+/**
+ * Una cella della spesa per reparto, e tre casi che non sono lo stesso.
+ *
+ * `absent` è «il filo non aveva una squadra in quell'annata» — la squadra
+ * ritirata della spec §6, le cui annate passate restano in tabella. `open` è
+ * «l'annata non è cristallizzata»: la squadra c'è, le cifre no, e **non sono
+ * zero**. Un'unione discriminata e non un nullable perché null li
+ * confonderebbe, che è precisamente ciò che la spec §6 vieta.
+ */
+const spendingCell = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('spent'),
+    teamId: z.number().int(),
+    teamName: z.string(),
+    spent: z.number().int(),
+    byRole: z.object({
+      P: z.number().int(),
+      D: z.number().int(),
+      C: z.number().int(),
+      A: z.number().int(),
+    }),
+  }),
+  z.object({ kind: z.literal('open'), teamId: z.number().int(), teamName: z.string() }),
+  z.object({ kind: z.literal('absent') }),
+])
+
+const rebuyCell = z.object({
+  teamId: z.number().int(),
+  teamName: z.string(),
+  /**
+   * L'indice del filo in `series.spending`, o null se quella squadra non è
+   * appaiata. Serve a una cosa sola: dire se a ricomprarlo è stata **la stessa**
+   * squadra. L'acquirente viene nominato comunque — tacerlo perché non è
+   * appaiato sarebbe una bugia, non una omissione.
+   */
+  threadIndex: z.number().int().nullable(),
+  price: z.number().int(),
+  slotRole: z.enum(CLASSIC_ROLES),
+})
+
 /**
  * A league with everything the league views need, teams included.
  *
@@ -1442,6 +1508,59 @@ export const contracts = {
   'snapshot.import': {
     input: z.object({ filePath: z.string() }),
     output: snapshotImportReport,
+  },
+
+  /* i confronti fra annate — spec §7 */
+
+  /**
+   * Confronto 1: una riga per filo di squadra, una colonna per annata, P/D/C/A
+   * e totale.
+   *
+   * Parte da uno **snapshot** e non dal database, e la spec §7 lo sceglie
+   * apposta: «confrontare un'asta a metà con una finita è un paragone che
+   * inganna». Le annate mai cristallizzate hanno `version: null` e celle `open`,
+   * e la vista lo scrive con `openAnnate`.
+   */
+  'series.spending': {
+    input: z.object({ seriesId: z.number().int() }),
+    output: z.object({
+      seriesName: z.string(),
+      annate: z.array(annataColumn),
+      rows: z.array(
+        z.object({
+          /** Il nome della squadra nell'annata più recente del filo. */
+          label: z.string(),
+          teamIds: z.array(z.number().int()),
+          cells: z.array(spendingCell),
+        }),
+      ),
+      unpaired: z.array(unpairedTeam),
+    }),
+  },
+
+  /**
+   * Confronto 2: i giocatori comprati in almeno due annate della stessa lega.
+   *
+   * Legge il **database** attraverso il giunto, non gli snapshot: qui l'annata
+   * in corso ha senso — «chi ce l'aveva l'anno scorso» è una domanda che si fa
+   * mentre l'asta è aperta — e la colonna aperta si nomina «in corso» invece di
+   * restare vuota. È la differenza voluta col canale qui sopra.
+   */
+  'series.rebuys': {
+    input: z.object({ seriesId: z.number().int() }),
+    output: z.object({
+      seriesName: z.string(),
+      annate: z.array(annataColumn),
+      rows: z.array(
+        z.object({
+          identityKey: z.string(),
+          name: z.string(),
+          annateCount: z.number().int(),
+          cells: z.array(rebuyCell.nullable()),
+        }),
+      ),
+      unpaired: z.array(unpairedTeam),
+    }),
   },
 
   'player.list': {

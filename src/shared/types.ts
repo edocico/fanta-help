@@ -60,3 +60,16 @@ export type SeriesAnnata = LeagueSeries['annate'][number]
 /** Il prezzo storico del confronto 3: le annate precedenti e cosa ci si è speso. */
 export type PriceHistory = Output<'series.priceHistory'>
 export type PastPrice = PriceHistory['prices'][number]
+
+/** La matrice della spesa per reparto, spec §7 confronto 1. */
+export type SeriesSpending = Output<'series.spending'>
+export type AnnataColumn = SeriesSpending['annate'][number]
+export type SpendingRow = SeriesSpending['rows'][number]
+export type SpendingCell = SpendingRow['cells'][number]
+/** Una squadra che non è estremo di nessun filo: la vista la nomina. */
+export type UnpairedTeam = SeriesSpending['unpaired'][number]
+
+/** I giocatori ricomprati, spec §7 confronto 2. */
+export type SeriesRebuys = Output<'series.rebuys'>
+export type RebuyLine = SeriesRebuys['rows'][number]
+export type RebuyCell = NonNullable<RebuyLine['cells'][number]>

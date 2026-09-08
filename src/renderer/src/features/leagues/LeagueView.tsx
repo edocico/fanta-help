@@ -15,7 +15,7 @@ import {
   teamListEditable,
   totalSlots,
 } from '@shared/domain'
-import { errorMessages, notices, warningMessage } from '@shared/errors'
+import { errorMessages, leagueYears, notices, warningMessage } from '@shared/errors'
 import type { Input } from '@shared/contracts'
 import type { LeagueDetail } from '@shared/types'
 import { earlierAnnate, seriesOf } from './pairing'
@@ -81,11 +81,16 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
   const setActive = useLeagueStore((s) => s.setActiveLeague)
   const seasons = useQuery({ queryKey: ['dataset.list'], queryFn: () => call('dataset.list') })
   const series = useQuery({ queryKey: ['series.list'], queryFn: () => call('series.list') })
+  // La stessa lettura che `useSeriesOf` di `features/comparison/useSeriesOf.ts`
+  // fa per le due viste dei confronti: qui la query e la funzione pura ci sono
+  // già, e duplicarle in un secondo hook aprirebbe una seconda query sotto la
+  // stessa chiave invece di riusare quella che questo componente ha già.
+  const mySeries = seriesOf(series.data ?? [], league.id)
   // La stessa funzione che la schermata di appaiamento usa per costruire le
   // candidate: il varco compare esattamente quando dietro c'è qualcosa da
   // scegliere. Con due prove di «annata precedente» scritte separatamente, un
   // link acceso su una schermata vuota sarebbe una promessa a vuoto.
-  const earlier = earlierAnnate(seriesOf(series.data ?? [], league.id), league)
+  const earlier = earlierAnnate(mySeries, league)
 
   /**
    * Every mutation of T11 answers with the whole league, so the cache is written
@@ -362,6 +367,32 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
           </ul>
         )}
       </section>
+
+      {/* I due confronti della spec §7. Compaiono solo da due annate in su:
+          con una sola non c'è niente da confrontare, e un ingresso che porta a
+          una frase di scuse è peggio di nessun ingresso. */}
+      {mySeries !== null && mySeries.annate.length > 1 && (
+        <section className="mt-10">
+          <h2 className="text-title font-medium">Confronto fra annate</h2>
+          <p className="mt-2 text-base text-fg-muted">
+            {mySeries.name} · {leagueYears(mySeries.annate.length)}
+          </p>
+          <nav className="mt-3 flex flex-wrap gap-3">
+            <Link
+              className="rounded-md border border-line bg-surface-raised px-3 py-1 text-base"
+              to={`/lega/${league.id}/spesa`}
+            >
+              Spesa per reparto
+            </Link>
+            <Link
+              className="rounded-md border border-line bg-surface-raised px-3 py-1 text-base"
+              to={`/lega/${league.id}/ricomprati`}
+            >
+              Giocatori ricomprati
+            </Link>
+          </nav>
+        </section>
+      )}
 
       <section className="mt-10 border-t border-line pt-4">
         <p className="text-base text-fg-muted">

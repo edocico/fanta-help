@@ -13,6 +13,8 @@ import {
   dissolvedPairings,
   freeSlots,
   groupHome,
+  groupRebuys,
+  lineageThreads,
   CLASSIC_ROLES,
   expectedPrices,
   pastWindow,
@@ -59,6 +61,7 @@ import {
   type PricedPlayer,
   type RosterAnomaly,
   type RosterState,
+  type SeriesBuy,
   type Violation,
 } from './domain'
 
@@ -2546,5 +2549,126 @@ describe('byPlayerNewestFirst', () => {
 
   it('su nessuna riga risponde con una mappa vuota', () => {
     expect(byPlayerNewestFirst([]).size).toBe(0)
+  })
+})
+
+describe('lineageThreads', () => {
+  const ids = [10, 11, 20, 21]
+
+  it('cuce due annate in un filo solo, dalla più vecchia alla più recente', () => {
+    expect(lineageThreads(ids, [{ teamId: 20, carriedFromTeamId: 10 }])).toEqual([
+      [10, 20],
+      [11],
+      [21],
+    ])
+  })
+
+  it('cuce tre annate di fila', () => {
+    expect(
+      lineageThreads([1, 2, 3], [
+        { teamId: 2, carriedFromTeamId: 1 },
+        { teamId: 3, carriedFromTeamId: 2 },
+      ]),
+    ).toEqual([[1, 2, 3]])
+  })
+
+  it('scarta un filo la cui antenata non è nell’elenco', () => {
+    // L'annata dell'antenata è stata staccata dalla lega: la riga di
+    // `team_lineage` c'è ancora, e non deve cucire niente.
+    expect(lineageThreads([20], [{ teamId: 20, carriedFromTeamId: 99 }])).toEqual([[20]])
+  })
+
+  it('scartata l’antenata, la squadra resta una radice fra le altre — non slitta in coda', () => {
+    // `/muta` lo trova: se lo scarto guardasse solo `edge.teamId`, `ancestor`
+    // registrerebbe comunque 20→99 e la sua radice slitterebbe al secondo giro
+    // («ciò che è rimasto»), dopo quella di 21 — stesso insieme di fili, ordine
+    // diverso, e un `toEqual` sull'array se ne accorge dove uno sull'insieme no.
+    expect(
+      lineageThreads([20, 21], [{ teamId: 20, carriedFromTeamId: 99 }]),
+    ).toEqual([[20], [21]])
+  })
+
+  it('non gira all’infinito su un ciclo, e lo rende come un filo solo', () => {
+    expect(
+      lineageThreads([1, 2], [
+        { teamId: 1, carriedFromTeamId: 2 },
+        { teamId: 2, carriedFromTeamId: 1 },
+      ]),
+    ).toEqual([[1, 2]])
+  })
+})
+
+describe('groupRebuys', () => {
+  const seasons = ['2025-26', '2026-27']
+  const buy = (
+    seasonId: string,
+    identityKey: string,
+    name: string,
+    teamId: number,
+    teamName: string,
+    price: number,
+  ): SeriesBuy => ({
+    seasonId,
+    identityKey,
+    name,
+    teamId,
+    teamName,
+    price,
+    slotRole: 'A',
+  })
+
+  it('tiene solo chi compare in almeno due annate', () => {
+    const rows = groupRebuys(
+      [
+        buy('2025-26', 'fc-1', 'Martinez L.', 10, 'Gambe Grosse', 120),
+        buy('2026-27', 'fc-1', 'Martinez', 20, 'Gambe Grosse', 145),
+        buy('2026-27', 'fc-2', 'Kean', 21, 'Notte Fonda', 60),
+      ],
+      seasons,
+    )
+    // Valore d'oro: l'oggetto intero, non un `toMatchObject`. Due campi con lo
+    // stesso valore si scambiano senza che niente se ne accorga.
+    expect(rows).toEqual([
+      {
+        identityKey: 'fc-1',
+        // Il nome dell'annata più recente, non quello del primo listone.
+        name: 'Martinez',
+        annateCount: 2,
+        cells: [
+          buy('2025-26', 'fc-1', 'Martinez L.', 10, 'Gambe Grosse', 120),
+          buy('2026-27', 'fc-1', 'Martinez', 20, 'Gambe Grosse', 145),
+        ],
+      },
+    ])
+  })
+
+  it('scarta un acquisto di un’annata che non è fra le colonne', () => {
+    const rows = groupRebuys(
+      [
+        buy('2024-25', 'fc-1', 'Martinez L.', 1, 'Fuori Serie', 90),
+        buy('2025-26', 'fc-1', 'Martinez L.', 10, 'Gambe Grosse', 120),
+        buy('2026-27', 'fc-1', 'Martinez', 20, 'Gambe Grosse', 145),
+      ],
+      seasons,
+    )
+    expect(rows[0].annateCount).toBe(2)
+    expect(rows[0].cells).toHaveLength(2)
+  })
+
+  it('ordina per numero di annate, poi per nome', () => {
+    const rows = groupRebuys(
+      [
+        buy('2025-26', 'fc-9', 'Zaccagni', 10, 'Gambe Grosse', 30),
+        buy('2026-27', 'fc-9', 'Zaccagni', 20, 'Gambe Grosse', 35),
+        buy('2025-26', 'fc-3', 'Bastoni', 11, 'Notte Fonda', 40),
+        buy('2026-27', 'fc-3', 'Bastoni', 21, 'Notte Fonda', 44),
+      ],
+      seasons,
+    )
+    expect(rows.map((r) => r.name)).toEqual(['Bastoni', 'Zaccagni'])
+  })
+
+  it('non tiene chi è stato comprato una volta sola', () => {
+    expect(groupRebuys([buy('2026-27', 'fc-2', 'Kean', 21, 'Notte Fonda', 60)], seasons)).toEqual([])
   })
 })

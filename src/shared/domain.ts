@@ -2029,3 +2029,149 @@ export function byPlayerNewestFirst<T extends { playerId: number; seasonId: stri
   }
   return out
 }
+
+/* ------------------------------------------- la lega pluriennale, spec §7 */
+
+/**
+ * Una riga di `team_lineage`, letta come coppia: questa squadra viene da quella.
+ */
+export type LineageEdge = { teamId: number; carriedFromTeamId: number }
+
+/**
+ * I fili di squadra di una lega pluriennale, ognuno dalla più vecchia alla più
+ * recente.
+ *
+ * `teamIds` arriva **già ordinato per annata e poi per turno di chiamata**: è
+ * quell'ordine a decidere l'ordine dei fili, e senza di lui due letture dello
+ * stesso database darebbero due tabelle diverse.
+ *
+ * Due cose che questa funzione fa e che non sono difese inutili:
+ *
+ * - **Scarta un filo che punta fuori da `teamIds`.** Il servizio legge le righe
+ *   di `team_lineage` per `team_id`, non per entrambi gli estremi: un'annata
+ *   staccata dalla lega lascia in piedi righe la cui antenata non è più della
+ *   serie, e cucirla dentro il filo porterebbe in tabella una squadra che a
+ *   questa lega non appartiene più.
+ * - **Non gira all'infinito su un ciclo.** Lo schema non lo vieta: `team_id` è
+ *   chiave primaria e `carried_from_team_id` è unico, e la coppia A→B, B→A
+ *   soddisfa tutti e due. È l'invariante 19 a vietarlo, e vive nel servizio —
+ *   cioè può tacere. Un ciclo qui diventa un filo che si chiude, non un blocco
+ *   dell'applicazione.
+ */
+export function lineageThreads(
+  teamIds: readonly number[],
+  edges: readonly LineageEdge[],
+): number[][] {
+  const known = new Set(teamIds)
+  const child = new Map<number, number>()
+  const ancestor = new Map<number, number>()
+  for (const edge of edges) {
+    if (!known.has(edge.teamId) || !known.has(edge.carriedFromTeamId)) continue
+    child.set(edge.carriedFromTeamId, edge.teamId)
+    ancestor.set(edge.teamId, edge.carriedFromTeamId)
+  }
+
+  const seen = new Set<number>()
+  const walk = (start: number): number[] => {
+    const thread: number[] = []
+    let at: number | undefined = start
+    while (at !== undefined && !seen.has(at)) {
+      seen.add(at)
+      thread.push(at)
+      at = child.get(at)
+    }
+    return thread
+  }
+
+  const threads: number[][] = []
+  // Prima le radici: chi non ha un'antenata è l'inizio di un filo.
+  for (const start of teamIds) {
+    if (ancestor.has(start) || seen.has(start)) continue
+    threads.push(walk(start))
+  }
+  // Poi ciò che è rimasto, che per costruzione sta in un ciclo: `walk` si ferma
+  // sul primo già visto, quindi il ciclo esce come un filo solo.
+  for (const rest of teamIds) {
+    if (seen.has(rest)) continue
+    threads.push(walk(rest))
+  }
+  return threads
+}
+
+/**
+ * Un acquisto di un'annata, con dentro tutto ciò che il confronto 2 stampa.
+ *
+ * `teamName` viaggia accanto a `teamId` e non si risolve dopo: il giunto lo ha
+ * già in mano, e cercarlo una seconda volta vorrebbe dire poterlo non trovare.
+ */
+export type SeriesBuy = {
+  seasonId: string
+  identityKey: string
+  name: string
+  teamId: number
+  teamName: string
+  price: number
+  slotRole: ClassicRole
+}
+
+export type RebuyGroup = {
+  identityKey: string
+  /** Il nome dell'annata più recente: il listone lo riscrive di anno in anno. */
+  name: string
+  annateCount: number
+  /** Allineate a `seasonIds`, nello stesso ordine. */
+  cells: (SeriesBuy | null)[]
+}
+
+/**
+ * I giocatori comprati in almeno due annate, spec §7 confronto 2.
+ *
+ * Una cella per annata, e **al più un acquisto per cella**: `player` è unica su
+ * `(season_id, source_id)` e `identity_key` è `fc-<source_id>`, quindi in una
+ * stagione una chiave nomina un giocatore solo; `idx_purchase_player` è UNIQUE
+ * su `(league_id, player_id)` e un'annata è una lega. Non c'è nessun ramo per il
+ * doppione perché non c'è nessun doppione.
+ *
+ * Un acquisto la cui stagione non è fra le colonne viene scartato, e succede
+ * davvero: un'annata staccata dalla lega mentre la vista era aperta.
+ *
+ * L'ordine è per numero di annate, poi per nome, poi per chiave — l'ultimo è lo
+ * spareggio che rende la stessa lega letta due volte la stessa tabella.
+ */
+export function groupRebuys(
+  buys: readonly SeriesBuy[],
+  seasonIds: readonly string[],
+): RebuyGroup[] {
+  const column = new Map(seasonIds.map((id, i) => [id, i]))
+  const rows = new Map<string, (SeriesBuy | null)[]>()
+
+  for (const buy of buys) {
+    const at = column.get(buy.seasonId)
+    if (at === undefined) continue
+    let cells = rows.get(buy.identityKey)
+    if (!cells) {
+      cells = seasonIds.map(() => null)
+      rows.set(buy.identityKey, cells)
+    }
+    cells[at] = buy
+  }
+
+  const out: RebuyGroup[] = []
+  for (const [identityKey, cells] of rows) {
+    const present = cells.filter((c): c is SeriesBuy => c !== null)
+    if (present.length < 2) continue
+    out.push({
+      identityKey,
+      name: present[present.length - 1].name,
+      annateCount: present.length,
+      cells,
+    })
+  }
+
+  return out.sort(
+    (a, b) =>
+      b.annateCount - a.annateCount ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
+      (a.identityKey < b.identityKey ? -1 : a.identityKey > b.identityKey ? 1 : 0),
+  )
+}

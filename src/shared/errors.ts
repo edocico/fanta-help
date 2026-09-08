@@ -123,6 +123,38 @@ export function anomalies(n: number): string {
 }
 
 /**
+ * Chi non compare nei confronti, e perché — spec §6: «l'assenza di dati e
+ * l'assenza di lavoro si confondono», quindi la vista lo dice invece di
+ * lasciare una riga di zeri a dirlo per lei.
+ *
+ * Prende i nomi e non il conteggio: al singolare la frase nomina la squadra, che
+ * è più utile di «1 squadra», e lo zero è una frase intera perché la riga si
+ * stampa sempre — è la didascalia del confronto, non un avviso.
+ */
+export function unpairedTeams(names: readonly string[]): string {
+  if (names.length === 0) return 'Tutte le squadre hanno un filo fra le annate.'
+  if (names.length === 1) {
+    return `${names[0]} non è appaiata: non compare nel confronto.`
+  }
+  return `${names.length} squadre non sono appaiate e non compaiono nel confronto: ${names.join(', ')}.`
+}
+
+/**
+ * Le annate che la spesa per reparto non può mostrare, spec §7.
+ *
+ * `snapshotReport` parte da uno **snapshot**: un'annata non cristallizzata non
+ * ne ha uno, e la sua colonna resta vuota. La spec sceglie di dirlo invece di
+ * costruire lo stesso contenuto dal database, e questa è la frase che lo dice.
+ */
+export function openAnnate(labels: readonly string[]): string {
+  if (labels.length === 0) return 'Tutte le annate sono cristallizzate.'
+  if (labels.length === 1) {
+    return `${labels[0]} è ancora aperta: la sua colonna resta vuota, perché la spesa per reparto si legge dal resoconto cristallizzato.`
+  }
+  return `${labels.join(', ')} sono ancora aperte: le loro colonne restano vuote, perché la spesa per reparto si legge dal resoconto cristallizzato.`
+}
+
+/**
  * «1 appaiamento» / «N appaiamenti».
  *
  * Qui accanto a `teams` e `versions` perché è la stessa famiglia di frasi: un

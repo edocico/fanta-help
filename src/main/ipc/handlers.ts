@@ -60,6 +60,7 @@ import {
   upsertTarget,
 } from '../services/prep'
 import { priceHistory } from '../services/price-history'
+import { seriesRebuys, seriesSpending } from '../services/comparison'
 import { player, playerMantraRole, playerSeasonStat, season, serieATeam } from '../db/schema'
 
 /**
@@ -295,6 +296,9 @@ export const handlers: HandlerMap = {
   },
   'snapshot.preview': (input, ctx) => previewSnapshot(input, io(ctx)),
   'snapshot.import': (input, ctx) => importSnapshot(input, io(ctx)),
+
+  'series.spending': (input, ctx) => seriesSpending(input, ctx.db),
+  'series.rebuys': (input, ctx) => seriesRebuys(input, ctx.db),
 
   'player.list': (input, ctx) => {
     const info = ctx.db

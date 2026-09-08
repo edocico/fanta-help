@@ -272,7 +272,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-61, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+63, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
 (`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
 confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
 lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
@@ -286,6 +286,7 @@ league.list             league.get              league.create           league.u
 league.delete
 series.list             series.create           series.rename           series.delete
 series.attach           series.detach           series.priceHistory
+series.spending         series.rebuys
 team.create             team.update             team.delete             team.reorder
 team.pair               team.unpair
 player.list
@@ -300,6 +301,12 @@ snapshot.pick           snapshot.preview        snapshot.import
 snapshot.exportJson     snapshot.exportXlsx
 update.check            update.download         update.install          update.state
 ```
+
+**I due canali dei confronti leggono da due posti diversi, ed è voluto.** `series.spending`
+parte dagli snapshot — la spec sceglie di confrontare solo le annate cristallizzate — mentre
+`series.rebuys` legge il database, perché «chi ce l'aveva l'anno scorso» è una domanda che si fa
+mentre l'asta è aperta. Le due intestazioni di colonna lo dicono con due parole diverse,
+«ancora aperta» e «in corso».
 
 **Cinque nomi previsti ma non ancora canali.** `app.settings.get` e `app.settings.set` sono la chiave API con la quota residua, promessa da T21. `availability.list`, `availability.refresh` e `availability.status` sono il servizio `availability` di T19 (documento 4 §7, qui al §5), che aggancia `player_external_id` e scrive in `player_availability`: oggi non esiste un file sotto `src/` che lo faccia. Non sono nell'elenco sopra perché quell'elenco è ciò che `contracts.ts` registra oggi, non il piano — ma sono lavoro dichiarato, non un buco.
 

@@ -18,13 +18,38 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  * the league:
  *
  *   Lega pluriennale        (league_series)
+ *     ├─ 2024-25, auction, never crystallised — 7 teams, no purchases
  *     ├─ 2025-26, closed, 6 teams, 30 purchases
  *     └─ 2026-27, closed, 6 teams, 30 purchases
  *
- * with 5 threads in `team_lineage`, one team that retires (in 2025-26, gone in
- * 2026-27), one that joins (absent before, present after), one carried team that
- * changed its name — so nobody can be tempted to pair by name — and 24 players
- * bought in **both** seasons, which is comparison 2's whole case.
+ * with 5 threads across 2025-26→2026-27 (one team that retires — gone in
+ * 2026-27 — one that joins with no ancestor at all, and one carried team that
+ * changed its name, so nobody can be tempted to pair by name) plus 6 more
+ * across 2024-25→2025-26, and 24 players bought in **both** 2025-26 and
+ * 2026-27, which is comparison 2's whole case.
+ *
+ * **Task 12 added 2024-25.** Two states the two-season fixture never produced,
+ * because both of its leagues end up `closed`:
+ *
+ * - Comparisons 1 and 2 render an uncrystallised annata with `kind: 'open'`
+ *   cells and a caption above the table (`openAnnate` for the first, «in
+ *   corso» headers for the second). With only closed annate on screen that
+ *   branch is rendered code nobody has looked at.
+ * - The pairing screen has a `retiring` section — an ancestor nobody claims —
+ *   that a turnover this even (one out, one in, at the 2025-26→2026-27
+ *   boundary) never reaches: the last joiner (`Nuova Leva`) always claims the
+ *   last leftover (`Fuori Rosa`) in the same instant, so `unclaimed` is empty
+ *   exactly when `retiring` would read it.
+ *
+ * 2024-25 supplies both. It is left `auction`, never crystallised — that is
+ * comparisons 1 and 2's open column. And of its seven teams, six carry into
+ * the six 2025-26 teams (`Fuori Rosa` included: its own thread now starts one
+ * year earlier) while the seventh, `Squadra Sciolta`, has no descendant. Once
+ * every 2025-26 team has an ancestor, `unpaired` on *that* pairing screen — the
+ * one comparing 2025-26 against 2024-25, not 2026-27 against 2025-26 — is zero
+ * and `Squadra Sciolta` is the one leftover: `retiring`, reachable at last. Do
+ * not crystallise 2024-25 while checking any of this on screen: doing so
+ * collapses exactly the state this addition exists to show.
  *
  * Where the copy goes, and why the name looks wrong: `src/main/index.ts:28` does
  * `app.setPath('userData', app.getPath('userData') + ' (dev)')`. So an app
@@ -37,16 +62,23 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
  * --user-data-dir: they open `~/.config/Fanta Help (dev)`, the untouched
  * development database. Running this script and then launching the app the usual
  * way shows the four single-season leagues, which answer every question of this
- * phase plausibly and wrongly. Tasks 8, 10 and 11 read the printed line.
+ * phase plausibly and wrongly. Tasks 8, 10, 11 and 12 read the printed line.
  *
  * Two things it deliberately does NOT do:
  *
- * - It does not write `league_snapshot` rows. Comparison 1 reads a snapshot, not
- *   the database, so the fixture is short of exactly that — but a snapshot
- *   forged here would be a gentler double than the thing it imitates
- *   (`crystallise` computes a canonical content and its hash, and a hand-made
- *   one would agree with whatever the reader expects). The real ones are two
- *   clicks away and the script says so at the end.
+ * - It does not write `league_snapshot` rows for 2025-26 and 2026-27.
+ *   Comparison 1 reads a snapshot, not the database, so the fixture is short of
+ *   exactly that — but a snapshot forged here would be a gentler double than
+ *   the thing it imitates (`crystallise` computes a canonical content and its
+ *   hash, and a hand-made one would agree with whatever the reader expects).
+ *   The real ones are two clicks away and the script says so at the end. And it
+ *   must never write one for 2024-25 at all: that column exists to be open.
+ * - It does not give 2024-25 any purchases. Comparison 1's `open` cell shows a
+ *   team name and no figures regardless of what the database holds — that is
+ *   the point of `kind: 'open'` — so purchases there would test nothing that
+ *   an empty roster does not already test, and comparison 2's «in corso» column
+ *   is legitimately empty (`—` in every row) until someone plays that year for
+ *   real.
  * - It does not touch `player`, `season` or any reference data: the purchases
  *   point at the real players of the real listoni, so invariant 7 — «the player
  *   of a purchase belongs to the league's season» — holds by construction.
@@ -64,6 +96,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const MIGRATION_TAG = '0004_league_series'
 
+const EARLY_SEASON = '2024-25'
 const PAST_SEASON = '2025-26'
 const CURRENT_SEASON = '2026-27'
 
@@ -97,6 +130,28 @@ const CURRENT_TEAMS = [
   { name: 'Eleven Friends', manager: 'Dina', mine: false, carriedFrom: 'Eleven Friends' },
   { name: 'Gambe Grosse', manager: 'Edo', mine: true, carriedFrom: 'Gambe Grosse' },
   { name: 'Nuova Leva', manager: 'Gino', mine: false, carriedFrom: null },
+]
+
+/**
+ * The earliest annata, added by Task 12 — left `auction`, never crystallised.
+ *
+ * Six of its seven teams carry into `PAST_TEAMS`, aligned by index — `into`
+ * names the 2025-26 team, not a lineage row directly, because insertion order
+ * only fixes ids after both leagues exist. The seventh, `Squadra Sciolta`, has
+ * `into: null`: nobody continues it, and once the other six make every
+ * 2025-26 team's ancestor known, it is the one name left in `retiring` on
+ * 2025-26's own pairing screen (against 2024-25, the only annata earlier than
+ * it). `Fuori Rosa` gets an ancestor here too — its thread now starts a year
+ * earlier and still stops at 2025-26, unchanged as the spec §6 case.
+ */
+const EARLY_TEAMS = [
+  { name: 'Radici Sportive', manager: 'Ugo', mine: false, into: 'Bar dello Sport' },
+  { name: 'Cavalli Lenti', manager: 'Bea', mine: false, into: 'Cavalli Storti' },
+  { name: 'Divano Antico', manager: 'Carlo', mine: false, into: 'Dinamo Divano' },
+  { name: 'Amici in Dieci', manager: 'Dina', mine: false, into: 'Eleven Friends' },
+  { name: 'Gambe Magre', manager: 'Edo', mine: true, into: 'Gambe Grosse' },
+  { name: 'Rosa al Completo', manager: 'Fausto', mine: false, into: 'Fuori Rosa' },
+  { name: 'Squadra Sciolta', manager: 'Gianna', mine: false, into: null },
 ]
 
 /** Prices, chosen so the same player costs more the second year: comparison 3
@@ -217,6 +272,9 @@ function insertLeague(
   seasonId: string,
   teams: { name: string; manager: string; mine: boolean }[],
   now: number,
+  // 'closed' by default: the two seasons Task 4 wrote. Task 12's 2024-25 passes
+  // 'auction' — never crystallised, which is the whole point of adding it.
+  status: string = 'closed',
 ): { leagueId: number; teams: TeamRow[] } {
   const leagueId = Number(
     db
@@ -225,9 +283,9 @@ function insertLeague(
            (uuid, name, season_id, mode, auction_format, budget, min_bid, defense_modifier,
             scoring_weights, instance_role, status, current_turn_team_id, series_id,
             created_at, updated_at)
-         values (?, ?, ?, 'classic', 'call', 500, 1, 0, null, 'admin', 'closed', null, ?, ?, ?)`,
+         values (?, ?, ?, 'classic', 'call', 500, 1, 0, null, 'admin', ?, null, ?, ?, ?)`,
       )
-      .run(randomUUID(), LEAGUE_NAME, seasonId, seriesId, now, now).lastInsertRowid,
+      .run(randomUUID(), LEAGUE_NAME, seasonId, status, seriesId, now, now).lastInsertRowid,
   )
   for (const role of ROLES) {
     db.prepare('insert into league_slot (league_id, role_code, slots) values (?, ?, ?)').run(
@@ -283,7 +341,7 @@ function main(): void {
 
   const migrated = ensureMigration(db)
 
-  for (const seasonId of [PAST_SEASON, CURRENT_SEASON]) {
+  for (const seasonId of [EARLY_SEASON, PAST_SEASON, CURRENT_SEASON]) {
     const found = db.prepare('select id from season where id = ?').get(seasonId)
     if (!found) throw new Error(`Il listone ${seasonId} non è installato in ${from}.`)
   }
@@ -300,6 +358,14 @@ function main(): void {
         .run(randomUUID(), SERIES_NAME, now, now).lastInsertRowid,
     )
 
+    const early = insertLeague(
+      db,
+      seriesId,
+      EARLY_SEASON,
+      EARLY_TEAMS.map((t) => ({ name: t.name, manager: t.manager, mine: t.mine })),
+      now,
+      'auction',
+    )
     const past = insertLeague(db, seriesId, PAST_SEASON, PAST_TEAMS, now)
     const current = insertLeague(db, seriesId, CURRENT_SEASON, CURRENT_TEAMS, now)
 
@@ -312,6 +378,19 @@ function main(): void {
       db.prepare(
         'insert into team_lineage (team_id, carried_from_team_id, created_at) values (?, ?, ?)',
       ).run(current.teams[index].id, ancestor.id, now)
+    }
+
+    // The threads one year earlier still, Task 12. `Squadra Sciolta` (`into:
+    // null`) gets none — it is the leftover that makes `retiring` reachable on
+    // 2025-26's own pairing screen, once every other 2025-26 team has an
+    // ancestor here.
+    for (const [index, team] of EARLY_TEAMS.entries()) {
+      if (!team.into) continue
+      const descendant = past.teams.find((t) => t.name === team.into)
+      if (!descendant) throw new Error(`La discendente ${team.into} non esiste nell'annata ${PAST_SEASON}.`)
+      db.prepare(
+        'insert into team_lineage (team_id, carried_from_team_id, created_at) values (?, ?, ?)',
+      ).run(descendant.id, early.teams[index].id, now)
     }
 
     // The shared spine: six identities per role that both listoni carry, so the
@@ -386,12 +465,19 @@ function main(): void {
     )
     .all<{ season_id: string; status: string; teams: number; purchases: number }>(SERIES_NAME)
 
-  const threads = scalar<number>(
+  const threadsIntoCurrent = scalar<number>(
     `select count(*) as n from team_lineage tl
        join fanta_team t on t.id = tl.team_id
        join league l on l.id = t.league_id
       where l.season_id = ?`,
     CURRENT_SEASON,
+  )
+  const threadsIntoPast = scalar<number>(
+    `select count(*) as n from team_lineage tl
+       join fanta_team t on t.id = tl.team_id
+       join league l on l.id = t.league_id
+      where l.season_id = ?`,
+    PAST_SEASON,
   )
   const retired = scalar<number>(
     `select count(*) as n from fanta_team t
@@ -410,6 +496,18 @@ function main(): void {
         and t.id not in (select team_id from team_lineage)`,
     SERIES_NAME,
     CURRENT_SEASON,
+  )
+  // Task 12: the leftover ancestor at the earlier boundary — `Squadra Sciolta`,
+  // which every other 2025-26 team's new lineage row leaves unclaimed. This is
+  // the count that makes `retiring` non-empty on 2025-26's own pairing screen.
+  const retiredEarly = scalar<number>(
+    `select count(*) as n from fanta_team t
+       join league l on l.id = t.league_id
+       join league_series s on s.id = l.series_id
+      where s.name = ? and l.season_id = ?
+        and t.id not in (select carried_from_team_id from team_lineage)`,
+    SERIES_NAME,
+    EARLY_SEASON,
   )
   const bothYears = scalar<number>(
     `select count(*) as n from (
@@ -438,10 +536,12 @@ function main(): void {
       `  ${a.season_id}  ${a.status}  ${plural(a.teams, 'squadra', 'squadre')}, ${plural(a.purchases, 'acquisto', 'acquisti')}`,
     )
   }
-  console.log(`\n  appaiamenti      ${threads}`)
-  console.log(`  squadre ritirate ${retired}`)
-  console.log(`  squadre entrate  ${joined}`)
-  console.log(`  comprati in tutte e due le annate ${bothYears}`)
+  console.log(`\n  appaiamenti ${EARLY_SEASON}→${PAST_SEASON}    ${threadsIntoPast}`)
+  console.log(`  appaiamenti ${PAST_SEASON}→${CURRENT_SEASON}    ${threadsIntoCurrent}`)
+  console.log(`  squadre ritirate a ${PAST_SEASON} (Fuori Rosa)      ${retired}`)
+  console.log(`  squadre ritirate a ${EARLY_SEASON} (Squadra Sciolta) ${retiredEarly}  ← retiring`)
+  console.log(`  squadre entrate a ${CURRENT_SEASON} (Nuova Leva)     ${joined}`)
+  console.log(`  comprati in ${PAST_SEASON} e ${CURRENT_SEASON}       ${bothYears}`)
   console.log(`\n  integrity_check ${integrity?.integrity_check}, righe orfane ${orphans}`)
 
   // The launch line, with the path already in it. `run.sh dev` and `npm run dev`
@@ -462,9 +562,14 @@ function main(): void {
   )
   console.log(
     `\nGli snapshot sono 0, ed è voluto: il confronto 1 li legge, e uno scritto qui\n` +
-      `sarebbe più gentile di quelli veri. Per averne, dalla vista Lega di ogni annata:\n` +
-      `«Riapri per modifiche», poi «Cristallizza» — che passa da crystallise() e scrive\n` +
-      `il contenuto canonico con la sua impronta.\n`,
+      `sarebbe più gentile di quelli veri. Per averne su ${PAST_SEASON} e ${CURRENT_SEASON},\n` +
+      `dalla vista Lega di ognuna: «Riapri per modifiche», poi «Cristallizza» — che passa\n` +
+      `da crystallise() e scrive il contenuto canonico con la sua impronta.\n`,
+  )
+  console.log(
+    `\nNON cristallizzare ${EARLY_SEASON}: è la colonna aperta apposta, «ancora aperta»\n` +
+      `nella spesa per reparto e «in corso» nei ricomprati. Cristallizzarla toglierebbe\n` +
+      `esattamente lo stato che questa aggiunta serve a mostrare.\n`,
   )
 }
 
