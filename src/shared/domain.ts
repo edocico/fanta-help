@@ -1777,3 +1777,85 @@ export function callRound(input: {
 
   return { current, roles, mineId }
 }
+
+/* --------------------------------------- the multi-annata league, spec §5 */
+
+/**
+ * Whether a team may declare itself the continuation of another, and if not,
+ * which of the four reasons applies.
+ *
+ * A discriminated union rather than a boolean because the four refusals are four
+ * different sentences: `errors.ts` maps them onto `CARRY_SAME_LEAGUE`,
+ * `CARRY_NO_SERIES`, `CARRY_OTHER_SERIES` and `CARRY_NOT_EARLIER`, and a caller
+ * that could only say "no" would have to guess which.
+ */
+export type CarryCheck =
+  | { ok: true }
+  | { ok: false; reason: 'same-league' | 'no-series' | 'other-series' | 'not-earlier' }
+
+/**
+ * Invariant 19, the pure half: the ancestor of a team belongs to an **earlier
+ * annata of the same league**.
+ *
+ * SQLite cannot express this — a `CHECK` admits no subquery — so it lives in
+ * code, which means it can go silent. What the caller supplies is two rows'
+ * worth of facts, read from `fanta_team` joined to `league`; the reading stays in
+ * `services/lineage.ts` and happens **inside** the transaction, because a guard
+ * separated from its write by an `await` protects the past.
+ *
+ * The order of the guards is part of the contract, not an accident:
+ *
+ * - `same-league` first, so two teams of the same annata are told they are the
+ *   same annata rather than sent off to create a series they do not need.
+ * - `no-series` before the comparison, because `null !== null` is **false**: two
+ *   leagues that belong to no series at all would otherwise pass the series
+ *   check and be treated as relatives. That is the one wrong answer here that
+ *   would be a wrong answer in the permissive direction.
+ * - `>=` and not `>` on the seasons: two annate of one league can never share a
+ *   season (invariant 18, `idx_series_season`), and if one day they did — a
+ *   series recomposed by hand — an ancestor from the same season is still not an
+ *   ancestor.
+ *
+ * Season ids are compared as strings on purpose: `season_id` is fixed-width
+ * `YYYY-YY` (document 4 §3), so lexicographic order **is** chronological order,
+ * and `seasonWindow` above already relies on the same property.
+ */
+export function canCarryFrom(
+  team: { leagueId: number; seriesId: number | null; seasonId: string },
+  ancestor: { leagueId: number; seriesId: number | null; seasonId: string },
+): CarryCheck {
+  if (team.leagueId === ancestor.leagueId) return { ok: false, reason: 'same-league' }
+  if (team.seriesId === null || ancestor.seriesId === null) return { ok: false, reason: 'no-series' }
+  if (team.seriesId !== ancestor.seriesId) return { ok: false, reason: 'other-series' }
+  if (ancestor.seasonId >= team.seasonId) return { ok: false, reason: 'not-earlier' }
+  return { ok: true }
+}
+
+/**
+ * The season "Continua l'anno prossimo" preselects: the most recent installed
+ * listone this league does **not** already have, or `null` when there is none.
+ *
+ * Not "the most recent installed", which is the natural mistake and produces, in
+ * the normal case, exactly the state invariant 18 forbids: when a 2026-27
+ * auction ends the 2027-28 listone is not out yet, so the most recent installed
+ * season is the very one being continued. A unique-index violation would reach
+ * the renderer as `UNKNOWN`; `null` reaches it as `NO_NEXT_SEASON`, which says
+ * what to do — import the listone first.
+ *
+ * It can hand back a season **earlier** than the one being continued, and that is
+ * deliberate: `series.attach` puts an existing annata into a league, so filling a
+ * hole backwards is a legitimate gesture. The only thing forbidden is repeating a
+ * season the league already has.
+ *
+ * `installed` is expected ascending and is not sorted here. That is the contract
+ * `dataset.list` already keeps — its own comment says "callers take the last one
+ * as the most recent", and four call sites do — and a defensive `sort()` no test
+ * could ever see fail would be a line that means nothing.
+ */
+export function nextSeasonFor(installed: readonly string[], taken: readonly string[]): string | null {
+  for (let i = installed.length - 1; i >= 0; i -= 1) {
+    const season = installed[i]
+    if (!taken.includes(season)) return season
+  }
+  return null
+}

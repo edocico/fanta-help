@@ -4,6 +4,7 @@ import {
   backupsToPrune,
   bonusIndex,
   callRound,
+  canCarryFrom,
   canStartAuction,
   canTransition,
   chartBounds,
@@ -27,6 +28,7 @@ import {
   LEAGUE_TRANSITIONS,
   listoneDiff,
   move,
+  nextSeasonFor,
   permutationOf,
   planCells,
   planTotals,
@@ -49,6 +51,7 @@ import {
   TEAM_COLORS,
   teamListEditable,
   totalSlots,
+  type CarryCheck,
   type ClassicRole,
   type PricedPlayer,
   type RosterAnomaly,
@@ -2218,5 +2221,154 @@ describe('il frammento delle chiamate', () => {
   })
   it('al plurale conta', () => {
     expect(calls(27)).toBe('27 chiamate')
+  })
+})
+
+describe('l’aggancio fra due annate, invariante 19', () => {
+  /**
+   * `canCarryFrom` is the pure half of invariant 19: "the ancestor of a team
+   * belongs to an earlier annata of the same league". The rows it judges are
+   * read by the service inside the transaction; nothing here touches a
+   * database.
+   *
+   * Every case asserts the `reason`, not just `ok === false`. Four guards that
+   * all answer "no" are indistinguishable from one guard that answers "no", and
+   * the four reasons are four different sentences on the screen.
+   */
+
+  // 2026-27 e 2027-28 della stessa lega: due righe `league`, una serie sola.
+  const corrente = { leagueId: 12, seriesId: 3, seasonId: '2027-28' }
+  const passata = { leagueId: 7, seriesId: 3, seasonId: '2026-27' }
+
+  it('accetta un’antenata dell’annata precedente della stessa lega', () => {
+    expect(canCarryFrom(corrente, passata)).toEqual({ ok: true })
+  })
+
+  it('accetta un salto d’anno: 2025-26 → 2027-28', () => {
+    // Il caso che l'utente ha nominato per primo: una squadra si ritira e più
+    // tardi rientra, e si aggancia al suo ultimo anno, non a quello prima.
+    // La spec §4 lo dice per esteso: `carried_from_team_id` può puntare a
+    // qualsiasi annata precedente.
+    const rientrata = { leagueId: 12, seriesId: 3, seasonId: '2027-28' }
+    const ultimoAnnoGiocato = { leagueId: 5, seriesId: 3, seasonId: '2025-26' }
+    expect(canCarryFrom(rientrata, ultimoAnnoGiocato)).toEqual({ ok: true })
+  })
+
+  it('rifiuta una squadra della stessa annata', () => {
+    const sorella = { leagueId: 12, seriesId: 3, seasonId: '2027-28' }
+    expect(canCarryFrom(corrente, sorella)).toEqual({ ok: false, reason: 'same-league' })
+  })
+
+  it('la stessa annata è «same-league» anche quando la lega non ha una serie', () => {
+    // L'ordine delle guardie è parte del contratto: una squadra appaiata a una
+    // sorella dice "sono la stessa annata", che è la frase utile, e non "non
+    // sei in nessuna lega", che manda a creare una serie senza motivo.
+    const sola = { leagueId: 4, seriesId: null, seasonId: '2026-27' }
+    const sorella = { leagueId: 4, seriesId: null, seasonId: '2026-27' }
+    expect(canCarryFrom(sola, sorella)).toEqual({ ok: false, reason: 'same-league' })
+  })
+
+  it('rifiuta quando l’annata corrente non è in nessuna lega', () => {
+    const orfana = { leagueId: 12, seriesId: null, seasonId: '2027-28' }
+    expect(canCarryFrom(orfana, passata)).toEqual({ ok: false, reason: 'no-series' })
+  })
+
+  it('rifiuta quando l’antenata non è in nessuna lega', () => {
+    const orfana = { leagueId: 7, seriesId: null, seasonId: '2026-27' }
+    expect(canCarryFrom(corrente, orfana)).toEqual({ ok: false, reason: 'no-series' })
+  })
+
+  it('rifiuta due annate che non sono in nessuna lega, e non le crede parenti', () => {
+    // Il caso pericoloso: `null !== null` è falso, quindi senza la guardia
+    // esplicita due leghe fuori serie passerebbero il confronto delle serie e
+    // l'aggancio sarebbe lecito. Due leghe che non c'entrano niente
+    // diventerebbero la stessa lega.
+    const una = { leagueId: 1, seriesId: null, seasonId: '2027-28' }
+    const altra = { leagueId: 2, seriesId: null, seasonId: '2026-27' }
+    expect(canCarryFrom(una, altra)).toEqual({ ok: false, reason: 'no-series' })
+  })
+
+  it('rifiuta un’antenata di un’altra lega', () => {
+    const estranea = { leagueId: 9, seriesId: 4, seasonId: '2026-27' }
+    expect(canCarryFrom(corrente, estranea)).toEqual({ ok: false, reason: 'other-series' })
+  })
+
+  it('rifiuta un’antenata più recente', () => {
+    expect(canCarryFrom(passata, corrente)).toEqual({ ok: false, reason: 'not-earlier' })
+  })
+
+  it('rifiuta due annate della stessa stagione', () => {
+    // Lo stato che l'invariante 18 vieta con `idx_series_season`. L'indice può
+    // essere caduto — o la serie può essere stata ricomposta a mano — e la
+    // funzione deve dire di no lo stesso: è il confronto sul filo fra `>` e
+    // `>=`.
+    const gemella = { leagueId: 8, seriesId: 3, seasonId: '2027-28' }
+    expect(canCarryFrom(corrente, gemella)).toEqual({ ok: false, reason: 'not-earlier' })
+  })
+
+  it('il ramo lecito si restringe a `ok: true` per il chiamante', () => {
+    // Il servizio distingue i quattro rifiuti leggendo `reason`, che esiste
+    // solo sul ramo negativo: se l'unione smettesse di essere discriminata,
+    // `lineage.ts` non compilerebbe più e nessun test se ne accorgerebbe.
+    const esito: CarryCheck = canCarryFrom(corrente, passata)
+    expect(esito.ok ? 'lecito' : esito.reason).toBe('lecito')
+  })
+})
+
+describe('la stagione da proporre all’annata nuova, spec §6', () => {
+  /**
+   * The mistake this function exists to prevent: preselecting "the most recent
+   * installed listone", which in September is the very season the league is
+   * finishing, and which invariant 18 forbids as a second annata of the same
+   * league. An index violation would become a stack trace; here it becomes a
+   * sentence.
+   */
+
+  it('propone il listone nuovo quando c’è', () => {
+    const installed = ['2023-24', '2024-25', '2025-26', '2026-27', '2027-28']
+    expect(nextSeasonFor(installed, ['2026-27'])).toBe('2027-28')
+  })
+
+  it('non propone la stagione che la lega sta già giocando', () => {
+    // Il caso normale di settembre: il 2027-28 non è ancora uscito. La più
+    // recente installata è la stessa che stai continuando, quindi la funzione
+    // scende. Il 2025-26 non è un ripiego arbitrario: `series.attach` permette
+    // di mettere in una lega un'annata passata, e riempire un buco all'indietro
+    // è un gesto legittimo. La sola cosa vietata è ripetere una stagione.
+    const installed = ['2023-24', '2024-25', '2025-26', '2026-27']
+    expect(nextSeasonFor(installed, ['2026-27'])).toBe('2025-26')
+  })
+
+  it('salta le stagioni che la lega ha già, anche in mezzo', () => {
+    const installed = ['2023-24', '2024-25', '2025-26', '2026-27']
+    expect(nextSeasonFor(installed, ['2026-27', '2025-26'])).toBe('2024-25')
+  })
+
+  it('salta l’anno che manca al listone: 2025-26 → 2027-28', () => {
+    // Tre listoni installati con un buco: il 2026-27 non è mai stato importato.
+    // La lega ha giocato il 2025-26 e prosegue sul 2027-28.
+    const installed = ['2023-24', '2025-26', '2027-28']
+    expect(nextSeasonFor(installed, ['2025-26'])).toBe('2027-28')
+  })
+
+  it('con nessuna stagione presa propone la più recente installata', () => {
+    expect(nextSeasonFor(['2023-24', '2024-25', '2025-26'], [])).toBe('2025-26')
+  })
+
+  it('senza listoni installati non propone niente', () => {
+    expect(nextSeasonFor([], [])).toBeNull()
+    expect(nextSeasonFor([], ['2026-27'])).toBeNull()
+  })
+
+  it('quando la lega ha già tutte le stagioni installate non propone niente', () => {
+    const installed = ['2023-24', '2024-25', '2025-26', '2026-27']
+    expect(nextSeasonFor(installed, [...installed])).toBeNull()
+  })
+
+  it('una stagione presa che non è installata non conta come installata', () => {
+    // Una lega importata da un'altra macchina può portarsi dietro un'annata su
+    // una stagione che qui non c'è. Non è una stagione da proporre né una da
+    // scartare due volte.
+    expect(nextSeasonFor(['2023-24', '2024-25'], ['2027-28'])).toBe('2024-25')
   })
 })
