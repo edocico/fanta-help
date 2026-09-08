@@ -1863,43 +1863,46 @@ export function nextSeasonFor(installed: readonly string[], taken: readonly stri
 /* ------------------------------------------------------------ home groups */
 
 /**
- * Una riga della Home: o una lega fuori serie, o una lega con le sue annate.
+ * One row of the Home: either a league outside any series, or a league with
+ * its annate.
  *
- * `leagueIds` è dentro il gruppo e non un elenco di oggetti perché la Home ha
- * già `league.list` in mano: duplicare qui le colonne di una lega vorrebbe dire
- * due copie della stessa riga che possono divergere fra una query e l'altra.
+ * `leagueIds` sits inside the group rather than a list of objects because the
+ * Home already has `league.list` in hand: duplicating a league's columns here
+ * would mean two copies of the same row that can drift apart between one query
+ * and the next.
  */
 export type HomeGroup =
   | { kind: 'league'; leagueId: number }
   | { kind: 'series'; seriesId: number; name: string; leagueIds: number[] }
 
 /**
- * L'elenco della Home, raggruppato per lega.
+ * The Home's list, grouped by league.
  *
- * Quattro regole, e ognuna è una scelta:
+ * Four rules, and each is a choice:
  *
- * 1. **Una lega senza serie resta una riga singola**, alla posizione che
- *    `league.list` le dà — cioè l'ordine per ultimo tocco. È la promessa del §6
- *    della spec: «identica a oggi».
- * 2. **Un gruppo compare alla posizione della sua annata più recentemente
- *    toccata**, cioè il minimo indice delle sue annate. Così la lega su cui si
- *    sta lavorando resta in cima come ci restava la sua unica annata prima di
- *    questa fase.
- * 3. **Un gruppo senza annate compare per primo**, prima di ogni riga. Non è
- *    estetica: è l'unico stato in cui l'utente ha qualcosa da fare e nessuna
- *    riga che glielo ricordi, e in fondo all'elenco lo vedrebbe soltanto
- *    scorrendo. Gli `at` negativi sono distinti fra loro, quindi conservano
- *    l'ordine di `series.list`.
- * 4. **Dentro un gruppo le annate vanno dalla più recente alla più vecchia**,
- *    ordinate sul `seasonId`. Il confronto fra stringhe basta e non è un caso
- *    fortunato: la forma è fissata a `\d{4}-\d{2}` da `league.create`, quindi
- *    '2027-28' > '2026-27' lessicograficamente per ogni coppia che l'app può
- *    scrivere.
+ * 1. **A league outside any series stays a single row**, at the position
+ *    `league.list` gives it — that is, last-touched order. That is the spec
+ *    §6 promise: "identical to today".
+ * 2. **A group appears at the position of its most recently touched annata**,
+ *    i.e. the minimum index among its annate. So the league someone is
+ *    working on stays on top the way its one annata used to before this
+ *    phase.
+ * 3. **A group with no annate appears first**, ahead of every row. Not
+ *    aesthetics: it is the one state where the user has something to do and
+ *    no row reminding them of it, and at the bottom of the list they would
+ *    only see it by scrolling. The negative `at` values are distinct from
+ *    each other, so they preserve `series.list`'s own order.
+ * 4. **Inside a group the annate run from most recent to oldest**, ordered on
+ *    `seasonId`. The string comparison is enough and is not a lucky
+ *    coincidence: the shape is fixed to `\d{4}-\d{2}` by `league.create`, so
+ *    '2027-28' > '2026-27' lexicographically for every pair the app can ever
+ *    write.
  *
- * Un'annata che nomina una lega assente da `leagues` viene **scartata e il
- * gruppo sopravvive**: le due query si aggiornano in due momenti, e per un
- * fotogramma dopo un `league.delete` la serie cita ancora l'annata sparita.
- * Buttare il gruppo intero farebbe lampeggiare via una lega che esiste.
+ * An annata naming a league absent from `leagues` gets **dropped, and the
+ * group survives**: the two queries settle at two different moments, and for
+ * one frame after a `league.delete` the series still names the vanished
+ * annata. Dropping the whole group would flash away a league that still
+ * exists.
  */
 export function groupHome(
   leagues: readonly { id: number }[],
@@ -1926,7 +1929,7 @@ export function groupHome(
     placed.push({
       at:
         annate.length === 0
-          ? i - series.length // sempre negativo, quindi prima di ogni indice di `leagues`
+          ? i - series.length // always negative, so ahead of every `leagues` index
           : Math.min(...annate.map((a) => position.get(a.leagueId)!)),
       group: {
         kind: 'series',
@@ -1946,25 +1949,26 @@ export function groupHome(
 }
 
 /**
- * Quanti fili si sciolgono togliendo un'annata dalla sua lega — o cancellando
- * la lega intera, che è lo stesso conto senza restrizione.
+ * How many threads dissolve when an annata leaves its league — or when the
+ * whole league is deleted, which is the same count without the restriction.
  *
- * `touching` è l'annata che se ne va, oppure `null` per «tutta la lega». Un
- * filo è una riga di `team_lineage`, cioè **una squadra con un'antenata**, e la
- * cancellazione avviene per `team_id`, che ne è la chiave primaria: quindi
- * contare le squadre con `carriedFromTeamId` diverso da null conta esattamente
- * le righe che spariranno, senza doppioni da scartare.
+ * `touching` is the annata that is leaving, or `null` for "the whole league".
+ * A thread is a row of `team_lineage`, i.e. **a team with an ancestor**, and
+ * deletion happens by `team_id`, which is its primary key: so counting teams
+ * whose `carriedFromTeamId` is not null counts exactly the rows that will
+ * disappear, with no duplicates to discard.
  *
- * Un filo tocca un'annata da due lati, e **quello in entrata è la metà che si
- * dimentica**: la squadra del 2026-27 che discende da una del 2025-26 sparisce
- * anche togliendo il 2025-26, dove non è scritta. È la stessa coppia di lati
- * che `lineageOf` interroga con un `or`, e un conteggio che ne guardasse uno
- * solo direbbe «non c'è niente da sciogliere» su una lega piena di fili.
+ * A thread touches an annata from two sides, and **the incoming one is the
+ * half people forget**: the 2026-27 team descended from a 2025-26 one also
+ * disappears when 2025-26 leaves, where it is not even written down. It is
+ * the same pair of sides `lineageOf` queries with an `or`, and a count that
+ * only looked at one would say "nothing to dissolve" on a league full of
+ * threads.
  *
- * L'aritmetica è qui e non nel componente perché finisce dentro
- * `DETACH_ANNATA` e `DELETE_SERIES`, che cambiano frase a zero e a uno: un
- * numero sbagliato lì non è un numero sbagliato, è una conferma che descrive
- * male ciò che sta per cancellare.
+ * The arithmetic lives here and not in the component because it ends up
+ * inside `DETACH_ANNATA` and `DELETE_SERIES`, which change sentence at zero
+ * and at one: a wrong number there is not just a wrong number, it is a
+ * confirmation that misdescribes what it is about to delete.
  */
 export function dissolvedPairings(
   annate: readonly {
@@ -1985,9 +1989,9 @@ export function dissolvedPairings(
   for (const a of annate) {
     for (const t of a.teams) {
       if (t.carriedFromTeamId === null) continue
-      // In uscita: la squadra sta nell'annata che se ne va. In entrata: la sua
-      // antenata ci sta. `touching === null` è la lega intera, e allora ogni
-      // filo se ne va comunque.
+      // Outgoing: the team sits in the annata that is leaving. Incoming: its
+      // ancestor does. `touching === null` is the whole league, and then
+      // every thread leaves regardless.
       if (touching === null || a.leagueId === touching || inside.has(t.carriedFromTeamId)) n += 1
     }
   }
@@ -1997,23 +2001,24 @@ export function dissolvedPairings(
 /* -------------------------------------------------------- past prices, spec §7 */
 
 /**
- * Righe raggruppate per giocatore, dalla stagione più recente alla più vecchia.
+ * Rows grouped by player, from the most recent season to the oldest.
  *
- * Generica sulla riga e non su un tipo nominato: la riga che serve qui è
- * `PastPrice`, che `shared/types.ts` deriva dal contratto, e ridichiararne la
- * forma in questo file sarebbe la seconda definizione che la regola 3 vieta.
- * Il vincolo strutturale chiede solo i due campi su cui questa funzione decide.
+ * Generic over the row instead of a named type: the row that actually shows
+ * up here is `PastPrice`, which `shared/types.ts` derives from the contract,
+ * and re-declaring its shape in this file would be the second definition
+ * rule 3 forbids. The structural constraint only asks for the two fields this
+ * function decides on.
  *
- * Gli id di stagione si confrontano come stringhe, ed è corretto perché sono
- * scritti `AAAA-AA` a larghezza fissa: è lo stesso confronto che `player.list`
- * fa già in `handlers.ts` per scegliere l'ultima stagione conclusa
- * (`statsSeasons.filter((id) => id < input.seasonId)`). Non è un caso fortunato,
- * è una dipendenza: il giorno che il formato dell'id cambia, cambia anche questo
- * ordinamento.
+ * Season ids are compared as strings, and that is correct because they are
+ * written `YYYY-YY` at fixed width: it is the same comparison `player.list`
+ * already makes in `handlers.ts` to pick the last concluded season
+ * (`statsSeasons.filter((id) => id < input.seasonId)`). Not a lucky
+ * coincidence, a dependency: the day the id's format changes, this ordering
+ * changes with it.
  *
- * Copia, mai un `sort` sul posto: chi chiama passa righe che arrivano dalla
- * cache di TanStack Query, e riordinare quelle vorrebbe dire riordinare i dati
- * di qualcun altro sotto un altro componente.
+ * A copy, never a `sort` in place: callers pass rows that come from TanStack
+ * Query's cache, and reordering those would mean reordering someone else's
+ * data under another component.
  */
 export function byPlayerNewestFirst<T extends { playerId: number; seasonId: string }>(
   rows: readonly T[],
@@ -2030,33 +2035,33 @@ export function byPlayerNewestFirst<T extends { playerId: number; seasonId: stri
   return out
 }
 
-/* ------------------------------------------- la lega pluriennale, spec §7 */
+/* ------------------------------------------- the multi-annata league, spec §7 */
 
 /**
- * Una riga di `team_lineage`, letta come coppia: questa squadra viene da quella.
+ * One row of `team_lineage`, read as a pair: this team comes from that one.
  */
 export type LineageEdge = { teamId: number; carriedFromTeamId: number }
 
 /**
- * I fili di squadra di una lega pluriennale, ognuno dalla più vecchia alla più
- * recente.
+ * The team threads of a multi-annata league, each one from oldest to most
+ * recent.
  *
- * `teamIds` arriva **già ordinato per annata e poi per turno di chiamata**: è
- * quell'ordine a decidere l'ordine dei fili, e senza di lui due letture dello
- * stesso database darebbero due tabelle diverse.
+ * `teamIds` arrives **already ordered by annata and then by call-round turn**:
+ * that order decides the order of the threads, and without it two reads of
+ * the same database would give two different tables.
  *
- * Due cose che questa funzione fa e che non sono difese inutili:
+ * Two things this function does that are not needless defences:
  *
- * - **Scarta un filo che punta fuori da `teamIds`.** Il servizio legge le righe
- *   di `team_lineage` per `team_id`, non per entrambi gli estremi: un'annata
- *   staccata dalla lega lascia in piedi righe la cui antenata non è più della
- *   serie, e cucirla dentro il filo porterebbe in tabella una squadra che a
- *   questa lega non appartiene più.
- * - **Non gira all'infinito su un ciclo.** Lo schema non lo vieta: `team_id` è
- *   chiave primaria e `carried_from_team_id` è unico, e la coppia A→B, B→A
- *   soddisfa tutti e due. È l'invariante 19 a vietarlo, e vive nel servizio —
- *   cioè può tacere. Un ciclo qui diventa un filo che si chiude, non un blocco
- *   dell'applicazione.
+ * - **It drops a thread edge that points outside `teamIds`.** The service
+ *   reads `team_lineage` rows by `team_id`, not by both ends: an annata
+ *   detached from the league leaves standing rows whose ancestor is no longer
+ *   part of the series, and stitching it into the thread would drag into the
+ *   table a team that no longer belongs to this league.
+ * - **It never loops forever on a cycle.** The schema does not forbid one:
+ *   `team_id` is the primary key and `carried_from_team_id` is unique, and the
+ *   pair A→B, B→A satisfies both. Invariant 19 is what forbids it, and it
+ *   lives in the service — which means it can go silent. A cycle here turns
+ *   into a thread that closes on itself, not a hang of the application.
  */
 export function lineageThreads(
   teamIds: readonly number[],
@@ -2084,13 +2089,13 @@ export function lineageThreads(
   }
 
   const threads: number[][] = []
-  // Prima le radici: chi non ha un'antenata è l'inizio di un filo.
+  // Roots first: whoever has no ancestor is the start of a thread.
   for (const start of teamIds) {
     if (ancestor.has(start) || seen.has(start)) continue
     threads.push(walk(start))
   }
-  // Poi ciò che è rimasto, che per costruzione sta in un ciclo: `walk` si ferma
-  // sul primo già visto, quindi il ciclo esce come un filo solo.
+  // Then what is left over, which by construction sits on a cycle: `walk`
+  // stops at the first one already seen, so the cycle comes out as one thread.
   for (const rest of teamIds) {
     if (seen.has(rest)) continue
     threads.push(walk(rest))
@@ -2099,10 +2104,11 @@ export function lineageThreads(
 }
 
 /**
- * Un acquisto di un'annata, con dentro tutto ciò che il confronto 2 stampa.
+ * One purchase of one annata, carrying everything comparison 2 prints.
  *
- * `teamName` viaggia accanto a `teamId` e non si risolve dopo: il giunto lo ha
- * già in mano, e cercarlo una seconda volta vorrebbe dire poterlo non trovare.
+ * `teamName` travels next to `teamId` instead of being resolved afterwards:
+ * the join already has it in hand, and looking it up a second time would mean
+ * a second chance to fail to find it.
  */
 export type SeriesBuy = {
   seasonId: string
@@ -2116,27 +2122,28 @@ export type SeriesBuy = {
 
 export type RebuyGroup = {
   identityKey: string
-  /** Il nome dell'annata più recente: il listone lo riscrive di anno in anno. */
+  /** The most recent annata's name: the listone rewrites it year over year. */
   name: string
   annateCount: number
-  /** Allineate a `seasonIds`, nello stesso ordine. */
+  /** Aligned to `seasonIds`, in the same order. */
   cells: (SeriesBuy | null)[]
 }
 
 /**
- * I giocatori comprati in almeno due annate, spec §7 confronto 2.
+ * Players bought in at least two annate, spec §7 comparison 2.
  *
- * Una cella per annata, e **al più un acquisto per cella**: `player` è unica su
- * `(season_id, source_id)` e `identity_key` è `fc-<source_id>`, quindi in una
- * stagione una chiave nomina un giocatore solo; `idx_purchase_player` è UNIQUE
- * su `(league_id, player_id)` e un'annata è una lega. Non c'è nessun ramo per il
- * doppione perché non c'è nessun doppione.
+ * One cell per annata, and **at most one purchase per cell**: `player` is
+ * unique on `(season_id, source_id)` and `identity_key` is `fc-<source_id>`,
+ * so within a season a key names at most one player; `idx_purchase_player` is
+ * UNIQUE on `(league_id, player_id)` and an annata is a league. There is no
+ * branch for the duplicate because there is no duplicate.
  *
- * Un acquisto la cui stagione non è fra le colonne viene scartato, e succede
- * davvero: un'annata staccata dalla lega mentre la vista era aperta.
+ * A purchase whose season is not among the columns gets dropped, and it does
+ * happen for real: an annata detached from the league while the view was
+ * open.
  *
- * L'ordine è per numero di annate, poi per nome, poi per chiave — l'ultimo è lo
- * spareggio che rende la stessa lega letta due volte la stessa tabella.
+ * The order is by annata count, then by name, then by key — the last one is
+ * the tie-break that makes the same league read twice the same table.
  */
 export function groupRebuys(
   buys: readonly SeriesBuy[],
