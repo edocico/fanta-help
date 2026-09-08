@@ -213,8 +213,13 @@ function inspect(
    * silenzio, e ricristallizzando uscirebbe un'impronta diversa da quella del
    * file — cioè il contrario di ciò per cui l'export esiste.
    *
-   * Non si vedeva provandolo: il database di sviluppo ha una stagione sola, e
-   * con una sola la query sbagliata dà la risposta giusta.
+   * E si vede provandolo, al contrario di quel che questa riga ha detto fino
+   * all'8 settembre 2026: il database di sviluppo ha **quattro** stagioni
+   * (2023-24 → 2026-27), 2186 righe `player` e 595 `identity_key` presenti in
+   * più di una — quindi senza il filtro la mappa qui sotto terrebbe davvero la
+   * riga dell'anno sbagliato. Si rimisura senza `sqlite3`, che qui non è
+   * installato: `node:sqlite` sulla copia di `~/.config/Fanta Help (dev)/`,
+   * portandosi dietro anche `-wal` e `-shm` o il file si dichiara corrotto.
    */
   const keys = [...new Set(file.purchases.map((p) => p.playerIdentityKey))]
   const roles = new Map<string, string>()

@@ -155,8 +155,23 @@ export default function Reference(): JSX.Element | null {
  *
  * Fetched only once the panel is open, and on the key the players view already
  * uses, so it is free whenever that view has been visited and one call when it
- * has not. The season is the same fallback the players view applies: the store
- * holds an override, and `null` there means "the most recent import".
+ * has not.
+ *
+ * The season is the *last resort* of the chain the players view applies, and
+ * only that: the store's override, then the most recent import. The middle link
+ * of `PlayersView.tsx:237` — the open league's season — cannot exist here,
+ * because this panel is mounted in the shell, where no league is open. The
+ * earlier wording claimed "the same fallback the players view applies", which
+ * was two things at once: not the same chain, and not even the same end of it.
+ *
+ * `at(-1)`, not `[0]`. `dataset.list` orders by season ascending and says so in
+ * as many words (`handlers.ts:171-179`: "callers take the last one as the most
+ * recent"), and the other three callers — `Wizard.tsx:76`, `PlayersView.tsx:237`,
+ * `ImportFlow.tsx:76` — all take the last. This hook took the first, the oldest,
+ * and the cost was not a wrong label: measured on the development database on 8
+ * September 2026, club codes exist on 2026-27 for all twenty clubs and on none
+ * of the other three seasons, so `clubs.length > 0` was false and the whole
+ * "Squadre" section rendered nothing at all.
  */
 function useClubs(open: boolean): { code: string; name: string }[] {
   const override = usePlayersStore((s) => s.seasonId)
@@ -165,7 +180,7 @@ function useClubs(open: boolean): { code: string; name: string }[] {
     queryFn: () => call('dataset.list'),
     enabled: open,
   })
-  const seasonId = override ?? seasons.data?.[0]?.id ?? null
+  const seasonId = override ?? seasons.data?.at(-1)?.id ?? null
   const list = useQuery({
     queryKey: ['player.list', { seasonId }],
     queryFn: () => call('player.list', { seasonId: seasonId as string }),
