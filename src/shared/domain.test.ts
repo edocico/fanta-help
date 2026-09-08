@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anomalyMessage, calls } from './errors'
+import { anomalyMessage, calls, leagueYears } from './errors'
 import {
   backupsToPrune,
   bonusIndex,
@@ -9,7 +9,9 @@ import {
   canTransition,
   chartBounds,
   checkPurchase,
+  dissolvedPairings,
   freeSlots,
+  groupHome,
   CLASSIC_ROLES,
   expectedPrices,
   pastWindow,
@@ -2370,5 +2372,140 @@ describe('la stagione da proporre all’annata nuova, spec §6', () => {
     // una stagione che qui non c'è. Non è una stagione da proporre né una da
     // scartare due volte.
     expect(nextSeasonFor(['2023-24', '2024-25'], ['2027-28'])).toBe('2024-25')
+  })
+})
+
+describe('groupHome', () => {
+  // `league.list` ordina per ultimo tocco: qui la 3 è la più recente.
+  const leagues = [{ id: 3 }, { id: 1 }, { id: 2 }, { id: 4 }]
+
+  it('lascia una lega senza serie dov era, in una riga singola', () => {
+    expect(groupHome(leagues, [])).toEqual([
+      { kind: 'league', leagueId: 3 },
+      { kind: 'league', leagueId: 1 },
+      { kind: 'league', leagueId: 2 },
+      { kind: 'league', leagueId: 4 },
+    ])
+  })
+
+  it('mette il gruppo dove sta la sua annata più recentemente toccata', () => {
+    const groups = groupHome(leagues, [
+      {
+        id: 7,
+        name: 'Fanta fotta',
+        annate: [
+          { leagueId: 2, seasonId: '2026-27' },
+          { leagueId: 1, seasonId: '2027-28' },
+        ],
+      },
+    ])
+    // La 1 è all'indice 1, la 2 all'indice 2: il gruppo prende l'1, quindi
+    // scavalca la riga singola della 2 che prima gli stava in mezzo.
+    expect(groups).toEqual([
+      { kind: 'league', leagueId: 3 },
+      { kind: 'series', seriesId: 7, name: 'Fanta fotta', leagueIds: [1, 2] },
+      { kind: 'league', leagueId: 4 },
+    ])
+  })
+
+  it('ordina le annate dalla più recente alla più vecchia, non come arrivano', () => {
+    const groups = groupHome([{ id: 1 }, { id: 2 }, { id: 3 }], [
+      {
+        id: 7,
+        name: 'Fanta fotta',
+        annate: [
+          { leagueId: 1, seasonId: '2025-26' },
+          { leagueId: 2, seasonId: '2027-28' },
+          { leagueId: 3, seasonId: '2026-27' },
+        ],
+      },
+    ])
+    expect(groups).toEqual([
+      { kind: 'series', seriesId: 7, name: 'Fanta fotta', leagueIds: [2, 3, 1] },
+    ])
+  })
+
+  it('mette per primo un contenitore vuoto, e ne conserva l’ordine', () => {
+    const groups = groupHome([{ id: 1 }], [
+      { id: 7, name: 'Fanta fotta', annate: [] },
+      { id: 8, name: 'Lega degli amici', annate: [] },
+    ])
+    expect(groups).toEqual([
+      { kind: 'series', seriesId: 7, name: 'Fanta fotta', leagueIds: [] },
+      { kind: 'series', seriesId: 8, name: 'Lega degli amici', leagueIds: [] },
+      { kind: 'league', leagueId: 1 },
+    ])
+  })
+
+  it('scarta l’annata che league.list non ha più e tiene in piedi il gruppo', () => {
+    // Il fotogramma dopo un `league.delete`: `series.list` cita ancora la 99.
+    const groups = groupHome([{ id: 1 }], [
+      {
+        id: 7,
+        name: 'Prova del giro',
+        annate: [
+          { leagueId: 99, seasonId: '2027-28' },
+          { leagueId: 1, seasonId: '2026-27' },
+        ],
+      },
+    ])
+    expect(groups).toEqual([
+      { kind: 'series', seriesId: 7, name: 'Prova del giro', leagueIds: [1] },
+    ])
+  })
+})
+
+describe('dissolvedPairings', () => {
+  // Due annate: la vecchia (10) con due squadre, la nuova (20) con tre. Due
+  // fili la attraversano, la terza squadra del 20 è entrata quest'anno.
+  const annate = [
+    {
+      leagueId: 10,
+      teams: [
+        { id: 1, carriedFromTeamId: null },
+        { id: 2, carriedFromTeamId: null },
+      ],
+    },
+    {
+      leagueId: 20,
+      teams: [
+        { id: 3, carriedFromTeamId: 1 },
+        { id: 4, carriedFromTeamId: 2 },
+        { id: 5, carriedFromTeamId: null },
+      ],
+    },
+  ]
+
+  it('conta tutti i fili della lega quando la lega intera se ne va', () => {
+    expect(dissolvedPairings(annate, null)).toBe(2)
+  })
+
+  it('conta i fili in uscita dall’annata che se ne va', () => {
+    expect(dissolvedPairings(annate, 20)).toBe(2)
+  })
+
+  it('conta anche i fili in entrata, che nell’annata vecchia non sono scritti', () => {
+    // La metà che si dimentica: nel 10 nessuna squadra ha un'antenata, e un
+    // conteggio dei soli fili in uscita direbbe zero.
+    expect(dissolvedPairings(annate, 10)).toBe(2)
+  })
+
+  it('conta fino a uno', () => {
+    const uno = [annate[0], { leagueId: 20, teams: [{ id: 3, carriedFromTeamId: 1 }] }]
+    expect(dissolvedPairings(uno, 10)).toBe(1)
+  })
+
+  it('conta fino a zero su una lega dove nessuno ha appaiato niente', () => {
+    const nessuno = [annate[0], { leagueId: 20, teams: [{ id: 5, carriedFromTeamId: null }] }]
+    expect(dissolvedPairings(nessuno, null)).toBe(0)
+    expect(dissolvedPairings(nessuno, 10)).toBe(0)
+  })
+})
+
+describe('leagueYears', () => {
+  it('conta fino a uno e a zero', () => {
+    expect(leagueYears(0)).toBe('nessuna annata')
+    expect(leagueYears(1)).toBe('1 annata')
+    expect(leagueYears(2)).toBe('2 annate')
   })
 })

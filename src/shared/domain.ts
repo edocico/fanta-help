@@ -1859,3 +1859,137 @@ export function nextSeasonFor(installed: readonly string[], taken: readonly stri
   }
   return null
 }
+
+/* ------------------------------------------------------------ home groups */
+
+/**
+ * Una riga della Home: o una lega fuori serie, o una lega con le sue annate.
+ *
+ * `leagueIds` è dentro il gruppo e non un elenco di oggetti perché la Home ha
+ * già `league.list` in mano: duplicare qui le colonne di una lega vorrebbe dire
+ * due copie della stessa riga che possono divergere fra una query e l'altra.
+ */
+export type HomeGroup =
+  | { kind: 'league'; leagueId: number }
+  | { kind: 'series'; seriesId: number; name: string; leagueIds: number[] }
+
+/**
+ * L'elenco della Home, raggruppato per lega.
+ *
+ * Quattro regole, e ognuna è una scelta:
+ *
+ * 1. **Una lega senza serie resta una riga singola**, alla posizione che
+ *    `league.list` le dà — cioè l'ordine per ultimo tocco. È la promessa del §6
+ *    della spec: «identica a oggi».
+ * 2. **Un gruppo compare alla posizione della sua annata più recentemente
+ *    toccata**, cioè il minimo indice delle sue annate. Così la lega su cui si
+ *    sta lavorando resta in cima come ci restava la sua unica annata prima di
+ *    questa fase.
+ * 3. **Un gruppo senza annate compare per primo**, prima di ogni riga. Non è
+ *    estetica: è l'unico stato in cui l'utente ha qualcosa da fare e nessuna
+ *    riga che glielo ricordi, e in fondo all'elenco lo vedrebbe soltanto
+ *    scorrendo. Gli `at` negativi sono distinti fra loro, quindi conservano
+ *    l'ordine di `series.list`.
+ * 4. **Dentro un gruppo le annate vanno dalla più recente alla più vecchia**,
+ *    ordinate sul `seasonId`. Il confronto fra stringhe basta e non è un caso
+ *    fortunato: la forma è fissata a `\d{4}-\d{2}` da `league.create`, quindi
+ *    '2027-28' > '2026-27' lessicograficamente per ogni coppia che l'app può
+ *    scrivere.
+ *
+ * Un'annata che nomina una lega assente da `leagues` viene **scartata e il
+ * gruppo sopravvive**: le due query si aggiornano in due momenti, e per un
+ * fotogramma dopo un `league.delete` la serie cita ancora l'annata sparita.
+ * Buttare il gruppo intero farebbe lampeggiare via una lega che esiste.
+ */
+export function groupHome(
+  leagues: readonly { id: number }[],
+  series: readonly {
+    id: number
+    name: string
+    annate: readonly { leagueId: number; seasonId: string }[]
+  }[],
+): HomeGroup[] {
+  const position = new Map<number, number>()
+  leagues.forEach((l, i) => position.set(l.id, i))
+
+  const placed: { at: number; group: HomeGroup }[] = []
+  const grouped = new Set<number>()
+
+  series.forEach((s, i) => {
+    const annate = s.annate
+      .filter((a) => position.has(a.leagueId))
+      .slice()
+      .sort((a, b) => (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0))
+
+    for (const a of annate) grouped.add(a.leagueId)
+
+    placed.push({
+      at:
+        annate.length === 0
+          ? i - series.length // sempre negativo, quindi prima di ogni indice di `leagues`
+          : Math.min(...annate.map((a) => position.get(a.leagueId)!)),
+      group: {
+        kind: 'series',
+        seriesId: s.id,
+        name: s.name,
+        leagueIds: annate.map((a) => a.leagueId),
+      },
+    })
+  })
+
+  for (const l of leagues) {
+    if (grouped.has(l.id)) continue
+    placed.push({ at: position.get(l.id)!, group: { kind: 'league', leagueId: l.id } })
+  }
+
+  return placed.sort((a, b) => a.at - b.at).map((p) => p.group)
+}
+
+/**
+ * Quanti fili si sciolgono togliendo un'annata dalla sua lega — o cancellando
+ * la lega intera, che è lo stesso conto senza restrizione.
+ *
+ * `touching` è l'annata che se ne va, oppure `null` per «tutta la lega». Un
+ * filo è una riga di `team_lineage`, cioè **una squadra con un'antenata**, e la
+ * cancellazione avviene per `team_id`, che ne è la chiave primaria: quindi
+ * contare le squadre con `carriedFromTeamId` diverso da null conta esattamente
+ * le righe che spariranno, senza doppioni da scartare.
+ *
+ * Un filo tocca un'annata da due lati, e **quello in entrata è la metà che si
+ * dimentica**: la squadra del 2026-27 che discende da una del 2025-26 sparisce
+ * anche togliendo il 2025-26, dove non è scritta. È la stessa coppia di lati
+ * che `lineageOf` interroga con un `or`, e un conteggio che ne guardasse uno
+ * solo direbbe «non c'è niente da sciogliere» su una lega piena di fili.
+ *
+ * L'aritmetica è qui e non nel componente perché finisce dentro
+ * `DETACH_ANNATA` e `DELETE_SERIES`, che cambiano frase a zero e a uno: un
+ * numero sbagliato lì non è un numero sbagliato, è una conferma che descrive
+ * male ciò che sta per cancellare.
+ */
+export function dissolvedPairings(
+  annate: readonly {
+    leagueId: number
+    teams: readonly { id: number; carriedFromTeamId: number | null }[]
+  }[],
+  touching: number | null,
+): number {
+  const inside = new Set<number>()
+  if (touching !== null) {
+    for (const a of annate) {
+      if (a.leagueId !== touching) continue
+      for (const t of a.teams) inside.add(t.id)
+    }
+  }
+
+  let n = 0
+  for (const a of annate) {
+    for (const t of a.teams) {
+      if (t.carriedFromTeamId === null) continue
+      // In uscita: la squadra sta nell'annata che se ne va. In entrata: la sua
+      // antenata ci sta. `touching === null` è la lega intera, e allora ogni
+      // filo se ne va comunque.
+      if (touching === null || a.leagueId === touching || inside.has(t.carriedFromTeamId)) n += 1
+    }
+  }
+  return n
+}

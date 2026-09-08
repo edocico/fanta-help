@@ -148,6 +148,12 @@ Quando un import riesce, il titolo e le altre strade spariscono e resta solo il 
 
 Elenco delle leghe come righe, non card. Per ognuna: nome, stagione, modalità, numero di squadre, stato, e una barra di avanzamento degli slot assegnati se l'asta è in corso.
 
+**Raggruppato per lega.** Una lega che dura più annate è un'intestazione — nome e quante annate — seguita da una riga per annata, dalla più recente alla più vecchia, e in quelle righe la prima colonna porta l'anno invece del nome, che sta già sopra. Un'annata che non appartiene a nessuna lega pluriennale resta una riga singola, identica a prima. Una lega ancora senza annate compare per prima: è l'unico stato in cui c'è qualcosa da fare e nessuna riga che lo ricordi.
+
+**Una riga porta dove c'è qualcosa da leggere.** Un'annata cristallizzata apre il Resoconto e non Squadre: è il quarto confronto — arrivare alle rose di un'annata passata — e non costa niente, perché ogni annata chiusa si apriva già.
+
+**Ogni riga ha un menu, e il menu disfa.** Sull'annata: toglierla dalla sua lega, o metterla in una. Sull'intestazione: rinominare la lega, o cancellarla — che toglie il raggruppamento e lascia le annate dov'erano. Le due che sciolgono dei fili fra le squadre lo dicono prima e li contano.
+
 Stato vuoto: "Nessuna lega. Creane una per iniziare a preparare l'asta." e il bottone.
 
 ### 4.3 Wizard di creazione lega
@@ -482,6 +488,10 @@ Un'app usata una sera all'anno passa molto tempo vuota. Ogni schermata vuota dic
 | Piani | "Nessun piano. Costruisci una rosa ipotetica per capire quanto ti serve per reparto." |
 | Squadre | "Aggiungi le squadre che partecipano all'asta." |
 | Cronologia | "Nessuna operazione ancora." |
+| Lega senza annate | "Nessuna annata. Dal menu di un'annata, scegli «Metti in una lega»." |
+| Lega con una sola annata | "Il confronto comincia dalla seconda annata — la apre «Continua l'anno prossimo»." |
+
+Le due righe della lega non portano il numero perché ce l'ha già l'intestazione sopra di loro, che conta fino a uno e a zero: «nessuna annata», «1 annata», «3 annate». Ripeterlo nella riga sotto sarebbe una balbuzie. E la seconda delle due non è uno stato *vuoto* — un'annata c'è: è il secondo termine del confronto che manca, e sono due cose diverse da dire.
 
 Una sola eccezione, ed è deliberata: lo **storico assente** di un giocatore. Lì non c'è nessuna azione da proporre, perché non ha giocato, e un invito inventato sarebbe peggio del silenzio. Quella riga constata: *"Nessuna presenza nelle stagioni disponibili (2023-24 → 2025-26)."* La finestra si nomina, e le stagioni si leggono da quelle presenti in `player_season_stat` invece di essere scritte a mano. Non si dice "esordiente": sarebbe spesso falso, perché molti di quei giocatori arrivano dall'estero o dalla Serie B.
 

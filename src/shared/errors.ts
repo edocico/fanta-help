@@ -92,6 +92,24 @@ export function teams(n: number): string {
   return n === 1 ? '1 squadra' : `${n} squadre`
 }
 
+/**
+ * «nessuna annata» / «1 annata» / «N annate».
+ *
+ * L'identificatore è in inglese come vuole la convenzione, e non può chiamarsi
+ * `seasons`: in quest'app «stagione» è il listone (`season`, `2026-27`), mentre
+ * a schermo un anno di lega si chiama **annata** — la divergenza è quella del §8
+ * della spec, deliberata.
+ *
+ * Lo zero non è difensivo, ma non arriva da dove sembra: `series.detach` non
+ * lascia mai un contenitore vuoto, perché `dropIfEmpty` se lo porta via. Arriva
+ * da `series.create` senza `adopt`, che fa un contenitore vuoto perché
+ * qualcuno l'ha chiesto. L'uno è il caso normale il giorno che si comincia —
+ * «1 annate» sarebbe la prima cosa che si legge aprendo l'app.
+ */
+export function leagueYears(n: number): string {
+  return n === 0 ? 'nessuna annata' : n === 1 ? '1 annata' : `${n} annate`
+}
+
 export function versions(n: number): string {
   // Lo zero è raggiungibile, contro il primo sospetto: una lega con lo stesso
   // uuid può non essere mai stata cristallizzata *qui* — un backup ripristinato,

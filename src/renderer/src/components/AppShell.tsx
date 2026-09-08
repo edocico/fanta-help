@@ -115,9 +115,14 @@ function LeaguePicker({ leagues }: { leagues: LeagueSummary[] }): JSX.Element {
         aria-label="lega attiva"
       >
         {leagues.length === 0 && <option value="">nessuna lega</option>}
+        {/* Nome e annata, sempre. Dalla fase multi-annata due righe di
+            `league.list` possono avere lo stesso nome — sono due anni della
+            stessa lega — e senza l'anno il menu offrirebbe due voci identiche.
+            `seasonId` e non `seasonLabel`: la barra è larga `w-52` e il `select`
+            tronca, quindi «Serie A 2026/27» si mangerebbe il nome. */}
         {leagues.map((l) => (
           <option key={l.id} value={l.id}>
-            {l.name}
+            {l.name} · {l.seasonId}
           </option>
         ))}
       </select>
