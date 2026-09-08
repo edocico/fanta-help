@@ -11248,6 +11248,10 @@ oggi non è garantita stare sopra quella base.** Il Passo 6 è quello.
 - Modify: `docs/02-flussi-e-schermate.md:454` e `:469` — la portata di `Ctrl/Cmd+Z`
 - Test: **nessun file nuovo.** Il guardrail del `CLAUDE.md` tiene il database fuori da Vitest e qui non c'è nessuna aritmetica nuova da isolare in `domain.ts`: la decisione è «quale riga è l'ultima» dentro una transazione. La verifica è `npm run typecheck`, `npm test` in regressione, e l'harness del Passo 8 eseguito **nei due versi**.
 
+*(I numeri di riga sono quelli di `main` prima di questa fase. I task che ti precedono hanno già
+allungato alcuni di questi file: ancorati al **contenuto** citato, non alla riga, e se non combacia
+cerca la stringa invece di contare.)*
+
 **Interfaces:**
 
 *Consumes*
@@ -12198,6 +12202,10 @@ stampa i numeri giusti anche col codice rotto.
 - Test: `src/shared/domain.test.ts`
 - Temporanei, non committati: due harness e un TSV di mutazioni sotto `$(mktemp -d)`
 
+*(I numeri di riga sono quelli di `main` prima di questa fase. I task che ti precedono hanno già
+allungato alcuni di questi file: ancorati al **contenuto** citato, non alla riga, e se non combacia
+cerca la stringa invece di contare.)*
+
 **Interfacce:**
 - Consuma:
   - `player.arrivedAt` — la colonna `arrived_at integer DEFAULT 0 NOT NULL` che la migrazione
@@ -12226,6 +12234,15 @@ stampa i numeri giusti anche col codice rotto.
 ---
 
 - [ ] **Passo 1: la colonna esiste? (senza, questo task non parte)**
+
+```bash
+npm test 2>&1 | grep -E '^ *(Test Files|Tests) '
+```
+
+Segna il numero dei test: chiamalo **N**. Non è 464 — quello è il totale di `main` prima della
+fase, e i task che ti precedono ne hanno già aggiunti. Un totale **sotto N** in qualunque passo di
+questo task non è una prova andata male: è una prova non eseguita.
+
 
 ```bash
 grep -n "arrivedAt" src/main/db/schema.ts
@@ -16658,7 +16675,7 @@ componente riusato da un'altra fase. È la trappola che ha colpito T16, e qui è
 selezionabile**). Il Passo 8 le censisce tutte e cinque prima di toccarne una.
 
 **Files:**
-- Modifica: `src/shared/errors.ts` — `freePlayers`, accanto a `pairings` (che finisce a `:193`), e due voci dentro `notices` (che va da `:616` a `:881`)
+- Modifica: `src/shared/errors.ts` — `freePlayers`, accanto a `pairings` (che finisce a `:193`), e tre voci dentro `notices` (che va da `:616` a `:881`)
 - Modifica: `src/shared/errors.test.ts` — un `describe` nuovo in fondo
 - Modifica: `src/shared/snapshot.ts` — `SnapshotReport` (`:237-242`) e la coda di `snapshotReport` (`:310-318`)
 - Modifica: `src/shared/snapshot.test.ts` — tre `it` in fondo al `describe('i numeri del resoconto, documento 2 §4.11', …)`
@@ -16677,6 +16694,10 @@ selezionabile**). Il Passo 8 le censisce tutte e cinque prima di toccarne una.
 - Modifica: `docs/06-testing.md` §5 (come si prova un servizio con una finestra e tre fasi)
 - Modifica: `CLAUDE.md` — tre righe nuove nella tabella delle trappole
 - Test: nessun file nuovo. Le prove di questo task sono **due** casi in `errors.test.ts`, **tre** in `snapshot.test.ts`, e le misure nell'app in esecuzione del Passo 21 — perché il resto è interfaccia, e il `CLAUDE.md` dice «niente test sull'interfaccia in v1».
+
+*(I numeri di riga sono quelli di `main` prima di questa fase. I task che ti precedono hanno già
+allungato alcuni di questi file: ancorati al **contenuto** citato, non alla riga, e se non combacia
+cerca la stringa invece di contare.)*
 
 **Interfaces:**
 
