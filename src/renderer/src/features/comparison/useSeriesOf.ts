@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { call } from '@/lib/ipc'
+import { seriesOf } from '@/features/leagues/pairing'
 import type { LeagueSeries } from '@shared/types'
 
 /**
@@ -25,9 +26,6 @@ export function useSeriesOf(leagueId: number): {
     queryFn: () => call('series.list'),
     enabled: Number.isInteger(leagueId),
   })
-  const series = useMemo(
-    () => q.data?.find((s) => s.annate.some((a) => a.leagueId === leagueId)) ?? null,
-    [q.data, leagueId],
-  )
+  const series = useMemo(() => seriesOf(q.data ?? [], leagueId), [q.data, leagueId])
   return { isPending: q.isPending, isError: q.isError, series }
 }

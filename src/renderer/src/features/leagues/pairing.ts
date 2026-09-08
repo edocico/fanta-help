@@ -47,8 +47,11 @@ export type Ancestor = {
 export type Candidate = Ancestor & {
   /**
    * Il nome della squadra che la porta già, o null se è libera. Invariante 20:
-   * una squadra è antenata di al più una squadra, e il conto si fa su **tutte**
-   * le annate della lega, non solo su questa.
+   * una squadra è antenata di al più una squadra — ma il conto qui si fa solo
+   * su questa annata e sulle precedenti già caricate (`earlier`), non su tutte
+   * le annate della lega: un'antenata già presa da una squadra di un'annata
+   * **successiva** può comparire libera. È cortesia, non la regola — il
+   * servizio rifiuta comunque con `CARRY_ANCESTOR_TAKEN`.
    */
   takenBy: string | null
 }
