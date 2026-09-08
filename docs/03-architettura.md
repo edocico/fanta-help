@@ -314,6 +314,8 @@ mentre l'asta è aperta. Le due intestazioni di colonna lo dicono con due parole
 
 **Le transizioni di stato hanno canali propri.** `auction.start` e `auction.close` non sono un `league.setStatus` generico, perché ognuna porta effetti collaterali diversi: la prima blocca il regolamento e il reimport del listone, la seconda calcola le anomalie e apre la revisione. Un canale generico li nasconderebbe dietro un aggiornamento di campo.
 
+**Gli otto canali dei gesti della lega multi-annata vengono in coppie**, perché ogni gesto è rifattibile: `series.create`/`series.delete`, `series.attach`/`series.detach`, `team.pair`/`team.unpair`, più `series.rename` e `series.list` che non hanno inverso. I tre di lettura — `series.priceHistory`, `series.spending`, `series.rebuys` — non ne hanno perché non scrivono. `series.delete` e `series.detach` non sono innocui: entrambi possono lasciare in piedi fili fra annate che non appartengono più alla stessa lega, cioè rendere **falsa a posteriori** l'invariante 19. Li sciolgono nella stessa transazione, e li contano nella conferma.
+
 `auction.assign` e `auction.undo` restituiscono l'intero stato d'asta aggiornato, non solo la riga toccata. Costa qualche kilobyte e toglie di mezzo una categoria di bug da stato disallineato.
 
 ---
