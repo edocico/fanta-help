@@ -127,11 +127,14 @@ export function getWindow(on: Reader, leagueId: number): RepairWindow | null {
 /**
  * Quanti svincoli, e quanti crediti sono tornati indietro.
  *
- * Una `select` sola per due numeri che quattro chiamanti chiedono insieme: le
- * due guardie di questo file, la conferma del gesto 7 e l'intestazione della
- * schermata degli svincoli. La somma passa da `sql` invece che da `sum()` di
- * Drizzle perché quest'ultima risponde una **stringa**, e il numero che esce di
- * qui finisce dentro una frase che conta.
+ * Una `select` sola per due numeri che tre chiamanti chiedono insieme, tutti in
+ * questo file: le due guardie (`updateWindow`, `cancelWindow`) e la chiusura
+ * degli svincoli (`closeReleases`), che logga il totale invece di ricalcolarlo.
+ * La lavagna degli svincoli e la schermata che stampa i totali non la chiamano:
+ * sommano da sole le righe che hanno già letto, e leggono i totali dal
+ * contratto — è il Task 6 a farlo, non questo file. La somma passa da `sql`
+ * invece che da `sum()` di Drizzle perché quest'ultima risponde una
+ * **stringa**, e il numero che esce di qui finisce dentro una frase che conta.
  *
  * `sum()` su zero righe risponde `NULL`, non `0`: il `?? 0` è per l'unico caso
  * in cui questa funzione viene chiamata di sicuro, cioè il primo.
@@ -222,9 +225,10 @@ export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: strin
         .where(eq(purchase.leagueId, input.leagueId))
         .get()?.n ?? 0
 
-    // `.returning()` e non una rilettura: è la forma di `createLeague`
-    // (`league.ts:310-324`), con tutte le colonne perché il chiamante vuole la
-    // finestra intera e non il suo id.
+    // `.returning()` e non una rilettura: è la forma di `createLeague` in
+    // `league.ts`, che la usa per il solo id dopo l'insert della lega. Qui con
+    // tutte le colonne, perché il chiamante vuole la finestra intera e non il
+    // suo id.
     const created = tx
       .insert(repairWindow)
       .values({
@@ -276,6 +280,15 @@ export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: strin
  * Arriva solo quello che cambia, e quello che non arriva resta com'era: il `??`
  * legge la riga vecchia invece di un default, o cambiare una politica sola
  * riporterebbe le altre due al valore di fabbrica.
+ *
+ * `rules` e `changed` non sono lo stesso oggetto **apposta**. `rules` è ciò che
+ * l'`UPDATE` scrive: sempre tutti e tre i campi, perché la riga deve restare
+ * coerente. `changed` è ciò che il registro racconta: solo i campi che sono
+ * arrivati in `input`, perché il commento di `contracts.ts` sopra
+ * `repair.update` lo dice per esteso — un canale che accetta l'oggetto intero
+ * «riscriverebbe anche quello che nessuno ha toccato, e la riga di registro
+ * direbbe che sono cambiate tre cose ogni volta». Passare `rules` al posto di
+ * `changed` sarebbe esattamente quel difetto.
  */
 export function updateWindow(
   input: Input<'repair.update'>,
@@ -300,7 +313,15 @@ export function updateWindow(
     tx.update(repairWindow).set(rules).where(eq(repairWindow.id, win.id)).run()
     tx.update(league).set({ updatedAt: now }).where(eq(league.id, win.leagueId)).run()
 
-    log(tx, win.leagueId, 'review', 'repair.update', rules, actorUuid)
+    const changed: Partial<typeof rules> = {}
+    if (input.minBid !== undefined) changed.minBid = input.minBid
+    if (input.refundStillInSerieA !== undefined) {
+      changed.refundStillInSerieA = input.refundStillInSerieA
+    }
+    if (input.refundGoneFromSerieA !== undefined) {
+      changed.refundGoneFromSerieA = input.refundGoneFromSerieA
+    }
+    log(tx, win.leagueId, 'review', 'repair.update', changed, actorUuid)
 
     return toWindow(requireWindow(tx, win.id))
   })
@@ -316,6 +337,14 @@ export function updateWindow(
  * dell'import — una finestra aperta da `closed` la riporta a `closed`, e da lì
  * il listone di gennaio si importa — mentre una aperta da `review` non lo apre:
  * l'annata torna in `review` e `DATASET_LOCKED` resta.
+ *
+ * **Vero nello stato finale, non ancora oggi.** «Non si scrive nient'altro» è
+ * lo stato che questa fase disegna, e a renderlo vero è una guardia che qui non
+ * esiste ancora: `PURCHASE_LOCKED_BY_REPAIR`, che il Task 9 scrive per rifiutare
+ * le modifiche agli acquisti mentre la finestra è aperta. Finché quel codice non
+ * arriva, un acquisto di settembre modificato durante la fase `release` non
+ * viene impedito da questo file, e l'esattezza qui sopra vale solo a patto che
+ * nessuno lo faccia.
  *
  * Il registro dice `review` come fase anche quando lo stato che si sta
  * rimettendo è `closed`, e non è un errore: la fase è quella in cui il gesto è

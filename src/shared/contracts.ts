@@ -1613,8 +1613,8 @@ export const contracts = {
    * `void` e non la finestra, che non esiste più. Chi ha chiamato ricarica
    * l'annata, che è l'unica cosa rimasta da guardare — e il suo stato può essere
    * cambiato, perché una finestra aperta da `closed` ce la riporta. Il precedente
-   * della firma è `snapshot.reopen` (`:1468`), che risponde `void` per la stessa
-   * ragione.
+   * della firma è `snapshot.reopen` in questo stesso file, che risponde `void`
+   * per la stessa ragione.
    */
   'repair.cancel': {
     input: z.object({ windowId: z.number().int() }),
