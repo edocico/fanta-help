@@ -187,7 +187,7 @@ function priceOf(t: number, role: Role, slot: number): number {
  *                      has a neighbour that says «svincolati 1» and one «0»
  *   team 8, A slot 2 →  37
  *
- * Seven rows over five teams. Available in the database: 2 P, 7 D, 6 C, 9 A
+ * Seven rows over six teams. Available in the database: 2 P, 7 D, 6 C, 9 A
  * delisted in 2026-27, so the four counts are all within reach.
  */
 const GONE_SLOTS: { team: number; role: Role; slot: number }[] = [
@@ -204,16 +204,30 @@ const GONE_SLOTS: { team: number; role: Role; slot: number }[] = [
 
 type Args = { dest: string; from: string; keepLocked: boolean; check: boolean }
 
+// An unrecognised argument used to be ignored, and the fall-through was
+// destructive: `--chek` (typo) took the seed path and `rmSync`s the fixture,
+// with no message — right after the manual GUI re-import of Passo 8, that
+// silently destroys the state being inspected. Every branch throws by name now,
+// `--dest`/`--from` included when they are missing the value they require.
 function parseArgs(argv: string[]): Args {
   let dest = join(tmpdir(), 'fanta-help-riparazione')
   let from = join(homedir(), '.config', 'Fanta Help (dev)')
   let keepLocked = false
   let check = false
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--dest' && argv[i + 1]) dest = expandHome(argv[(i += 1)])
-    else if (argv[i] === '--from' && argv[i + 1]) from = expandHome(argv[(i += 1)])
-    else if (argv[i] === '--keep-locked') keepLocked = true
-    else if (argv[i] === '--check') check = true
+    if (argv[i] === '--dest') {
+      if (argv[i + 1] === undefined) throw new Error('--dest vuole un percorso dopo di sé.')
+      dest = expandHome(argv[(i += 1)])
+    } else if (argv[i] === '--from') {
+      if (argv[i + 1] === undefined) throw new Error('--from vuole un percorso dopo di sé.')
+      from = expandHome(argv[(i += 1)])
+    } else if (argv[i] === '--keep-locked') {
+      keepLocked = true
+    } else if (argv[i] === '--check') {
+      check = true
+    } else {
+      throw new Error(`Argomento non riconosciuto: ${argv[i]}. Attesi --dest, --from, --keep-locked, --check.`)
+    }
   }
   return { dest: resolve(dest), from: resolve(from), keepLocked, check }
 }
@@ -339,12 +353,14 @@ function seed(db: DatabaseSync, keepLocked: boolean): { leagueId: number; unlock
       alive[role] = playersOf(db, role, false, wantAlive)
       if (gone[role].length < wantGone) {
         throw new Error(
-          `Solo ${gone[role].length} ${role} fuori dal listone ${SEASON}: ne servono ${wantGone}. ` +
+          `Solo ${gone[role].length} ${role} fuori dal listone ${SEASON}: ne ${wantGone === 1 ? 'serve' : 'servono'} ${wantGone}. ` +
             'Il fissato ha bisogno di giocatori con delisted_at in rosa: senza, la schermata degli svincoli non propone niente.',
         )
       }
       if (alive[role].length < wantAlive) {
-        throw new Error(`Solo ${alive[role].length} ${role} vivi nel listone ${SEASON}: ne servono ${wantAlive}.`)
+        throw new Error(
+          `Solo ${alive[role].length} ${role} vivi nel listone ${SEASON}: ne ${wantAlive === 1 ? 'serve' : 'servono'} ${wantAlive}.`,
+        )
       }
     }
 
@@ -352,6 +368,19 @@ function seed(db: DatabaseSync, keepLocked: boolean): { leagueId: number; unlock
     for (const [i, g] of GONE_SLOTS.entries()) {
       const used = GONE_SLOTS.slice(0, i).filter((x) => x.role === g.role).length
       forced.set(`${g.team}:${g.role}:${g.slot}`, gone[g.role][used])
+    }
+    // Two rows of `GONE_SLOTS` sharing a team:role:slot key collapse into one
+    // `Map` entry here, silently: `wantAlive` below still sizes its pool for
+    // the array's nominal count, one player short of what the assignment loop
+    // below will actually ask for, and that shortfall is what turns into
+    // `Cannot read properties of undefined (reading 'id')` — a crash that
+    // names no slot and reads as this script's own bug, not the data's.
+    // Caught here, before that loop runs, with a message that names the gap.
+    if (forced.size !== GONE_SLOTS.length) {
+      throw new Error(
+        `GONE_SLOTS ha ${GONE_SLOTS.length} righe ma solo ${forced.size} team:role:slot distinti: ` +
+          'due righe puntano alla stessa casella e una si perde in silenzio.',
+      )
     }
 
     const cursor: Record<Role, number> = { P: 0, D: 0, C: 0, A: 0 }
@@ -514,8 +543,8 @@ function verify(db: DatabaseSync, leagueId: number): Report {
     politiche — è la malattia di «Prova del giro», ed è la ragione per cui questo
     fissato esiste — mentre «due righe con la stessa cifra» descrive lo stesso
     guasto da più lontano. Messo dopo, il primo non scatterebbe mai: venticinque
-    prezzi distinti hanno per forza un massimo ≥ 24, e `refundOf(24, …)` dà 24 e
-    12. Sarebbe la guardia irraggiungibile per costruzione del `CLAUDE.md`.
+    prezzi distinti hanno per forza un massimo ≥ 25, e `refundOf(25, …)` dà 25 e
+    13. Sarebbe la guardia irraggiungibile per costruzione del `CLAUDE.md`.
   */
   const prices = db
     .prepare('select price from purchase where league_id = ?')
@@ -532,6 +561,14 @@ function verify(db: DatabaseSync, leagueId: number): Report {
     throw new Error(
       `Il prezzo più alto è ${max}, pari: metà di un numero pari è una divisione esatta, e ` +
         "l'arrotondamento «al più vicino» della risposta 4 non si vede su nessuna schermata.",
+    )
+  }
+  // The docblock promises «a unique maximum» (line 51): a second team paying the
+  // same top price would still pass every check above it, refundOf included.
+  const maxOccurrences = prices.filter((p) => p === max).length
+  if (maxOccurrences !== 1) {
+    throw new Error(
+      `Il prezzo più alto ${max} compare ${maxOccurrences} volte, non una sola: non è più un massimo unico.`,
     )
   }
   if (!prices.some((p) => p >= 100)) throw new Error('Nessun prezzo a tre cifre: le larghezze delle colonne non sono osservabili.')
@@ -557,6 +594,16 @@ function verify(db: DatabaseSync, leagueId: number): Report {
       .get<{ n: number }>(leagueId)?.n ?? 0
   if (goneInRoster === 0) {
     throw new Error('Nessun giocatore in rosa è fuori dal listone: la schermata degli svincoli non propone niente.')
+  }
+  // Stricter than the check above: non-zero is not the same as exactly the
+  // seven forced rows of `GONE_SLOTS`. A forced assignment that silently
+  // missed its slot, or a delisted player that slipped into the `alive` pool,
+  // would still pass the `=== 0` guard above and be caught only here.
+  if (goneInRoster !== GONE_SLOTS.length) {
+    throw new Error(
+      `${goneInRoster} in rosa fuori dal listone contro ${GONE_SLOTS.length} righe in GONE_SLOTS: ` +
+        'non tutte le righe forzate sono arrivate in una rosa, o ne è arrivata una in più.',
+    )
   }
 
   // The stored file re-hashed. If this disagrees, what was written is not what
@@ -627,8 +674,9 @@ function check(db: DatabaseSync): void {
     console.log(`  arrivi (arrived_at > 0): ${arrivals}`)
     if (arrivals === 0) {
       console.log(
-        "  ZERO. Se il listone di gennaio è stato importato, è il difetto del §4: `arrivedAt` messo\n" +
-          '  nei soli `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.',
+        '  ZERO. Se il listone di gennaio è stato importato, due cause possibili: la colonna non è\n' +
+          '  ancora scritta da nessuna parte, oppure è il difetto del §4 — `arrivedAt` messo nei soli\n' +
+          '  `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.',
       )
     }
   }

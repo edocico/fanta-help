@@ -3449,7 +3449,7 @@ Cinque cose da guardare, e sono le cinque ragioni per cui questo fissato esiste:
 | acquisti | **250** | rose piene: `callRound` dà `current: null` ovunque, e il buco che si apre svincolando è l'unico buco |
 | prezzi distinti dentro ogni squadra | **25 su 25** | uno scambio fra due righe della stessa rosa è visibile |
 | il più alto | **145**, unico e dispari | `metà di 145 fa 73` — `Math.round(72.5)`, cioè l'arrotondamento «al più vicino» della risposta 4 che atterra su un mezzo. È la cifra che il dialogo del gesto 3 mostra come esempio |
-| in rosa e fuori dal listone | **7** su cinque squadre | la schermata degli svincoli ha qualcosa da proporre, e «Gambe Grosse» ne ha **due**, così accanto a «svincolati 2» ci sono un «1» e otto «0» |
+| in rosa e fuori dal listone | **7** su sei squadre | la schermata degli svincoli ha qualcosa da proporre, e «Gambe Grosse» ne ha **due**, così accanto a «svincolati 2» ci sono cinque «1» e quattro «0» |
 
 L'ultima riga dirà **`0004_league_series, 0005_repair_window`** appena la `0005` è nel journal, cioè dopo il task della migrazione. Se dice solo la `0004`, quel task non è atterrato — non è un guasto di questo script.
 
