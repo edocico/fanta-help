@@ -26,6 +26,7 @@
     "dataset:verify-ids": "tsx tools/dataset/verify-ids.ts",
     "dataset:build": "tsx tools/dataset/build.ts",
     "fixture:multi-annata": "tsx tools/fixtures/multi-annata.ts",
+    "fixture:riparazione": "tsx tools/fixtures/riparazione.ts",
     "release:bump": "tsx tools/release/bump.ts",
     "release:note": "tsx tools/release/notes.ts",
     "build": "npm run typecheck && electron-vite build",
