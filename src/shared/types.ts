@@ -72,3 +72,14 @@ export type UnpairedTeam = SeriesSpending['unpaired'][number]
 /** I giocatori ricomprati, spec §7 confronto 2. */
 export type SeriesRebuys = Output<'series.rebuys'>
 export type RebuyLine = SeriesRebuys['rows'][number]
+
+/**
+ * La finestra di riparazione di gennaio, Fase 10.
+ *
+ * Derivata dal contratto come tutto il resto di questo file: se il canale cambia
+ * forma, TypeScript si rompe dai due lati nello stesso momento. `repair.get`
+ * risponde null per un'annata che non ha nessuna riparazione — che sono quasi
+ * tutte — e ogni schermata quel caso l'ha già trattato, quindi il tipo che gira
+ * è quello non nullo.
+ */
+export type RepairWindow = NonNullable<Output<'repair.get'>>

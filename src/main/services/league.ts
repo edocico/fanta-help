@@ -9,11 +9,20 @@ import {
   teamListEditable,
   totalSlots,
   type ClassicRole,
+  type RepairPhase,
 } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { LeagueDetail, LeagueSummary } from '@shared/types'
 import type { Db } from '../db/client'
-import { fantaTeam, league, leagueSlot, purchase, season, teamLineage } from '../db/schema'
+import {
+  fantaTeam,
+  league,
+  leagueSlot,
+  purchase,
+  repairWindow,
+  season,
+  teamLineage,
+} from '../db/schema'
 
 /**
  * Leagues and their teams, T11.
@@ -80,10 +89,15 @@ function teamsOf(on: Reader, leagueId: number): LeagueDetail['teams'] {
 /**
  * The whole league, which is what every mutation answers with.
  *
- * Reading it back costs four small queries and removes a class of bug: a reorder
+ * Reading it back costs five small queries and removes a class of bug: a reorder
  * moves every row, a deletion renumbers the ones after it, and adding a team
  * changes what the coherence check says. A renderer patching its own copy from
  * the shape of the request would drift from the database on the first refusal.
+ *
+ * Every mutation of this file — `createLeague`, `updateLeague`, `createTeam`,
+ * `updateTeam`, `deleteTeam`, `reorderTeams` — and the two of `lineage.ts` end by
+ * calling this, so `repairPhase` is read here once and every one of them carries
+ * it without touching a single caller.
  */
 export function readLeague(on: Reader, id: number): LeagueDetail | null {
   const row = on
@@ -98,6 +112,12 @@ export function readLeague(on: Reader, id: number): LeagueDetail | null {
   const slots = slotsOf(on, id)
   const filled =
     on.select({ n: count() }).from(purchase).where(eq(purchase.leagueId, id)).get()?.n ?? 0
+  const repairPhase =
+    on
+      .select({ phase: repairWindow.phase })
+      .from(repairWindow)
+      .where(eq(repairWindow.leagueId, id))
+      .get()?.phase ?? null
 
   return {
     id: row.league.id,
@@ -119,6 +139,7 @@ export function readLeague(on: Reader, id: number): LeagueDetail | null {
     teams,
     createdAt: row.league.createdAt,
     updatedAt: row.league.updatedAt,
+    repairPhase,
   }
 }
 
@@ -159,6 +180,25 @@ export function listLeagues(db: Db): LeagueSummary[] {
     filled.set(row.leagueId, row.n)
   }
 
+  /*
+    La fase della riparazione, spec §6 gesto 4.
+
+    Una `Map` come le tre qui sopra, e **senza `groupBy`**: quello serve dove più
+    righe cadono sulla stessa lega, e `idx_repair_league` è UNIQUE su `league_id`,
+    quindi ce n'è al più una — un `groupBy` senza niente da aggregare direbbe al
+    prossimo lettore che ce ne possono essere due. Un `leftJoin` sulla query
+    principale sarebbe altrettanto corretto per la stessa ragione, ma le altre tre
+    grandezze derivate di questa funzione arrivano così, e una quarta scritta in
+    un altro modo è la differenza che qualcuno dovrà spiegarsi.
+  */
+  const phases = new Map<number, RepairPhase>()
+  for (const row of db
+    .select({ leagueId: repairWindow.leagueId, phase: repairWindow.phase })
+    .from(repairWindow)
+    .all()) {
+    phases.set(row.leagueId, row.phase)
+  }
+
   return rows.map(({ league: l, seasonLabel }) => {
     const teamCount = teamCounts.get(l.id) ?? 0
     return {
@@ -176,6 +216,7 @@ export function listLeagues(db: Db): LeagueSummary[] {
       slotsTotal: teamCount * (slotTotals.get(l.id) ?? 0),
       slotsFilled: filled.get(l.id) ?? 0,
       updatedAt: l.updatedAt,
+      repairPhase: phases.get(l.id) ?? null,
     }
   })
 }

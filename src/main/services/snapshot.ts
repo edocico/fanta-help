@@ -21,6 +21,7 @@ import {
   leagueSnapshot,
   player,
   purchase,
+  repairWindow,
   serieATeam,
 } from '../db/schema'
 
@@ -35,6 +36,9 @@ import {
  */
 
 type Reader = Pick<Db, 'select'>
+
+/** Quel che serve a scrivere una riapertura: la riga della lega, e il registro. */
+type Writer = Pick<Db, 'select' | 'insert' | 'update'>
 
 /* --------------------------------------------------------------- lettura */
 
@@ -216,6 +220,27 @@ export function crystallise(
     if (frozen(row.status)) raise('LEAGUE_FROZEN')
     if (!canTransition(row.status, 'closed')) raise('NOT_IN_REVIEW')
 
+    /*
+      Invariante 32: non si fotografa una riparazione a metà.
+
+      Il terzo controllo accanto ai due che c'erano, e nello stesso posto per la
+      stessa ragione: sono le tre domande sullo *stato* dell'annata, e vengono
+      tutte prima che `buildContent` legga qualunque cosa. Una fotografia scattata
+      in fase `release` mostrerebbe le rose senza i giocatori appena svincolati e
+      senza quelli non ancora ricomprati, e sarebbe l'unica cosa che questa
+      applicazione produce e non può più correggere.
+
+      Una `select` diretta e non `windowOf` di `repair.ts`: quel file importa
+      `reopenInto` da qui, e chiamarlo da qui chiuderebbe il cerchio fra i due
+      moduli per leggere una colonna.
+    */
+    const repair = tx
+      .select({ phase: repairWindow.phase })
+      .from(repairWindow)
+      .where(eq(repairWindow.leagueId, input.leagueId))
+      .get()
+    if (repair && repair.phase !== 'done') raise('REPAIR_NOT_CLOSED')
+
     const content = buildContent(tx, input.leagueId)
 
     /**
@@ -296,6 +321,36 @@ export function crystallise(
 }
 
 /**
+ * La scrittura di «Riapri per modifiche», senza la sua guardia e senza la sua
+ * transazione.
+ *
+ * Esiste perché ha due chiamanti: `reopen` qui sotto, e `openWindow` in
+ * `repair.ts`, che porta `closed → review` dentro la transazione che apre la
+ * finestra di riparazione. Le condizioni per farlo sono diverse — la prima
+ * pretende `closed`, la seconda accetta anche `review` e allora non chiama
+ * niente — ma la scrittura è la stessa, e due copie farebbero sparire dal
+ * registro, il giorno che una sola cambia, la riga che dice quando gli acquisti
+ * di quell'annata sono tornati scrivibili. L'invariante 13 la pretende.
+ *
+ * Prende `now` invece di leggerlo: chi apre una riparazione timbra la lega, la
+ * finestra e il registro nello stesso istante, e due `Date.now()` a un
+ * millisecondo di distanza sarebbero due istanti diversi in un file che si
+ * legge per ricostruire un ordine.
+ */
+export function reopenInto(on: Writer, leagueId: number, actorUuid: string, now: number): void {
+  on.update(league).set({ status: 'review', updatedAt: now }).where(eq(league.id, leagueId)).run()
+
+  const last = on
+    .select({ version: leagueSnapshot.version })
+    .from(leagueSnapshot)
+    .where(eq(leagueSnapshot.leagueId, leagueId))
+    .orderBy(desc(leagueSnapshot.version))
+    .get()
+
+  log(on, leagueId, 'review', 'league.reopen', { from: last?.version ?? null }, actorUuid)
+}
+
+/**
  * «Riapri per modifiche», §4.11: riporta in revisione.
  *
  * L'invariante 13 la chiama «l'unica transizione» consentita a lega
@@ -313,18 +368,6 @@ export function reopen(input: Input<'snapshot.reopen'>, db: Db, actorUuid: strin
     if (!row) raise('LEAGUE_MISSING')
     if (row.status !== 'closed') raise('NOT_CRYSTALLISED')
 
-    tx.update(league)
-      .set({ status: 'review', updatedAt: Date.now() })
-      .where(eq(league.id, input.leagueId))
-      .run()
-
-    const last = tx
-      .select({ version: leagueSnapshot.version })
-      .from(leagueSnapshot)
-      .where(eq(leagueSnapshot.leagueId, input.leagueId))
-      .orderBy(desc(leagueSnapshot.version))
-      .get()
-
-    log(tx, input.leagueId, 'review', 'league.reopen', { from: last?.version ?? null }, actorUuid)
+    reopenInto(tx, input.leagueId, actorUuid, Date.now())
   })
 }

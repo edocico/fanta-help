@@ -46,6 +46,14 @@ import {
   listSeries,
   renameSeries,
 } from '../services/series'
+import {
+  cancelWindow,
+  closeReleases,
+  closeWindow,
+  getWindow,
+  openWindow,
+  updateWindow,
+} from '../services/repair'
 import { importFolder, previewFolder } from '../services/folder-import'
 import { importListone, previewListone } from '../services/listone-import'
 import {
@@ -296,6 +304,20 @@ export const handlers: HandlerMap = {
   },
   'snapshot.preview': (input, ctx) => previewSnapshot(input, io(ctx)),
   'snapshot.import': (input, ctx) => importSnapshot(input, io(ctx)),
+
+  /* --------------------------------------- l'asta di riparazione, Fase 10 */
+  // Come per le leghe pluriennali: qui non c'è nessuna logica, le invarianti 21,
+  // 22, 23, 24 e 27 stanno dentro le sei funzioni — regola 2. `repair.ts` legge
+  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`: è la
+  // condizione perché questo file resti caricabile da `coverage.test.ts` sotto
+  // Node puro, e `boundaries.sh` non ha nessun ramo per `src/main/services/*`
+  // che la faccia rispettare mentre scrivi.
+  'repair.open': (input, ctx) => openWindow(input, ctx.db, ctx.instance.uuid),
+  'repair.get': (input, ctx) => getWindow(ctx.db, input.leagueId),
+  'repair.update': (input, ctx) => updateWindow(input, ctx.db, ctx.instance.uuid),
+  'repair.cancel': (input, ctx) => cancelWindow(input, ctx.db, ctx.instance.uuid),
+  'repair.closeReleases': (input, ctx) => closeReleases(input, ctx.db, ctx.instance.uuid),
+  'repair.close': (input, ctx) => closeWindow(input, ctx.db, ctx.instance.uuid),
 
   'series.spending': (input, ctx) => seriesSpending(input, ctx.db),
   'series.rebuys': (input, ctx) => seriesRebuys(input, ctx.db),

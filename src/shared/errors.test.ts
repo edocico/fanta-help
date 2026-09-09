@@ -5,6 +5,7 @@ import {
   notices,
   openAnnate,
   pairings,
+  releases,
   teamsLeaving,
   unpairedTeams,
   violationMessage,
@@ -429,5 +430,60 @@ describe('BELOW_REPURCHASE_FLOOR', () => {
         'A',
       ),
     ).toBe('Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra')
+  })
+})
+
+/**
+ * I tre rami di `releases`, e i due rifiuti della Fase 10 che se la portano
+ * dentro — spec §6 gesti 3 e 5.
+ *
+ * Lo zero è il ramo che vale la prova: senza, «0 svincoli» compila, esce, e lo
+ * legge solo chi apre la schermata degli svincoli il primo giorno.
+ *
+ * Le due frasi dei rifiuti cambiano **anche il verbo** — «C’è già» contro «Ci
+ * sono già» — e un ramo che coprisse il solo sostantivo lascerebbe fuori proprio
+ * la parola che discorda. Il valore d'oro è scritto per intero e non con un
+ * `toContain`: il contratto è la frase, apostrofo tipografico compreso, ed è
+ * quello che dieci persone leggono a schermo.
+ */
+describe('releases', () => {
+  it('a zero dice una parola, non una cifra', () => {
+    expect(releases(0)).toBe('nessuno svincolo')
+  })
+
+  it('conta fino a uno', () => {
+    expect(releases(1)).toBe('1 svincolo')
+  })
+
+  it('e oltre', () => {
+    expect(releases(21)).toBe('21 svincoli')
+  })
+})
+
+describe('REPAIR_HAS_RELEASES', () => {
+  it('a uno concorda il verbo', () => {
+    expect(errorMessages.REPAIR_HAS_RELEASES({ n: 1 })).toBe(
+      'C’è già 1 svincolo: la riparazione non si annulla più.',
+    )
+  })
+
+  it('sopra a uno anche', () => {
+    expect(errorMessages.REPAIR_HAS_RELEASES({ n: 3 })).toBe(
+      'Ci sono già 3 svincoli: la riparazione non si annulla più.',
+    )
+  })
+})
+
+describe('REPAIR_RULES_LOCKED', () => {
+  it('a uno concorda il verbo', () => {
+    expect(errorMessages.REPAIR_RULES_LOCKED({ n: 1 })).toBe(
+      'C’è già 1 svincolo: le regole non si cambiano più.',
+    )
+  })
+
+  it('sopra a uno anche', () => {
+    expect(errorMessages.REPAIR_RULES_LOCKED({ n: 3 })).toBe(
+      'Ci sono già 3 svincoli: le regole non si cambiano più.',
+    )
   })
 })

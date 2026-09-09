@@ -192,6 +192,29 @@ export function pairings(n: number): string {
   return n === 1 ? '1 appaiamento' : `${n} appaiamenti`
 }
 
+/**
+ * «1 svincolo» / «21 svincoli», e lo zero a parole.
+ *
+ * Qui accanto a `credits`, `purchases`, `teams` e `pairings` per la ragione che
+ * il CLAUDE.md ripete: un messaggio che conta sa contare fino a uno **e a zero**.
+ * Gli svincoli sono contati in quattro posti — l'intestazione della schermata
+ * degli svincoli, la conferma di «Chiudi gli svincoli», e i due rifiuti
+ * `REPAIR_HAS_RELEASES` e `REPAIR_RULES_LOCKED` qui sotto — e il primo che si
+ * dimentica un ramo è indistinguibile dagli altri finché non lo si legge a
+ * schermo.
+ *
+ * Il ramo dello zero serve a **uno** solo dei quattro, l'intestazione, che il
+ * primo giorno legge «nessuno svincolo · 0 crediti recuperati». Gli altri tre non
+ * lo incontrano, e per due ragioni diverse: la conferma del gesto 7 a zero
+ * svincoli cambia frase intera («Nessuno svincolo. Apro lo stesso l'asta di
+ * riparazione?»), perché lì cambia anche la domanda; i due rifiuti a zero non
+ * esistono, perché zero è precisamente lo stato in cui non rifiutano. Il ramo
+ * c'è lo stesso, ed è la differenza fra «0 svincoli» e una frase italiana.
+ */
+export function releases(n: number): string {
+  return n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : `${n} svincoli`
+}
+
 export const errorMessages = {
   /* infrastructure — never carry parameters, always carry `details` */
   BAD_INPUT: () => 'Richiesta non valida',
@@ -507,6 +530,99 @@ export const errorMessages = {
    */
   SEASON_TAKEN_IN_SERIES: (p: { seasonId: string; name: string }) =>
     `${p.name} ha già l’annata ${p.seasonId}. Togli quella dalla lega, o scegli un’altra annata.`,
+
+  /* l'asta di riparazione — Fase 10, invarianti 21, 22, 23, 24, 27 e 32 */
+  /**
+   * La finestra non c'è: una schermata rimasta aperta su una riparazione che nel
+   * frattempo è stata annullata. Come `PURCHASE_MISSING` e `PLAN_MISSING`,
+   * constata e basta.
+   *
+   * Non è fra i tredici codici che la tabella del §5 della spec elenca, e il
+   * motivo è che quelli sono i rifiuti di merito. Questo è l'altro genere, ed è
+   * obbligatorio lo stesso: senza, un `windowId` che non nomina niente uscirebbe
+   * da qui o come un codice di fase che dice il falso, o come `UNKNOWN` dopo un
+   * accesso a `undefined`.
+   */
+  REPAIR_MISSING: () => 'Questa riparazione non esiste più.',
+  /**
+   * Invariante 21: un'annata ha al più una finestra di riparazione.
+   *
+   * `idx_repair_league` la fa rispettare da sé, ed è proprio per questo che il
+   * codice esiste — la stessa ragione di `SEASON_TAKEN_IN_SERIES`: un
+   * `UNIQUE constraint failed` da dentro una transazione arriva al renderer come
+   * `UNKNOWN`, dopo che l'interfaccia aveva detto di sì.
+   *
+   * Al passato e non al presente: la risposta 2 della spec §2 dice «una sola, a
+   * gennaio», quindi una finestra chiusa non si riapre e non se ne fa una
+   * seconda. «Ne ha già una aperta» sarebbe falso proprio nel caso più comune,
+   * che è quello di una riparazione finita.
+   */
+  REPAIR_ALREADY_EXISTS: () => 'Questa annata ha già avuto la sua riparazione.',
+  /**
+   * Invariante 22: si ripara solo quello che è stato fotografato almeno una volta.
+   *
+   * Non `frozen(status)`, che è una domanda diversa — la riparazione si apre
+   * anche da `review`, dove la lega non è congelata affatto. La domanda è se
+   * esiste una versione su cui appoggiarsi, e `base_version` è `NOT NULL`.
+   *
+   * La stessa frase copre l'annata che non è mai arrivata alla revisione: senza
+   * nessuna versione, «cristallizza prima» è il consiglio giusto anche a chi ha
+   * l'asta ancora aperta.
+   */
+  REPAIR_NEEDS_SNAPSHOT: () => 'Cristallizza il resoconto prima di aprire la riparazione.',
+  /**
+   * Invariante 23: le fasi vanno solo avanti, `release → bidding → done`.
+   *
+   * Un solo messaggio per cinque chiamanti — chiudere gli svincoli due volte,
+   * chiudere la riparazione prima di averli chiusi, cambiare le regole o
+   * annullare quando l'asta è già partita — e non è pigrizia: la cosa successa è
+   * la stessa in tutti e cinque, e la finestra non torna indietro da nessuna
+   * fase. Il CHECK `repair_window_phase_times` copre la coerenza fra fase e
+   * timbri, non l'ordine: un CHECK non vede la riga di prima.
+   */
+  REPAIR_PHASE_CLOSED: () => 'La riparazione è già andata avanti: questo passo non si rifà.',
+  /**
+   * Invariante 24: la riparazione si annulla finché non ha prodotto niente.
+   *
+   * Due rami interi e non un frammento condiviso, perché cambia anche il verbo:
+   * «C’è già 1 svincolo» contro «Ci sono già 3 svincoli». È il difetto di
+   * concordanza che questa casa ha già preso tre volte, e succede sempre così —
+   * il ramo copre il sostantivo e il verbo gli sta accanto, fuori.
+   *
+   * Lo zero non ha ramo perché a zero questo codice non esiste: è il caso in cui
+   * l'annullamento riesce. `releases(0)` esiste comunque, e il suo lettore è
+   * l'intestazione della schermata.
+   */
+  REPAIR_HAS_RELEASES: (p: { n: number }) =>
+    p.n === 1
+      ? `C’è già ${releases(1)}: la riparazione non si annulla più.`
+      : `Ci sono già ${releases(p.n)}: la riparazione non si annulla più.`,
+  /**
+   * Invariante 27: le due politiche e il minimo si cambiano finché non c'è
+   * nessuno svincolo.
+   *
+   * Il rimborso lo calcola il servizio al momento dello svincolo e non si
+   * ricalcola mai: cambiare la politica dopo il primo lascerebbe nella stessa
+   * finestra due righe fatte con due regole diverse, e nessuna delle due
+   * saprebbe di esserlo.
+   */
+  REPAIR_RULES_LOCKED: (p: { n: number }) =>
+    p.n === 1
+      ? `C’è già ${releases(1)}: le regole non si cambiano più.`
+      : `Ci sono già ${releases(p.n)}: le regole non si cambiano più.`,
+  /**
+   * Invariante 32: non si cristallizza con la riparazione aperta.
+   *
+   * Una fotografia scattata a metà riparazione mostrerebbe le rose senza i
+   * giocatori appena svincolati e senza quelli non ancora ricomprati, e sarebbe
+   * l'unica cosa che questa applicazione produce e non può più correggere.
+   *
+   * Non nomina «la versione 2», che la spec §6 gesto 10 scrive: il numero è
+   * giusto solo per un'annata che ne ha esattamente una, e un'annata riaperta e
+   * ricristallizzata prima di gennaio ne ha due. Il codice non porta parametri,
+   * quindi la frase dice il fatto e non il conto.
+   */
+  REPAIR_NOT_CLOSED: () => 'La riparazione è ancora aperta: chiudila prima di cristallizzare.',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

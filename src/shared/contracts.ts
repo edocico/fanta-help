@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { snapshotFile } from './snapshot'
-import { CLASSIC_ROLES, LEAGUE_STATUSES } from './domain'
+import { CLASSIC_ROLES, LEAGUE_STATUSES, REFUND_POLICIES, REPAIR_PHASES } from './domain'
 
 /**
  * The single map of channel → input/output schema, per document 3 §3.
@@ -395,6 +395,10 @@ const MODE = z.enum(['classic', 'mantra'])
 const AUCTION_FORMAT = z.enum(['call', 'draft'])
 const INSTANCE_ROLE = z.enum(['admin', 'participant'])
 
+/* le due politiche e le tre fasi della riparazione di gennaio, Fase 10 */
+const REFUND_POLICY = z.enum(REFUND_POLICIES)
+const REPAIR_PHASE = z.enum(REPAIR_PHASES)
+
 /** A hex colour from the palette of document 2 §4.3, or none chosen yet. */
 const COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'non è un colore')
 const TEAM_NAME = z.string().trim().min(1).max(60)
@@ -451,6 +455,20 @@ const leagueSummary = z.object({
   /** Purchases registered so far. Zero until T13 writes the first one. */
   slotsFilled: z.number().int(),
   updatedAt: z.number().int(),
+  /**
+   * La fase della riparazione di gennaio, o null per un'annata che non ne ha
+   * nessuna — che sono quasi tutte.
+   *
+   * Qui e non derivato da `status`, perché da `status` non si deriva: la finestra
+   * vive **dentro** `review`, quindi per tutta la riparazione lo stato resta
+   * `review` e la riga della Home direbbe «in revisione» dal primo svincolo
+   * all'ultimo acquisto — una cosa vera e inutile. Le tre schermate che stampano
+   * lo stato leggono questo accanto a quello.
+   *
+   * Non opzionale: un campo che può mancare lascerebbe le tre schermate a
+   * indovinare fra «non c'è nessuna riparazione» e «questa risposta è vecchia».
+   */
+  repairPhase: REPAIR_PHASE.nullable(),
 })
 
 /* le forme dei due confronti fra annate — spec §7 */
@@ -850,6 +868,40 @@ const snapshotImportReport = z.object({
 
 /** La stessa, col file del documento 1 §7 dentro, già letto. */
 const snapshotDetail = snapshotSummary.extend({ file: snapshotFile })
+
+/* ------------------------------------------- l'asta di riparazione, Fase 10 */
+
+/**
+ * La finestra di riparazione di gennaio, spec §4.
+ *
+ * Tredici campi e nessuno derivato: è la riga `repair_window` così com'è, e le
+ * cose che si calcolano — quanti svincoli, quanti crediti recuperati — stanno
+ * sulla lavagna, che è un'altra risposta.
+ *
+ * `minBid` **non** è `league.min_bid` e i due non vanno confusi: l'invariante 16
+ * congela quello dell'annata da `auction` in poi, e cambiarlo renderebbe
+ * illegali gli acquisti di agosto. Questo è il minimo della riparazione, vive
+ * qui e viaggia dentro lo snapshot di gennaio.
+ *
+ * `openedFrom` è due valori e non i cinque di `LEAGUE_STATUS`, perché la
+ * finestra si apre solo da lì: serve all'annullamento, che deve rimettere
+ * **esattamente** lo stato di prima e non uno stato plausibile.
+ */
+const repairWindow = z.object({
+  id: z.number().int(),
+  uuid: z.string(),
+  leagueId: z.number().int(),
+  phase: REPAIR_PHASE,
+  openedFrom: z.enum(['closed', 'review']),
+  baseVersion: z.number().int(),
+  baseSequence: z.number().int(),
+  minBid: z.number().int().min(1),
+  refundStillInSerieA: REFUND_POLICY,
+  refundGoneFromSerieA: REFUND_POLICY,
+  openedAt: z.number().int(),
+  releasesClosedAt: z.number().int().nullable(),
+  closedAt: z.number().int().nullable(),
+})
 
 /**
  * I sette stati dell'aggiornamento, documento 3 §8, parola per parola.
@@ -1508,6 +1560,83 @@ export const contracts = {
   'snapshot.import': {
     input: z.object({ filePath: z.string() }),
     output: snapshotImportReport,
+  },
+
+  /* --------------------------------------- l'asta di riparazione, Fase 10 */
+
+  /**
+   * Apre la riparazione di gennaio, spec §6 gesto 3.
+   *
+   * Le tre regole arrivano tutte insieme e nessuna è facoltativa: sono le tre
+   * domande del dialogo, e una finestra aperta a metà delle sue regole sarebbe
+   * una finestra le cui righe di svincolo non si sanno leggere. Il minimo è
+   * precompilato col minimo dell'annata dal renderer, non da qui: un default nel
+   * contratto sarebbe una quarta regola che nessuno ha scelto.
+   */
+  'repair.open': {
+    input: z.object({
+      leagueId: z.number().int(),
+      minBid: z.number().int().min(1),
+      refundStillInSerieA: REFUND_POLICY,
+      refundGoneFromSerieA: REFUND_POLICY,
+    }),
+    output: repairWindow,
+  },
+
+  /** Null per un'annata che non ha nessuna riparazione, che sono quasi tutte. */
+  'repair.get': {
+    input: z.object({ leagueId: z.number().int() }),
+    output: repairWindow.nullable(),
+  },
+
+  /**
+   * «Cambia le regole», finché non c'è nessuno svincolo.
+   *
+   * I tre campi sono facoltativi e arriva solo quello che cambia, come
+   * `league.update`: il dialogo li rende tutti e tre, ma un canale che
+   * pretendesse l'oggetto intero riscriverebbe anche quello che nessuno ha
+   * toccato, e la riga di registro direbbe che sono cambiate tre cose ogni volta.
+   */
+  'repair.update': {
+    input: z.object({
+      windowId: z.number().int(),
+      minBid: z.number().int().min(1).optional(),
+      refundStillInSerieA: REFUND_POLICY.optional(),
+      refundGoneFromSerieA: REFUND_POLICY.optional(),
+    }),
+    output: repairWindow,
+  },
+
+  /**
+   * «Annulla la riparazione»: la finestra sparisce e l'annata torna dov'era.
+   *
+   * `void` e non la finestra, che non esiste più. Chi ha chiamato ricarica
+   * l'annata, che è l'unica cosa rimasta da guardare — e il suo stato può essere
+   * cambiato, perché una finestra aperta da `closed` ce la riporta. Il precedente
+   * della firma è `snapshot.reopen` (`:1468`), che risponde `void` per la stessa
+   * ragione.
+   */
+  'repair.cancel': {
+    input: z.object({ windowId: z.number().int() }),
+    output: z.void(),
+  },
+
+  /** «Chiudi gli svincoli», spec §6 gesto 7: da qui in poi si compra e basta. */
+  'repair.closeReleases': {
+    input: z.object({ windowId: z.number().int() }),
+    output: repairWindow,
+  },
+
+  /**
+   * «Chiudi la riparazione», spec §6 gesto 9.
+   *
+   * L'annata torna una revisione normale: adesso si correggono i prezzi di
+   * settembre e si sistemano le sviste, che la risposta 9 aveva rimandato. E
+   * solo adesso si può cristallizzare la versione nuova, invariante 32.
+   */
+  'repair.close': {
+    input: z.object({ windowId: z.number().int() }),
+    output: repairWindow,
   },
 
   /* i confronti fra annate — spec §7 */
