@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, type ClassicRole } from './domain'
+import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, sunkOf, type ClassicRole } from './domain'
 
 /**
  * Lo snapshot del documento 1 §7, e la sua forma canonica.
@@ -323,10 +323,19 @@ export function hashOf(content: SnapshotContent, digest: (canonical: string) => 
 /**
  * Quanto ha speso una squadra, per ruolo e in tutto.
  *
- * `left` sono i crediti rimasti in mano: `budget − spent`. Può essere negativo,
- * perché la revisione lo permette — l'invariante 11 declassa il tetto a avviso —
- * e uno snapshot registra quello che è successo, non quello che sarebbe dovuto
- * succedere.
+ * `left` sono i crediti rimasti in mano, e dalla riparazione sono
+ * `budget − spent − sunk`: l'identità è `budget = spesi + bruciati + in mano`.
+ * Il rimborso non compare in quella somma perché non è un addendo — è la parte
+ * della spesa che si annulla — e `refunded` sta qui come dettaglio degli
+ * svincoli, mai in fila con gli altri tre.
+ *
+ * Può essere negativo, perché la revisione lo permette — l'invariante 11 declassa
+ * il tetto a avviso — e uno snapshot registra quello che è successo, non quello
+ * che sarebbe dovuto succedere.
+ *
+ * `spent` e `players` contano i soli acquisti **vivi**: la riga di chi è stato
+ * svincolato è stata cancellata dall'asta e nella fotografia non c'è. Il suo
+ * prezzo non è perso — sta in `sunk` e, per intero, nella riga di svincolo.
  */
 export type TeamReport = {
   uuid: string
@@ -336,8 +345,19 @@ export type TeamReport = {
   orderIndex: number
   players: number
   spent: number
+  /** Quanti ne ha svincolati nella riparazione. Zero per un'annata che non ne ha avuta una. */
+  released: number
+  /** I crediti tornati indietro. */
+  refunded: number
+  /** I crediti bruciati: `price_paid − refund`, sommato. */
+  sunk: number
   left: number
-  byRole: Readonly<Record<ClassicRole, { spent: number; players: number }>>
+  /**
+   * `sunk` è separato da `spent` di proposito: così P+D+C+A di `spent` continua a
+   * sommare `spent`, e la scomposizione per reparto non litiga col totale. Chi
+   * vuole «quanti crediti sono usciti da questo reparto» somma le due colonne.
+   */
+  byRole: Readonly<Record<ClassicRole, { spent: number; players: number; sunk: number }>>
 }
 
 /**
@@ -379,8 +399,13 @@ export function snapshotReport(content: SnapshotContent): SnapshotReport {
       orderIndex: team.orderIndex,
       players: 0,
       spent: 0,
+      released: 0,
+      refunded: 0,
+      sunk: 0,
       left: content.league.budget,
-      byRole: Object.fromEntries(ROLES.map((r) => [r, { spent: 0, players: 0 }])) as TeamReport['byRole'],
+      byRole: Object.fromEntries(
+        ROLES.map((r) => [r, { spent: 0, players: 0, sunk: 0 }]),
+      ) as TeamReport['byRole'],
     })
   }
 
@@ -397,6 +422,30 @@ export function snapshotReport(content: SnapshotContent): SnapshotReport {
     const role = team.byRole[bought.slotRole]
     role.spent += bought.price
     role.players += 1
+  }
+
+  /**
+   * La seconda rata, e l'unica sottrazione scritta a mano di questo file resta
+   * quella: `left` parte dal budget e si scala un pezzo per volta, un acquisto o
+   * uno svincolo. `creditsOf` non compare qui e non è una dimenticanza — quella
+   * funzione vuole i due totali già fatti, e qui i totali si stanno costruendo.
+   * `sunkOf` invece sì, perché è la stessa riga che il servizio ha scritto nel
+   * database, e due sottrazioni scritte a mano avrebbero due modi di invertirsi.
+   *
+   * La chiave `repair` è omessa per un'annata senza finestra e presente con
+   * `releases: []` per una finestra che non ha prodotto svincoli: sono due casi
+   * diversi per l'impronta — l'invariante 33 — e lo stesso caso per questo conto.
+   */
+  for (const gone of content.repair?.releases ?? []) {
+    const team = byUuid.get(gone.teamUuid)
+    // Come per l'acquisto orfano: si scarta invece di sommarlo a nessuno.
+    if (!team) continue
+    const sunk = sunkOf(gone.pricePaid, gone.refund)
+    team.released += 1
+    team.refunded += gone.refund
+    team.sunk += sunk
+    team.left -= sunk
+    team.byRole[gone.slotRole].sunk += sunk
   }
 
   const teams = [...byUuid.values()].sort((a, b) => a.orderIndex - b.orderIndex)

@@ -684,7 +684,23 @@ const auctionTeam = z.object({
   color: z.string().nullable(),
   isMine: z.boolean(),
   orderIndex: z.number().int(),
+  /**
+   * Quello che la squadra ha davvero speso in acquisti vivi.
+   *
+   * Somma vera e non `budget − credits`: dalla riparazione i crediti sono
+   * `budget − spesi − bruciati` (invariante 28), quindi la differenza varrebbe
+   * «spesi più bruciati» e li chiamerebbe «spesi». I tre numeri che sommano al
+   * budget sono `spent`, `sunk` e `credits`; `refunded` non è un quarto addendo,
+   * è la parte della spesa che si è annullata, e si stampa come dettaglio degli
+   * svincoli.
+   */
   spent: z.number().int(),
+  /** Quanti giocatori questa squadra ha svincolato nella riparazione. Zero senza finestra. */
+  released: z.number().int(),
+  /** I crediti tornati indietro. Zero senza finestra. */
+  refunded: z.number().int(),
+  /** I crediti bruciati: `price_paid − refund`, sommato. Zero senza finestra. */
+  sunk: z.number().int(),
   credits: z.number().int(),
   maxBid: z.number().int(),
   filled: slots,

@@ -6,9 +6,11 @@ import {
   canStartAuction,
   canTransition,
   checkPurchase,
+  creditsOf,
   freeSlots,
   frozen,
   maxBid,
+  sunkOf,
   totalSlots,
   type ClassicRole,
   type RosterState,
@@ -24,7 +26,9 @@ import {
   league,
   leagueSlot,
   player,
+  playerRelease,
   purchase,
+  repairWindow,
   serieATeam,
   target,
 } from '../db/schema'
@@ -63,6 +67,11 @@ function slotsOf(on: Reader, leagueId: number): Record<ClassicRole, number> {
  *
  * This is what document 6 §3 calls `readRosterState`: all of `checkPurchase`'s
  * I/O lives here, and the pure function never learns that a database exists.
+ *
+ * Invariant 28: the credits left on a roster have one implementation, and it is
+ * `creditsOf` — `budget − spent − sunk`. This is the only place that calls it,
+ * and everything downstream (`maxBid`, `checkPurchase`, `rosterAnomalies`) reads
+ * the number it produces without knowing a repair window exists.
  */
 function rosterState(
   on: Reader,
@@ -77,9 +86,12 @@ function rosterState(
    * pagasse ventidue, e la fascia alta di una rosa quasi piena verrebbe rifiutata
    * — o segnalata — per crediti che nessuno ha speso. Il caso non esiste in
    * asta, dove ogni acquisto è nuovo, e per questo il parametro non c'era.
+   *
+   * Non riguarda la seconda metà: uno svincolo non si corregge, si annulla — e
+   * allora la sua riga sparisce invece di restare da scartare.
    */
   except?: number,
-): RosterState {
+): RosterState & { spent: number; sunk: number } {
   const bought = on
     .select({ slotRole: purchase.slotRole, price: purchase.price })
     .from(purchase)
@@ -90,6 +102,26 @@ function rosterState(
     )
     .all()
 
+  /**
+   * I crediti bruciati: quello che uno svincolo si è mangiato.
+   *
+   * Nessun `league_id` nella `where`, e non è una dimenticanza. Una squadra sta
+   * in una lega sola (`fanta_team.league_id`) e un'annata ha al più una finestra
+   * (`idx_repair_league`, UNIQUE su `league_id`), quindi le righe di svincolo di
+   * un `fanta_team_id` vengono per costruzione da quell'unica finestra: un join
+   * su `repair_window` non filtrerebbe niente, perché non c'è niente da
+   * escludere. Dove il filtro serve davvero è in `auctionState`, che parte dalla
+   * lega e non dalla squadra — e infatti là il join c'è.
+   *
+   * Il bruciato non si recupera mai: una finestra chiusa resta chiusa e la sua
+   * riga resta lì, quindi questa somma vale anche a marzo.
+   */
+  const released = on
+    .select({ pricePaid: playerRelease.pricePaid, refund: playerRelease.refund })
+    .from(playerRelease)
+    .where(eq(playerRelease.fantaTeamId, teamId))
+    .all()
+
   const filled: Record<ClassicRole, number> = { P: 0, D: 0, C: 0, A: 0 }
   let spent = 0
   for (const row of bought) {
@@ -97,7 +129,10 @@ function rosterState(
     spent += row.price
   }
 
-  return { credits: budget - spent, filled, slots }
+  let sunk = 0
+  for (const row of released) sunk += sunkOf(row.pricePaid, row.refund)
+
+  return { credits: creditsOf(budget, spent, sunk), filled, slots, spent, sunk }
 }
 
 /**
@@ -141,9 +176,31 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
     .orderBy(purchase.sequence)
     .all()
 
+  /**
+   * Gli svincoli dell'annata, per squadra.
+   *
+   * Qui il join su `repair_window` serve: si parte dalla lega, e senza il join
+   * la `where` non avrebbe nessuna colonna di lega su cui appoggiarsi —
+   * `player_release` conosce la finestra, non l'annata. È il rovescio esatto
+   * della `select` dentro `rosterState`, che parte da una squadra e quindi non
+   * ne ha bisogno.
+   *
+   * `sunk` **non** si ricalcola da queste righe: viene da `rosterState`, che è
+   * la stessa somma che ha prodotto `credits`. Due somme sugli stessi dati
+   * sarebbero due implementazioni di un'invariante, e la sera che divergono la
+   * schermata direbbe due cose vere separatamente e false insieme.
+   */
+  const releases = on
+    .select({ fantaTeamId: playerRelease.fantaTeamId, refund: playerRelease.refund })
+    .from(playerRelease)
+    .innerJoin(repairWindow, eq(playerRelease.windowId, repairWindow.id))
+    .where(eq(repairWindow.leagueId, leagueId))
+    .all()
+
   const rosters = teams.map((team) => {
     const mine = bought.filter((p) => p.fantaTeamId === team.id)
     const state = rosterState(on, team.id, row.budget, slots)
+    const gone = releases.filter((r) => r.fantaTeamId === team.id)
     return {
       id: team.id,
       uuid: team.uuid,
@@ -151,7 +208,10 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
       color: team.color,
       isMine: team.isMine === 1,
       orderIndex: team.orderIndex,
-      spent: row.budget - state.credits,
+      spent: state.spent,
+      released: gone.length,
+      refunded: gone.reduce((n, r) => n + r.refund, 0),
+      sunk: state.sunk,
       credits: state.credits,
       maxBid: maxBid(state, row.minBid),
       filled: state.filled,

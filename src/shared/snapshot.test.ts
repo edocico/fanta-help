@@ -555,8 +555,8 @@ describe('i numeri del resoconto, documento 2 §4.11', () => {
       ['Real Fanta', 1, 47, 453],
       ['Bomber Team', 1, 31, 469],
     ])
-    expect(r.teams[0].byRole.A).toEqual({ spent: 47, players: 1 })
-    expect(r.teams[0].byRole.D).toEqual({ spent: 0, players: 0 })
+    expect(r.teams[0].byRole.A).toEqual({ spent: 47, players: 1, sunk: 0 })
+    expect(r.teams[0].byRole.D).toEqual({ spent: 0, players: 0, sunk: 0 })
   })
 
   it('le squadre restano nell’ordine della lega, non in quello dell’array', () => {
@@ -630,5 +630,127 @@ describe('i numeri del resoconto, documento 2 §4.11', () => {
       purchases: [...purchases, { ...purchases[0], uuid: 'ee21', teamUuid: 'zz99' }],
     }
     expect(snapshotReport(orfano).teams.reduce((n, t) => n + t.players, 0)).toBe(2)
+  })
+
+  /**
+   * L'identità che regge tutto: `budget = spesi + bruciati + in mano`.
+   *
+   * Il rimborso **non è un addendo**: è la parte della spesa che si annulla, e
+   * infatti l'ultima riga somma tre numeri e non quattro. Real Fanta ha pagato
+   * 45 per Zaccagni e ne ha ripresi 23, quindi ne ha bruciati 22; Bomber Team ha
+   * ripreso tutto quello che aveva speso per Politano, e i suoi numeri sono la
+   * prova che la politica «tutto» non lascia residui — `sunk` a zero con
+   * `refunded` a 28.
+   */
+  it('scala i crediti bruciati, e tiene in piedi budget = spesi + bruciati + in mano', () => {
+    const r = snapshotReport(conSvincoli)
+    expect(
+      r.teams.map((t) => [t.name, t.players, t.spent, t.released, t.refunded, t.sunk, t.left]),
+    ).toEqual([
+      ['Real Fanta', 1, 47, 1, 23, 22, 431],
+      ['Bomber Team', 1, 31, 1, 28, 0, 469],
+    ])
+    for (const t of r.teams) expect(t.spent + t.sunk + t.left).toBe(500)
+  })
+
+  /**
+   * La scomposizione per reparto non litiga col totale, ed è il motivo per cui
+   * `sunk` è un campo suo dentro `byRole` invece di finire dentro `spent`:
+   * P+D+C+A di `spent` continua a sommare `spent`, e chi vuole «i crediti usciti
+   * dal reparto» somma le due colonne.
+   *
+   * Su Real Fanta la spesa viva e il bruciato stanno in **due reparti diversi**
+   * — 47 in attacco, 22 a centrocampo — quindi confonderli sposta il totale per
+   * reparto da 47 a 69. Con i due nello stesso reparto la somma tornerebbe
+   * comunque, e questa prova non proverebbe niente.
+   */
+  it('tiene il bruciato fuori da `spent`, per reparto e in totale', () => {
+    const [reale, bomber] = snapshotReport(conSvincoli).teams
+    const perReparto = (t: typeof reale): number =>
+      (['P', 'D', 'C', 'A'] as const).reduce((n, role) => n + t.byRole[role].spent, 0)
+    expect([perReparto(reale), reale.spent]).toEqual([47, 47])
+    expect([perReparto(bomber), bomber.spent]).toEqual([31, 31])
+    expect(reale.byRole.A).toEqual({ spent: 47, players: 1, sunk: 0 })
+    expect(reale.byRole.C).toEqual({ spent: 0, players: 0, sunk: 22 })
+    expect(bomber.byRole.D).toEqual({ spent: 31, players: 1, sunk: 0 })
+    expect(bomber.byRole.A).toEqual({ spent: 0, players: 0, sunk: 0 })
+  })
+
+  /**
+   * «Chi ha chiuso con più crediti in mano» legge `left`, e dopo una
+   * riparazione `left` non è più `budget − spent`: senza il bruciato la
+   * classifica premierebbe chi ha svincolato di più.
+   *
+   * `conSvincoli` **non basta** a provarlo, ed è misurato: là Bomber Team vince
+   * in tutti e due i modi (469 contro 431 col bruciato, 469 contro 453 senza),
+   * quindi un `richest` che ignorasse `sunk` passerebbe lo stesso. Serve un
+   * fissato in cui il bruciato **cambia il vincitore**: lo stesso svincolo da 45
+   * spostato sulla squadra che aveva speso di meno.
+   */
+  it('nomina il più ricco al netto del bruciato', () => {
+    const capovolta: SnapshotContent = {
+      ...content,
+      repair: {
+        ...finestraVuota,
+        releases: [
+          {
+            uuid: 'ab19',
+            teamUuid: 'bb02',
+            playerIdentityKey: 'fc-2792',
+            playerName: 'Zaccagni',
+            playerTeam: 'Lazio',
+            purchaseUuid: 'cc44',
+            sequence: 17,
+            pricePaid: 45,
+            refund: 23,
+            slotRole: 'C',
+            reason: 'still_in_serie_a',
+          },
+        ],
+      },
+    }
+    // Real Fanta 500 − 47 − 0 = 453, Bomber Team 500 − 31 − 22 = 447.
+    // Ignorando il bruciato sarebbero 453 e 469, e vincerebbe l'altra.
+    expect(snapshotReport(capovolta).richest?.name).toBe('Real Fanta')
+    expect(snapshotReport(conSvincoli).richest?.name).toBe('Bomber Team')
+  })
+
+  /**
+   * I due casi che per questo conto sono lo stesso, e per l'impronta non lo
+   * sono: un'annata senza finestra e una finestra che non ha prodotto svincoli.
+   * `undefined` e `[]` devono dare tre zeri, non tre `undefined` — che è come un
+   * `NaN` entrerebbe in un totale.
+   */
+  it('senza finestra, e con una finestra a zero svincoli, i tre campi valgono zero', () => {
+    for (const c of [content, conFinestraVuota]) {
+      const r = snapshotReport(c)
+      expect(r.teams.map((t) => [t.released, t.refunded, t.sunk])).toEqual([
+        [0, 0, 0],
+        [0, 0, 0],
+      ])
+      expect(r.teams.map((t) => t.left)).toEqual([453, 469])
+      for (const t of r.teams) expect(t.byRole.A.sunk).toBe(0)
+    }
+  })
+
+  /**
+   * Uno svincolo che nomina una squadra che non c'è, come già l'acquisto orfano
+   * qui sopra: si scarta invece di sommarlo a nessuno.
+   *
+   * Quale delle due righe si duplichi non conta — l'orfana viene buttata comunque
+   * — e per questo il fissato la copia per indice invece di riscriverla: la prova
+   * non deve dipendere dall'ordine in cui il file di sopra ha scritto l'array.
+   */
+  it('scarta uno svincolo orfano invece di sommarlo a nessuno', () => {
+    const orfano: SnapshotContent = {
+      ...content,
+      repair: {
+        ...finestraVuota,
+        releases: [...releases, { ...releases[0], uuid: 'cd20', teamUuid: 'zz99' }],
+      },
+    }
+    const r = snapshotReport(orfano)
+    expect(r.teams.reduce((n, t) => n + t.sunk, 0)).toBe(22)
+    expect(r.teams.reduce((n, t) => n + t.released, 0)).toBe(2)
   })
 })
