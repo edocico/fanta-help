@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { snapshotFile } from './snapshot'
-import { CLASSIC_ROLES, LEAGUE_STATUSES, REFUND_POLICIES, REPAIR_PHASES } from './domain'
+import {
+  CLASSIC_ROLES,
+  LEAGUE_STATUSES,
+  REFUND_POLICIES,
+  RELEASE_REASONS,
+  REPAIR_PHASES,
+} from './domain'
 
 /**
  * The single map of channel → input/output schema, per document 3 §3.
@@ -904,6 +910,103 @@ const repairWindow = z.object({
 })
 
 /**
+ * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come `ROLE`
+ * alla riga 18: un `z.enum` ripetuto è un elenco chiuso scritto tre volte.
+ */
+const RELEASE_REASON = z.enum(RELEASE_REASONS)
+
+/**
+ * One purchase a team could still release, and what releasing it would give back.
+ *
+ * `refundIfReleased` is computed by the main process with the very same
+ * `refundOf` that the release will write — document §6 gesture 5 asks for that in
+ * one line, "così la cifra letta prima di confermare è quella scritta". A
+ * renderer that did the arithmetic itself would be a second implementation of
+ * rounding, and the day the policy changed only one of the two would follow.
+ *
+ * `proposedReason` is the listone's proposal, never the answer: `player.delisted_at`
+ * is not null means "gone from Serie A". The person running the repair confirms
+ * or flips it, per answer 3 — and confirming includes saying no. Flipping it in
+ * the panel changes the figure, and the panel recomputes it with the same pure
+ * `refundOf`: both policies travel on `ReleaseBoard.window`, which is why the
+ * window is part of the board and not a separate fetch.
+ */
+const releasableRow = z.object({
+  purchaseId: z.number().int(),
+  playerId: z.number().int(),
+  playerName: z.string(),
+  pricePaid: z.number().int(),
+  slotRole: ROLE,
+  proposedReason: RELEASE_REASON,
+  refundIfReleased: z.number().int(),
+})
+
+/**
+ * One release already made: the frozen row, not a join back to the player.
+ *
+ * `slotRole` and `reason` come from `player_release` and never from `player`,
+ * and that is the whole point of the table — the January listone rewrites
+ * `role_classic` and clears `delisted_at` on every reimport
+ * (`listone-import.ts:345-375`). `pricePaid` has nowhere else left to come from:
+ * the purchase row was deleted.
+ *
+ * `playerName` is the one field read live, because a name is what a person
+ * recognises and `player.name` is not rewritten into something else — the upsert
+ * overwrites it with the same surname. It is the surname: the listone names by
+ * surname, with an initial when ambiguous.
+ */
+const releasedRow = z.object({
+  id: z.number().int(),
+  uuid: z.string(),
+  playerId: z.number().int(),
+  playerName: z.string(),
+  pricePaid: z.number().int(),
+  refund: z.number().int(),
+  slotRole: ROLE,
+  reason: RELEASE_REASON,
+})
+
+/**
+ * One team on the release board: what it can still let go, what it has let go,
+ * and the three numbers its header prints.
+ *
+ * The header of §6 gesture 5 is "Gambe Grosse · svincolati 3 · recuperati 24 · in
+ * mano 62", with the label before the figure so no word has to agree with a
+ * number, and with the zeroes spelled out rather than the row disappearing.
+ * `releasedCount` is `released.length` and travels anyway, beside `refunded` and
+ * `credits`, which the renderer could not compute at all: `credits` needs the
+ * league budget, and the budget is not on this board.
+ *
+ * `credits` is `creditsOf(budget, spent, sunk)` — invariant 28, the app's single
+ * subtraction. `sunk` is not a field here because it never appears alone on this
+ * screen: it is the January report that prints "spesi · bruciati · in mano".
+ */
+const releaseBoardTeam = z.object({
+  teamId: z.number().int(),
+  name: z.string(),
+  color: z.string().nullable(),
+  releasable: z.array(releasableRow),
+  released: z.array(releasedRow),
+  releasedCount: z.number().int(),
+  refunded: z.number().int(),
+  credits: z.number().int(),
+})
+
+/**
+ * The whole release screen in one answer, like `auctionState` for the auction.
+ *
+ * The window travels with it because three things on the screen depend on it and
+ * none of them is derivable from the teams: which phase we are in (the buttons),
+ * the two refund policies (the figure under a flipped toggle) and the minimum bid
+ * of the repair. A second fetch for those would let the board and the window
+ * disagree for one render — and the field they would disagree on is money.
+ */
+const releaseBoard = z.object({
+  window: repairWindow,
+  teams: z.array(releaseBoardTeam),
+})
+
+/**
  * I sette stati dell'aggiornamento, documento 3 §8, parola per parola.
  *
  * Un'unione discriminata e non una stringa più dei campi facoltativi: `version`
@@ -1637,6 +1740,48 @@ export const contracts = {
   'repair.close': {
     input: z.object({ windowId: z.number().int() }),
     output: repairWindow,
+  },
+
+  /**
+   * The release board, read-only. Every roster, every price paid, and what each
+   * release would give back — document §6 gesture 5.
+   */
+  'repair.board': {
+    input: z.object({ windowId: z.number().int() }),
+    output: releaseBoard,
+  },
+
+  /**
+   * One release: the purchase row is deleted and a `player_release` written in its
+   * place, in one transaction — invariant 26.
+   *
+   * `reason` is an input because it is the *confirmed* one (answer 3): the board
+   * proposes what the listone says, and this channel carries what the person
+   * decided. The refund is **not** an input and never will be: it is invariant 27,
+   * and a refund that travelled in the request would be a policy the renderer
+   * could rewrite.
+   *
+   * Answers with the whole board, like every mutation of T11 and T13: one release
+   * changes the roster it left, the credits in that team's header, and the count
+   * at the top of the screen.
+   */
+  'repair.release': {
+    input: z.object({
+      windowId: z.number().int(),
+      purchaseId: z.number().int(),
+      reason: RELEASE_REASON,
+    }),
+    output: releaseBoard,
+  },
+
+  /**
+   * The exact inverse — same uuid, same price, same sequence, same date. Only in
+   * phase `release`: once the bidding is open, a purchase put back would be a
+   * player possibly already bought by somebody else.
+   */
+  'repair.undoRelease': {
+    input: z.object({ releaseId: z.number().int() }),
+    output: releaseBoard,
   },
 
   /* i confronti fra annate — spec §7 */

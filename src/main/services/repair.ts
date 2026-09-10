@@ -1,13 +1,30 @@
 import { randomUUID } from 'node:crypto'
-import { and, count, eq, gt, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gt, sql } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
-import { canRepairStep } from '@shared/domain'
+import {
+  canRepairStep,
+  CLASSIC_ROLES,
+  creditsOf,
+  refundOf,
+  sunkOf,
+  type ClassicRole,
+  type RefundPolicy,
+  type ReleaseReason,
+} from '@shared/domain'
 import { raise } from '@shared/errors'
-import type { RepairWindow } from '@shared/types'
+import type { ReleaseBoard, ReleaseBoardTeam, RepairWindow } from '@shared/types'
 import type { Db } from '../db/client'
 import { log } from './log'
 import { reopenInto } from './snapshot'
-import { league, leagueSnapshot, playerRelease, purchase, repairWindow } from '../db/schema'
+import {
+  fantaTeam,
+  league,
+  leagueSnapshot,
+  player,
+  playerRelease,
+  purchase,
+  repairWindow,
+} from '../db/schema'
 
 /**
  * L'asta di riparazione di gennaio, Fase 10 — la metà che governa la finestra.
@@ -442,5 +459,450 @@ export function closeWindow(
     log(tx, win.leagueId, 'review', 'repair.close', { bought }, actorUuid)
 
     return toWindow(requireWindow(tx, win.id))
+  })
+}
+
+/* -------------------------------------------------------------- gli svincoli */
+
+/**
+ * `requireWindow` risponde la riga grezza, e la lavagna — come `repair.get` —
+ * risponde col DTO del confine: un solo punto di traduzione per i tre gesti
+ * sotto, invece di tre chiamate a `toWindow` che domani un campo nuovo potrebbe
+ * raggiungere in due punti e dimenticare nel terzo.
+ */
+function windowFor(on: Reader, windowId: number): RepairWindow {
+  return toWindow(requireWindow(on, windowId))
+}
+
+/**
+ * Invariant 25 from the release side: you let players go while the releases are
+ * open, and never after.
+ *
+ * Two refusals and not one, because they send you to two different places. In
+ * `bidding` the releases are closed and the auction is running — "adesso si
+ * compra" — and the gesture that would fix it is a different screen. In `done`
+ * the repair is over and nothing moves: that is the phase machine of invariant
+ * 23, which only goes forwards.
+ *
+ * The switch is exhaustive on purpose: a fourth phase added to `REPAIR_PHASES`
+ * stops compiling here instead of falling through to "allowed". No fallthrough
+ * either, with `noFallthroughCasesInSwitch` on: `raise` is annotated `: never`,
+ * so the compiler knows those two clauses do not reach their end.
+ */
+export function requireReleasePhase(win: RepairWindow): void {
+  switch (win.phase) {
+    case 'release':
+      return
+    case 'bidding':
+      return raise('REPAIR_RELEASES_CLOSED')
+    case 'done':
+      return raise('REPAIR_PHASE_CLOSED')
+  }
+}
+
+/**
+ * Which of the two policies applies to a reason — the only place that chooses.
+ *
+ * Answer 6 makes them two independent settings, and the whole point of splitting
+ * them is that they can differ: a league can give everything back to whoever is
+ * still in Serie A and half to whoever has been sold abroad, or the other way
+ * round. Reading one of the two directly at the call site is how the reason would
+ * stop mattering — and it would not fail anything, because on a league that set
+ * both to the same value the two are indistinguishable.
+ */
+function policyFor(win: RepairWindow, reason: ReleaseReason): RefundPolicy {
+  return reason === 'gone_from_serie_a' ? win.refundGoneFromSerieA : win.refundStillInSerieA
+}
+
+/**
+ * P, D, C, A — the order of the grid, not the alphabet.
+ *
+ * Sorting in TypeScript and not in SQL: `order by slot_role` is text ordering and
+ * would put the strikers first and the goalkeepers last, on a screen where every
+ * other roster in the app reads top-down P D C A.
+ */
+function roleOrder(role: ClassicRole): number {
+  return CLASSIC_ROLES.indexOf(role)
+}
+
+/**
+ * Everything the release screen of document §6 gesture 5 draws, in one answer.
+ *
+ * Takes a `Reader` and not a `Db` because the two mutations below return it from
+ * *inside* their own transaction: a board read after the commit would be a second
+ * connection's view of a write that has just happened, and the release the person
+ * has just confirmed could be missing from the answer to their own click.
+ *
+ * The arithmetic is not here. `refundOf`, `sunkOf` and `creditsOf` are the pure
+ * functions of shared/domain.ts, and `credits` is invariant 28: budget minus
+ * spent minus sunk, with the single implementation the invariant names. What this
+ * file does is the I/O around them — four selects, one loop.
+ */
+export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
+  const win = windowFor(on, windowId)
+
+  const annata = on
+    .select({ budget: league.budget })
+    .from(league)
+    .where(eq(league.id, win.leagueId))
+    .get()
+  if (!annata) raise('LEAGUE_MISSING')
+
+  const teams = on
+    .select({ id: fantaTeam.id, name: fantaTeam.name, color: fantaTeam.color })
+    .from(fantaTeam)
+    .where(eq(fantaTeam.leagueId, win.leagueId))
+    .orderBy(fantaTeam.orderIndex)
+    .all()
+
+  /**
+   * The live purchases, joined to the player only for the name and for
+   * `delisted_at`, which is what proposes the reason.
+   *
+   * By `purchase.player_id` and never by `identity_key`: the same player carries
+   * the same key in every season, so a lookup by key with two listoni installed
+   * would hook the wrong year — club and role included. The purchase already
+   * holds the foreign key to the right row.
+   */
+  const bought = on
+    .select({
+      purchaseId: purchase.id,
+      fantaTeamId: purchase.fantaTeamId,
+      playerId: purchase.playerId,
+      price: purchase.price,
+      slotRole: purchase.slotRole,
+      playerName: player.name,
+      delistedAt: player.delistedAt,
+    })
+    .from(purchase)
+    .innerJoin(player, eq(purchase.playerId, player.id))
+    .where(eq(purchase.leagueId, win.leagueId))
+    .all()
+
+  /**
+   * The releases of this window, in the order they were made.
+   *
+   * `created_at` and then `id`, because two releases confirmed inside the same
+   * millisecond are not impossible and a tie on the timestamp alone would leave
+   * their order to the query planner — the list carries an "annulla" on every
+   * row, and a list that reshuffles between two renders is a list you click
+   * wrong.
+   */
+  const released = on
+    .select({
+      id: playerRelease.id,
+      uuid: playerRelease.uuid,
+      fantaTeamId: playerRelease.fantaTeamId,
+      playerId: playerRelease.playerId,
+      pricePaid: playerRelease.pricePaid,
+      refund: playerRelease.refund,
+      slotRole: playerRelease.slotRole,
+      reason: playerRelease.reason,
+      playerName: player.name,
+    })
+    .from(playerRelease)
+    .innerJoin(player, eq(playerRelease.playerId, player.id))
+    .where(eq(playerRelease.windowId, win.id))
+    .orderBy(asc(playerRelease.createdAt), asc(playerRelease.id))
+    .all()
+
+  const rows: ReleaseBoardTeam[] = teams.map((team) => {
+    const mine = bought.filter((p) => p.fantaTeamId === team.id)
+    const gone = released.filter((r) => r.fantaTeamId === team.id)
+
+    let spent = 0
+    for (const p of mine) spent += p.price
+
+    let sunk = 0
+    let refunded = 0
+    for (const r of gone) {
+      refunded += r.refund
+      sunk += sunkOf(r.pricePaid, r.refund)
+    }
+
+    return {
+      teamId: team.id,
+      name: team.name,
+      color: team.color,
+      releasable: mine
+        .map((p) => {
+          // Invariant 29 read from the listone's side: he is out of the listone,
+          // so the proposal is "gone from Serie A". It is a proposal and not a
+          // fact — answer 3 — and the confirmed one is what `repair.release`
+          // writes.
+          const proposedReason: ReleaseReason =
+            p.delistedAt !== null ? 'gone_from_serie_a' : 'still_in_serie_a'
+          return {
+            purchaseId: p.purchaseId,
+            playerId: p.playerId,
+            playerName: p.playerName,
+            pricePaid: p.price,
+            slotRole: p.slotRole,
+            proposedReason,
+            // The same function the release will call, with the same policy.
+            refundIfReleased: refundOf(p.price, policyFor(win, proposedReason)),
+          }
+        })
+        .sort(
+          (a, b) =>
+            roleOrder(a.slotRole) - roleOrder(b.slotRole) ||
+            b.pricePaid - a.pricePaid ||
+            a.playerName.localeCompare(b.playerName),
+        ),
+      released: gone.map((r) => ({
+        id: r.id,
+        uuid: r.uuid,
+        playerId: r.playerId,
+        playerName: r.playerName,
+        pricePaid: r.pricePaid,
+        refund: r.refund,
+        slotRole: r.slotRole,
+        reason: r.reason,
+      })),
+      releasedCount: gone.length,
+      refunded,
+      credits: creditsOf(annata.budget, spent, sunk),
+    }
+  })
+
+  return { window: win, teams: rows }
+}
+
+/**
+ * Invariant 26: one release, one transaction. The purchase row goes, a
+ * `player_release` takes its place carrying everything the purchase knew.
+ *
+ * The row is **deleted** and not marked, and the reason is written in the schema
+ * of document 1: `idx_purchase_player` is a unique index on (league, player), so
+ * a soft-deleted purchase would keep the player owned for ever and the repair
+ * auction — where somebody else is meant to buy him back — could never happen.
+ * The same argument the undo of T13 already makes.
+ *
+ * Six columns are copied rather than left to be read back later, and the reason is
+ * not caution: the January listone rewrites `player.role_classic` and clears
+ * `player.delisted_at` on every reimport (`listone-import.ts:345-375`,
+ * `dataset-import.ts:379-381`), and the purchase itself will not exist to be read.
+ * What is frozen is what the undo needs to be an *exact* inverse — uuid,
+ * sequence, price, date — plus the two facts that would drift: the slot role and
+ * the confirmed reason.
+ *
+ * The refund is computed here and never travels in the request: invariant 27.
+ * The board showed a figure a moment ago and this writes the same one, because
+ * both call `refundOf` with the policy `policyFor` picks — one function, one
+ * choice, two callers.
+ */
+export function releasePlayer(
+  input: Input<'repair.release'>,
+  db: Db,
+  actorUuid: string,
+): ReleaseBoard {
+  return db.transaction((tx) => {
+    const win = windowFor(tx, input.windowId)
+    requireReleasePhase(win)
+
+    /**
+     * Scoped by the window's league and not by id alone, like the reads in
+     * auction.ts: a board left open on another annata would otherwise write its
+     * releases into this one, and no index would catch it — `player_release` is
+     * unique on (window, player), and those would be two different windows.
+     */
+    const bought = tx
+      .select({
+        id: purchase.id,
+        uuid: purchase.uuid,
+        fantaTeamId: purchase.fantaTeamId,
+        playerId: purchase.playerId,
+        price: purchase.price,
+        slotRole: purchase.slotRole,
+        sequence: purchase.sequence,
+        createdAt: purchase.createdAt,
+        playerName: player.name,
+        teamName: fantaTeam.name,
+      })
+      .from(purchase)
+      .innerJoin(player, eq(purchase.playerId, player.id))
+      .innerJoin(fantaTeam, eq(purchase.fantaTeamId, fantaTeam.id))
+      .where(and(eq(purchase.id, input.purchaseId), eq(purchase.leagueId, win.leagueId)))
+      .get()
+    if (!bought) raise('PURCHASE_MISSING')
+
+    /**
+     * The twin of `idx_release_player`, read inside the transaction.
+     *
+     * The unique index (window_id, player_id) enforces it anyway, but from inside
+     * a transaction it would reach the renderer as UNKNOWN — and the name of the
+     * team that already let him go, which is the information that settles the
+     * question, would be lost. Same shape and same reason as `PLAYER_ALREADY_OWNED`
+     * in `assign` (`auction.ts`).
+     *
+     * How both rows can exist at once, which is the only way to get here: a
+     * released player has no purchase, but nothing yet stops `auction.assign`
+     * from giving him to somebody in `review` — invariant 25 closes that from
+     * `editablePhase` in a later task, and even then the window lives inside
+     * `review`. So the player comes back on a roster, the release row of this
+     * window is still there, and releasing him a second time would ask the index
+     * to refuse. Two clicks on the same row are *not* the case: the first one
+     * deletes the purchase, so the second gets `PURCHASE_MISSING` above.
+     */
+    const already = tx
+      .select({ team: fantaTeam.name })
+      .from(playerRelease)
+      .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+      .where(and(eq(playerRelease.windowId, win.id), eq(playerRelease.playerId, bought.playerId)))
+      .get()
+    if (already) raise('PLAYER_ALREADY_RELEASED', { team: already.team })
+
+    const refund = refundOf(bought.price, policyFor(win, input.reason))
+    const now = Date.now()
+
+    tx.insert(playerRelease)
+      .values({
+        uuid: randomUUID(),
+        windowId: win.id,
+        fantaTeamId: bought.fantaTeamId,
+        playerId: bought.playerId,
+        // The four that make the undo an exact inverse. Without the uuid the
+        // purchase put back would have a new identity and would no longer match
+        // version 1 of the snapshot, which is the file this repair is built on.
+        purchaseUuid: bought.uuid,
+        sequence: bought.sequence,
+        boughtAt: bought.createdAt,
+        pricePaid: bought.price,
+        refund,
+        // The two that would drift: the listone rewrites both.
+        slotRole: bought.slotRole,
+        reason: input.reason,
+        createdAt: now,
+      })
+      .run()
+
+    tx.delete(purchase).where(eq(purchase.id, bought.id)).run()
+
+    /**
+     * `review` and not a phase of its own.
+     *
+     * `auction_log.phase` has a CHECK with two values, and widening it would mean
+     * rebuilding the table of an append-only register to distinguish something the
+     * `action` strings already distinguish — the spec §14 rules it out by name.
+     * The league really is in `review` while a window is open: invariant 22 puts
+     * it there when the window opens.
+     */
+    log(
+      tx,
+      win.leagueId,
+      'review',
+      'repair.release',
+      {
+        player: bought.playerName,
+        team: bought.teamName,
+        price: bought.price,
+        refund,
+        reason: input.reason,
+      },
+      actorUuid,
+    )
+
+    tx.update(league).set({ updatedAt: now }).where(eq(league.id, win.leagueId)).run()
+    return releaseBoard(tx, win.id)
+  })
+}
+
+/**
+ * "Annulla" on a released row — document §6 gesture 6. The purchase comes back
+ * with the same uuid, price, sequence and date.
+ *
+ * The same uuid is the whole point and not a nicety: the repair is built on top of
+ * version 1 of the crystallised report, which names purchases by uuid. A purchase
+ * put back with a fresh one would be a new purchase that happens to look like the
+ * old one — the same player, the same price, and no way to say they are the same
+ * row. `created_at` comes back as `bought_at` for the same reason, and so does
+ * `updated_at`: after an undo the row must be indistinguishable from the row
+ * before the release, and `updated_at` is the only column that would betray a
+ * release-and-undo cycle that changed nothing.
+ *
+ * Only in phase `release`. In `bidding` somebody may have bought him already, and
+ * "put it back" would be a question with two right answers.
+ */
+export function undoRelease(
+  input: Input<'repair.undoRelease'>,
+  db: Db,
+  actorUuid: string,
+): ReleaseBoard {
+  return db.transaction((tx) => {
+    const row = tx
+      .select()
+      .from(playerRelease)
+      .where(eq(playerRelease.id, input.releaseId))
+      .get()
+    if (!row) raise('RELEASE_MISSING')
+
+    const win = windowFor(tx, row.windowId)
+    requireReleasePhase(win)
+
+    /**
+     * Invariant 1, on the way back in.
+     *
+     * The twin of `idx_purchase_player`, and it is *not* unreachable today: the
+     * window lives inside `review`, and until `editablePhase` learns to read the
+     * window — invariant 25, a later task — `auction.assign` still accepts
+     * purchases in `review`. So a player released this evening can be assigned to
+     * another team from the revision screen, and undoing the release would then
+     * ask for a second owner. Without this the unique index would refuse from
+     * inside the transaction and the renderer would read UNKNOWN.
+     */
+    const owned = tx
+      .select({ price: purchase.price, team: fantaTeam.name })
+      .from(purchase)
+      .innerJoin(fantaTeam, eq(purchase.fantaTeamId, fantaTeam.id))
+      .where(and(eq(purchase.leagueId, win.leagueId), eq(purchase.playerId, row.playerId)))
+      .get()
+    if (owned) raise('PLAYER_ALREADY_OWNED', { team: owned.team, price: owned.price })
+
+    tx.insert(purchase)
+      .values({
+        uuid: row.purchaseUuid,
+        leagueId: win.leagueId,
+        fantaTeamId: row.fantaTeamId,
+        playerId: row.playerId,
+        price: row.pricePaid,
+        // The frozen role, not the player's current one: putting it back from
+        // `player.role_classic` would silently move the purchase to another
+        // department if the January listone moved the player.
+        slotRole: row.slotRole,
+        sequence: row.sequence,
+        createdAt: row.boughtAt,
+        updatedAt: row.boughtAt,
+      })
+      .run()
+
+    tx.delete(playerRelease).where(eq(playerRelease.id, row.id)).run()
+
+    // Read before the row is gone from the reader's point of view, and with the
+    // two names the register needs: the log is the only place that will still
+    // say who gave him back and to whom.
+    const named = tx
+      .select({ player: player.name, team: fantaTeam.name })
+      .from(fantaTeam)
+      .innerJoin(player, eq(player.id, row.playerId))
+      .where(eq(fantaTeam.id, row.fantaTeamId))
+      .get()
+
+    log(
+      tx,
+      win.leagueId,
+      'review',
+      'repair.undoRelease',
+      {
+        player: named?.player,
+        team: named?.team,
+        price: row.pricePaid,
+        refund: row.refund,
+        sequence: row.sequence,
+      },
+      actorUuid,
+    )
+
+    tx.update(league).set({ updatedAt: Date.now() }).where(eq(league.id, win.leagueId)).run()
+    return releaseBoard(tx, win.id)
   })
 }

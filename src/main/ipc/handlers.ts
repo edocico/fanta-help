@@ -52,6 +52,9 @@ import {
   closeWindow,
   getWindow,
   openWindow,
+  releaseBoard,
+  releasePlayer,
+  undoRelease,
   updateWindow,
 } from '../services/repair'
 import { importFolder, previewFolder } from '../services/folder-import'
@@ -318,6 +321,13 @@ export const handlers: HandlerMap = {
   'repair.cancel': (input, ctx) => cancelWindow(input, ctx.db, ctx.instance.uuid),
   'repair.closeReleases': (input, ctx) => closeReleases(input, ctx.db, ctx.instance.uuid),
   'repair.close': (input, ctx) => closeWindow(input, ctx.db, ctx.instance.uuid),
+  // Nessuna logica qui: le tre funzioni ricevono `db` e le invarianti 25, 26 e 27
+  // stanno dentro di loro — regola 2. `repair.board` è una lettura e prende `db`
+  // e l'id, come `snapshot.list`; le due mutazioni prendono l'input intero e
+  // l'uuid dell'istanza, che finisce in `auction_log.actor_uuid`.
+  'repair.board': (input, ctx) => releaseBoard(ctx.db, input.windowId),
+  'repair.release': (input, ctx) => releasePlayer(input, ctx.db, ctx.instance.uuid),
+  'repair.undoRelease': (input, ctx) => undoRelease(input, ctx.db, ctx.instance.uuid),
 
   'series.spending': (input, ctx) => seriesSpending(input, ctx.db),
   'series.rebuys': (input, ctx) => seriesRebuys(input, ctx.db),

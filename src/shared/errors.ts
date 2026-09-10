@@ -623,6 +623,48 @@ export const errorMessages = {
    * quindi la frase dice il fatto e non il conto.
    */
   REPAIR_NOT_CLOSED: () => 'La riparazione è ancora aperta: chiudila prima di cristallizzare.',
+
+  /* gli svincoli della riparazione — Fase 10, invarianti 25 e 26 */
+  /**
+   * Invariante 26, metà applicativa: un giocatore si svincola al più una volta
+   * per finestra.
+   *
+   * `idx_release_player` è UNIQUE su (window_id, player_id) e lo farebbe
+   * rispettare da sé, ed è proprio per questo che il codice esiste: da dentro una
+   * transazione un `UNIQUE constraint failed` arriva al renderer come `UNKNOWN`,
+   * cioè «Qualcosa non ha funzionato», dopo che l'interfaccia aveva detto di sì.
+   * È la regola del documento 3 §3 — «un vincolo dello schema senza un codice
+   * accanto è un messaggio che sparisce».
+   *
+   * Porta il nome della squadra, e la spec §6 gesto 5 scrive la frase più corta,
+   * «È già svincolato.». È la stessa frase senza il soggetto, e il soggetto è
+   * quello che chiude la questione: la lavagna mostra **tutte** le rose insieme,
+   * quindi «chi» l'ha lasciato andare è l'unica cosa che chi legge non ha già
+   * sotto gli occhi. Il precedente è `PLAYER_ALREADY_OWNED`, che per la stessa
+   * ragione nomina la squadra e il prezzo invece di dire «è già di qualcuno».
+   */
+  PLAYER_ALREADY_RELEASED: (p: { team: string }) => `${p.team} l’ha già svincolato.`,
+  /**
+   * Invariante 25 dal lato degli svincoli: in fase `bidding` non si svincola più.
+   *
+   * Due frasi e non una per le due fasi che rifiutano, perché mandano in due
+   * posti diversi. Questa dice che il gesto giusto adesso è un altro — si compra
+   * — e quella di `REPAIR_PHASE_CLOSED` dice che non c'è più niente da fare.
+   * Parola per parola dalla spec §6 gesto 5.
+   */
+  REPAIR_RELEASES_CLOSED: () => 'Gli svincoli sono chiusi: adesso si compra.',
+  /**
+   * Lo svincolo non c'è più: una lavagna rimasta aperta su una riga che nel
+   * frattempo qualcun altro ha annullato, o due «Annulla» sulla stessa riga.
+   *
+   * Come `PURCHASE_MISSING` e `REPAIR_MISSING`, constata e basta, e usa lo
+   * stesso verbo di tutta la famiglia: «non esiste più». `repair.undoRelease`
+   * cancella la riga per davvero — non lascia nessun segnaposto — quindi senza
+   * questo codice il `.get()` tornerebbe `undefined` e la riga dopo leggerebbe
+   * una proprietà di `undefined`: un TypeError che attraversa il confine come
+   * `UNKNOWN`.
+   */
+  RELEASE_MISSING: () => 'Questo svincolo non esiste più.',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

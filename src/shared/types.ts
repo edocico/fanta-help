@@ -83,3 +83,15 @@ export type RebuyLine = SeriesRebuys['rows'][number]
  * è quello non nullo.
  */
 export type RepairWindow = NonNullable<Output<'repair.get'>>
+
+/**
+ * La lavagna degli svincoli, documento §6 gesto 5. Derivata dal contratto e non
+ * riscritta accanto: se il canale cambia forma, TypeScript rompe dalle due parti
+ * nello stesso momento.
+ */
+export type ReleaseBoard = Output<'repair.board'>
+export type ReleaseBoardTeam = ReleaseBoard['teams'][number]
+/** Un acquisto ancora in rosa, con quanto tornerebbe indietro a svincolarlo. */
+export type ReleasableRow = ReleaseBoardTeam['releasable'][number]
+/** Uno svincolo già fatto: la riga congelata, non un giro sul giocatore. */
+export type ReleasedRow = ReleaseBoardTeam['released'][number]
