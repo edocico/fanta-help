@@ -20,6 +20,7 @@ import {
   leagueSlot,
   leagueSnapshot,
   player,
+  playerRelease,
   purchase,
   repairWindow,
   serieATeam,
@@ -116,10 +117,94 @@ function buildContent(on: Reader, leagueId: number): SnapshotContent {
     .orderBy(asc(purchase.sequence))
     .all()
 
+  /*
+    La quarta chiave, e la regola sta sulla **finestra**, non sugli svincoli.
+
+    `repair` si omette quando non c'è nessuna riga in `repair_window` per questa
+    annata; con una finestra aperta e **zero** svincoli si scrive `releases: []`.
+    Sono tre contenuti diversi e tre impronte diverse — nessuna finestra,
+    finestra vuota, finestra con svincoli — perché una finestra a zero svincoli
+    porta comunque `minBid` e le due politiche, che nel file non stanno da
+    nessun'altra parte: `snapshotLeague.minBid` è il minimo dell'asta di agosto,
+    un altro numero con lo stesso nome.
+
+    Chiave **omessa** per spread condizionale e non chiave scritta a `undefined`,
+    così `'repair' in file` è falso e chi legge il file non deve distinguere fra
+    «non c'era» e «c'era e non diceva niente».
+
+    `idx_repair_league` è UNIQUE su `league_id`, quindi questo `.get()` è una
+    riga o nessuna e non il primo di molti.
+  */
+  const repairRow = on
+    .select({
+      id: repairWindow.id,
+      baseVersion: repairWindow.baseVersion,
+      minBid: repairWindow.minBid,
+      refundStillInSerieA: repairWindow.refundStillInSerieA,
+      refundGoneFromSerieA: repairWindow.refundGoneFromSerieA,
+    })
+    .from(repairWindow)
+    .where(eq(repairWindow.leagueId, leagueId))
+    .get()
+
+  /*
+    Gli undici campi di uno svincolo, e nessuno ricalcolato.
+
+    `pricePaid`, `slotRole`, `purchaseUuid` e `sequence` si leggono da
+    `player_release` e **non** da `purchase`: quella riga è stata cancellata per
+    davvero quando lo svincolo è avvenuto, ed è per questo che la tabella se li è
+    copiati. Un `join` su `purchase` qui non troverebbe niente.
+
+    Il club è un `leftJoin` per la stessa ragione degli acquisti qui sopra:
+    `player.serie_a_team_id` è NOT NULL, ma la chiave esterna la fa rispettare
+    `PRAGMA foreign_keys`, e un file toccato da qualcos'altro può avere un
+    riferimento rotto. Con un join interno lo svincolo **sparirebbe** dalla
+    fotografia, e sarebbe una riga in meno che nessuno potrà più correggere.
+
+    L'`ORDER BY` è per la leggibilità del JSON che finisce su disco, non per
+    l'impronta: `canonicalize` riordina per `uuid` comunque. La sequenza è quella
+    dell'acquisto annullato, quindi mette gli svincoli nell'ordine in cui quei
+    giocatori erano stati comprati.
+  */
+  const releases = repairRow
+    ? on
+        .select({
+          uuid: playerRelease.uuid,
+          teamUuid: fantaTeam.uuid,
+          playerIdentityKey: player.identityKey,
+          playerName: player.name,
+          playerTeam: serieATeam.name,
+          purchaseUuid: playerRelease.purchaseUuid,
+          sequence: playerRelease.sequence,
+          pricePaid: playerRelease.pricePaid,
+          refund: playerRelease.refund,
+          slotRole: playerRelease.slotRole,
+          reason: playerRelease.reason,
+        })
+        .from(playerRelease)
+        .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+        .innerJoin(player, eq(playerRelease.playerId, player.id))
+        .leftJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
+        .where(eq(playerRelease.windowId, repairRow.id))
+        .orderBy(asc(playerRelease.sequence))
+        .all()
+    : []
+
   return {
     league: { ...row, defenseModifier: row.defenseModifier === 1, slots },
     teams,
     purchases: purchases.map((p) => ({ ...p, slotRole: p.slotRole as ClassicRole })),
+    ...(repairRow === undefined
+      ? {}
+      : {
+          repair: {
+            baseVersion: repairRow.baseVersion,
+            minBid: repairRow.minBid,
+            refundStillInSerieA: repairRow.refundStillInSerieA,
+            refundGoneFromSerieA: repairRow.refundGoneFromSerieA,
+            releases,
+          },
+        }),
   }
 }
 

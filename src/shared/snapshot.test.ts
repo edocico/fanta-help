@@ -3,11 +3,14 @@ import {
   canonicalize,
   canonicalJson,
   hashOf,
+  snapshotFile,
   snapshotReport,
   SNAPSHOT_FORMAT,
   SNAPSHOT_FORMAT_VERSION,
   type SnapshotContent,
   type SnapshotFile,
+  type SnapshotRelease,
+  type SnapshotRepair,
 } from './snapshot'
 
 /**
@@ -66,6 +69,74 @@ const purchases: SnapshotContent['purchases'] = [
 ]
 
 const content: SnapshotContent = { league, teams, purchases }
+
+/* ----------------------------------------- la finestra di riparazione, §9 */
+
+/**
+ * Una finestra e i suoi due svincoli, con i numeri scelti perché uno scambio si
+ * veda.
+ *
+ * Il `CLAUDE.md` lo chiede per nome — «due campi di un fissato con lo stesso
+ * valore»: uno scambio fra due campi che valgono uguale è invisibile per
+ * costruzione, e qui i campi scambiabili sono parecchi. Quindi `baseVersion` è 4
+ * e non 1, `minBid` è 12 e non 1 come quello della lega — sono due minimi
+ * diversi apposta, e confonderli è precisamente l'errore che questa fase vieta —
+ * le sequenze sono 9 e 17, e i prezzi 28 e 45 non compaiono altrove nel file.
+ *
+ * Le due politiche valgono **diverso** per la stessa ragione: con `half` e `half`
+ * uno scambio fra `refundStillInSerieA` e `refundGoneFromSerieA` non cambierebbe
+ * una virgola della stringa.
+ *
+ * Resta una sola uguaglianza, ed è voluta: sulla riga di Politano `refund` e
+ * `pricePaid` valgono tutti e due 28, perché la politica `all` rimborsa per
+ * definizione l'intero. Uno scambio fra quei due campi **su quella riga** questa
+ * prova non lo vede; lo vede sulla riga di Zaccagni, dove 45 e 23 sono la metà
+ * arrotondata al più vicino.
+ *
+ * Gli svincoli sono scritti **al rovescio** rispetto all'ordine di `uuid`:
+ * `f2a8` prima di `e9c4`. Con l'array già ordinato, riordinarlo sul posto non lo
+ * cambia e la mutazione che toglie la copia sopravvive — è lo stesso motivo per
+ * cui il fissato degli acquisti, più in alto, viene rovesciato a mano.
+ */
+const releases: SnapshotRelease[] = [
+  {
+    uuid: 'f2a8',
+    teamUuid: 'bb02',
+    playerIdentityKey: 'fc-4176',
+    playerName: 'Politano',
+    playerTeam: 'Napoli',
+    purchaseUuid: 'dd55',
+    sequence: 9,
+    pricePaid: 28,
+    refund: 28,
+    slotRole: 'A',
+    reason: 'gone_from_serie_a',
+  },
+  {
+    uuid: 'e9c4',
+    teamUuid: 'aa01',
+    playerIdentityKey: 'fc-2792',
+    playerName: 'Zaccagni',
+    playerTeam: 'Lazio',
+    purchaseUuid: 'cc44',
+    sequence: 17,
+    pricePaid: 45,
+    refund: 23,
+    slotRole: 'C',
+    reason: 'still_in_serie_a',
+  },
+]
+
+const finestraVuota: SnapshotRepair = {
+  baseVersion: 4,
+  minBid: 12,
+  refundStillInSerieA: 'half',
+  refundGoneFromSerieA: 'all',
+  releases: [],
+}
+
+const conFinestraVuota: SnapshotContent = { ...content, repair: finestraVuota }
+const conSvincoli: SnapshotContent = { ...content, repair: { ...finestraVuota, releases } }
 
 describe('la serializzazione canonica dello snapshot, documento 1 §7', () => {
   it('mette le chiavi in ordine, a ogni livello', () => {
@@ -210,6 +281,221 @@ describe('la serializzazione canonica dello snapshot, documento 1 §7', () => {
   })
 })
 
+
+describe('la quarta chiave, la riparazione di gennaio', () => {
+  /**
+   * La proprietà in due metà, e la seconda è quella che si dimentica.
+   *
+   * «L'impronta di uno snapshot copre anche gli svincoli, e un'annata senza
+   * finestra produce l'impronta di prima **byte per byte**.» La prima metà la
+   * provano le due stringhe d'oro qui sotto; la seconda la prova la stringa
+   * d'oro che sta **già** nel file, dentro il test `ha esattamente questa
+   * forma`, e che questo blocco non riscrive. Un test d'oro riscritto è il modo
+   * esatto in cui la proprietà che doveva difendere si perde: la nuova stringa
+   * combacia sempre con sé stessa.
+   */
+
+  /**
+   * Tre contenuti, tre impronte. Il caso di mezzo è quello che una prova a due
+   * casi non vede: una finestra aperta con zero svincoli è uno stato legittimo —
+   * il gesto che chiude gli svincoli lo benedice — e porta `minBid` e le due
+   * politiche, che nel file non stanno da nessun'altra parte. Senza questa
+   * prova, «omesso» e «vuoto» potrebbero collassare sulla stessa stringa e
+   * nessuno se ne accorgerebbe fino al primo confronto fra due macchine.
+   */
+  it('nessuna finestra, finestra vuota e finestra con svincoli sono tre stringhe diverse', () => {
+    const tre = [canonicalize(content), canonicalize(conFinestraVuota), canonicalize(conSvincoli)]
+    expect(new Set(tre).size).toBe(3)
+  })
+
+  /**
+   * `repair: undefined` e la chiave assente sono la stessa cosa, e devono
+   * restare la stessa stringa: un chiamante può benissimo costruire l'oggetto
+   * con la chiave a `undefined` invece di ometterla, ed è un dettaglio di
+   * scrittura, non un contenuto diverso.
+   */
+  it('una chiave repair indefinita dà la stringa di un’annata senza riparazione', () => {
+    expect(canonicalize({ ...content, repair: undefined })).toBe(canonicalize(content))
+  })
+
+  /**
+   * La forma esatta di una finestra a zero svincoli, scritta per intero.
+   *
+   * Stessa ragione della stringa d'oro che c'era già — un'uguaglianza fra due
+   * uscite della stessa funzione prova che è deterministica, non *quale* forma
+   * produce, e la forma è il contratto. Qui in più fissa due cose che nessun
+   * confronto potrebbe fissare: che la quarta chiave si chiama `repair` e sta
+   * fra `purchases` e `teams` (le chiavi vanno in ordine alfabetico, quindi la
+   * sua posizione è una conseguenza del nome), e che `releases` esiste come
+   * array vuoto invece di sparire.
+   *
+   * Se questa riga cambia, o è un errore o è un `formatVersion` nuovo.
+   */
+  it('una finestra a zero svincoli ha esattamente questa forma', () => {
+    expect(canonicalize(conFinestraVuota)).toBe(
+      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
+        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
+        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
+        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
+        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
+        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
+        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
+        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
+        '"refundStillInSerieA":"half","releases":[]},' +
+        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
+        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
+    )
+  })
+
+  /**
+   * E la forma esatta con gli svincoli dentro, che fissa l'ordine delle undici
+   * chiavi di uno svincolo e il fatto che l'array è ordinato per `uuid` — nel
+   * fissato è scritto al contrario, quindi `e9c4` che compare prima di `f2a8` è
+   * un riordino avvenuto e non un array copiato così com'era.
+   */
+  it('una finestra con svincoli ha esattamente questa forma', () => {
+    expect(canonicalize(conSvincoli)).toBe(
+      '{"league":{"auctionFormat":"call","budget":500,"defenseModifier":false,"minBid":1,' +
+        '"mode":"classic","name":"Lega degli Amici","seasonId":"2026-27",' +
+        '"slots":{"A":6,"C":8,"D":8,"P":3},"uuid":"1d47"},' +
+        '"purchases":[{"playerIdentityKey":"fc-2170","playerName":"Martinez L.",' +
+        '"playerTeam":"Inter","price":47,"slotRole":"A","teamUuid":"aa01","uuid":"cc19"},' +
+        '{"playerIdentityKey":"fc-2431","playerName":"Dimarco","playerTeam":"Inter",' +
+        '"price":31,"slotRole":"D","teamUuid":"bb02","uuid":"dd20"}],' +
+        '"repair":{"baseVersion":4,"minBid":12,"refundGoneFromSerieA":"all",' +
+        '"refundStillInSerieA":"half","releases":[' +
+        '{"playerIdentityKey":"fc-2792","playerName":"Zaccagni","playerTeam":"Lazio",' +
+        '"pricePaid":45,"purchaseUuid":"cc44","reason":"still_in_serie_a","refund":23,' +
+        '"sequence":17,"slotRole":"C","teamUuid":"aa01","uuid":"e9c4"},' +
+        '{"playerIdentityKey":"fc-4176","playerName":"Politano","playerTeam":"Napoli",' +
+        '"pricePaid":28,"purchaseUuid":"dd55","reason":"gone_from_serie_a","refund":28,' +
+        '"sequence":9,"slotRole":"A","teamUuid":"bb02","uuid":"f2a8"}]},' +
+        '"teams":[{"manager":"Edoardo","name":"Real Fanta","orderIndex":0,"uuid":"aa01"},' +
+        '{"manager":null,"name":"Bomber Team","orderIndex":1,"uuid":"bb02"}]}',
+    )
+  })
+
+  /**
+   * L'ordine in cui il `select` restituisce gli svincoli non è un contenuto,
+   * esattamente come non lo è quello degli acquisti: due persone che hanno
+   * registrato la stessa riparazione lo hanno diverso.
+   */
+  it('gli svincoli in ordine diverso nell’array danno la stessa stringa', () => {
+    const alrovescio: SnapshotContent = {
+      ...content,
+      repair: { ...finestraVuota, releases: [...releases].reverse() },
+    }
+    expect(canonicalize(alrovescio)).toBe(canonicalize(conSvincoli))
+  })
+
+  /** `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica. */
+  it('non riordina l’array degli svincoli che gli passi', () => {
+    const comeErano = [...releases]
+    canonicalize(conSvincoli)
+    expect(releases).toEqual(comeErano)
+  })
+
+  /**
+   * Un credito, che è il passo più piccolo che esista qui, su un campo che vive
+   * **solo** dentro la quarta chiave. Senza, un `repair` che entrasse
+   * nell'impronta con metà dei campi sembrerebbe a posto: la stringa cambierebbe
+   * comunque, perché gli altri campi ci sono.
+   */
+  it('un rimborso cambiato di un credito cambia la stringa', () => {
+    const meno: SnapshotContent = {
+      ...content,
+      repair: {
+        ...finestraVuota,
+        releases: releases.map((r) => (r.uuid === 'e9c4' ? { ...r, refund: 22 } : r)),
+      },
+    }
+    expect(canonicalize(meno)).not.toBe(canonicalize(conSvincoli))
+  })
+
+  /**
+   * Facoltativa vuol dire **assente**, non `null`.
+   *
+   * Le due cose si somigliano e si comportano all'opposto: una chiave assente
+   * sparisce dalla stringa canonica, una chiave a `null` ci entra come
+   * `"repair":null` e cambia l'impronta di ogni annata senza riparazione, cioè
+   * di tutte quelle già cristallizzate. Lo schema deve dire di no, così il
+   * rifiuto arriva come `SNAPSHOT_INVALID` invece che come un'impronta che non
+   * combacia con niente.
+   */
+  it('un file senza repair resta valido, e uno con repair a null no', () => {
+    const settembre: unknown = {
+      format: SNAPSHOT_FORMAT,
+      formatVersion: 1,
+      producedBy: { instanceUuid: '9f2c', label: 'PC di Edoardo', role: 'admin' },
+      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+      ...content,
+    }
+    expect(snapshotFile.safeParse(settembre).success).toBe(true)
+    expect(snapshotFile.safeParse({ ...(settembre as object), repair: null }).success).toBe(false)
+  })
+
+  /**
+   * E la quarta chiave dev'essere **guardata**, non solo trasportata.
+   *
+   * Uno `z.enum` scritto male, o un `z.string()` al suo posto, non fallisce
+   * niente: le due stringhe d'oro qui sopra non passano dallo schema, e nessuna
+   * altra prova di questo file guarda dentro un `repair`. Un file di gennaio con
+   * una ragione che non esiste entrerebbe, e la chiave esterna o il `CHECK`
+   * `player_release_reason` lo respingerebbero **da dentro la transazione**
+   * dell'import, cioè come `UNKNOWN` — dopo che l'anteprima aveva detto di sì.
+   *
+   * Nei due versi, perché uno schema che rifiuta tutto passerebbe metà di questa
+   * prova.
+   */
+  it('un file con una ragione di svincolo che non esiste viene rifiutato', () => {
+    const busta = {
+      format: SNAPSHOT_FORMAT,
+      formatVersion: SNAPSHOT_FORMAT_VERSION,
+      producedBy: { instanceUuid: '9f2c', label: 'PC di Edoardo', role: 'admin' },
+      snapshot: { uuid: '4b81', version: 2, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+    }
+    expect(snapshotFile.safeParse({ ...busta, ...conSvincoli }).success).toBe(true)
+    expect(
+      snapshotFile.safeParse({
+        ...busta,
+        ...conSvincoli,
+        repair: {
+          ...finestraVuota,
+          releases: releases.map((r) => ({ ...r, reason: 'sparito_nel_nulla' })),
+        },
+      }).success,
+    ).toBe(false)
+  })
+
+  /**
+   * Il salto di versione, e la ragione per cui un'**aggiunta** lo merita.
+   *
+   * La regola di casa è l'opposta — un campo aggiunto è additivo, il lettore lo
+   * tratta come opzionale e il numero non si muove — e qui si alza lo stesso
+   * perché `snapshotFile` non è `.strict()`: un'app della versione 1 che leggesse
+   * un file di gennaio non fallirebbe, **butterebbe via `repair` in silenzio** e
+   * scriverebbe nel database la fotografia potata con accanto la `contentHash`
+   * originale copiata dal file. Un'impronta che non descrive più il suo
+   * contenuto, in un sistema che non la ricontrolla mai.
+   *
+   * La seconda metà misura proprio quella potatura, che è il fatto su cui la
+   * decisione si regge: uno schema non `.strict()` scarta le chiavi che non
+   * conosce e restituisce un oggetto valido.
+   */
+  it('il formato è alla versione 2, perché un lettore vecchio taglierebbe il file in silenzio', () => {
+    expect(SNAPSHOT_FORMAT_VERSION).toBe(2)
+
+    const conIgnota = snapshotFile.parse({
+      format: SNAPSHOT_FORMAT,
+      formatVersion: SNAPSHOT_FORMAT_VERSION,
+      producedBy: { instanceUuid: '9f2c', label: null, role: 'admin' },
+      snapshot: { uuid: '4b81', version: 1, createdAt: 1725100000000, contentHash: 'sha256:a91f' },
+      ...content,
+      unaChiaveCheNonConosco: { e: 'sparisce senza dire niente' },
+    })
+    expect('unaChiaveCheNonConosco' in conIgnota).toBe(false)
+  })
+})
 
 describe('l’impronta, invariante 15', () => {
   /**

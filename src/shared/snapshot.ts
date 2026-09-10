@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CLASSIC_ROLES, type ClassicRole } from './domain'
+import { CLASSIC_ROLES, REFUND_POLICIES, RELEASE_REASONS, type ClassicRole } from './domain'
 
 /**
  * Lo snapshot del documento 1 §7, e la sua forma canonica.
@@ -71,18 +71,96 @@ export const snapshotPurchase = z.object({
 })
 
 /**
- * Le tre parti che l'impronta copre, e nient'altro.
+ * Uno svincolo, come il file lo congela.
  *
- * §7: «`contentHash` copre solo `league`, `teams` e `purchases`, non i metadati
- * di produzione. Così due istanze che hanno registrato la stessa asta producono
- * lo stesso hash anche se firmato da persone diverse.» Il tipo lo rende vero per
+ * Undici campi, e nessuno è deducibile a posteriori. `pricePaid` e `slotRole`
+ * perché il listone di gennaio riscrive `player.role_classic` e le quotazioni, e
+ * uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da
+ * quello che si è liberato. `purchaseUuid` e `sequence` perché dicono **quale**
+ * acquisto è stato annullato — sono contenuto, non un timbro: nominano una riga
+ * che dal database è sparita, e senza di loro l'annullamento di uno svincolo non
+ * potrebbe più essere l'inverso esatto dell'acquisto che ha cancellato.
+ * `reason` perché è la conferma dell'utente, e `player.delisted_at` si azzera al
+ * prossimo import del listone, quindi non è la memoria di niente.
+ *
+ * Il nome del giocatore è denormalizzato come negli acquisti, e per lo stesso
+ * motivo del §7: il file deve restare leggibile da chi lo apre senza avere il
+ * listone.
+ */
+export const snapshotRelease = z.object({
+  uuid: z.string(),
+  teamUuid: z.string(),
+  playerIdentityKey: z.string(),
+  playerName: z.string(),
+  playerTeam: z.string().nullable(),
+  purchaseUuid: z.string(),
+  sequence: z.number().int(),
+  pricePaid: z.number().int(),
+  refund: z.number().int(),
+  slotRole: z.enum(CLASSIC_ROLES),
+  reason: z.enum(RELEASE_REASONS),
+})
+
+/**
+ * La finestra di riparazione: quattro campi più i suoi svincoli.
+ *
+ * **Nessun orario.** Nessuno dei venti campi che il file congelava prima è un
+ * orario, e non è un caso: con `closedAt` qui dentro, due macchine che
+ * registrano la stessa riparazione produrrebbero due `contentHash` diversi, e
+ * cadrebbe l'unica proprietà per cui `contentHash` esiste. I timbri della
+ * finestra vivono nella busta, dove `createdAt` vive già.
+ *
+ * **`baseVersion` invece sì**, e non è un'eccezione alla riga qui sopra: dice su
+ * quale versione cristallizzata la riparazione si appoggia, non quando è
+ * successa, ed è uguale su ogni macchina. C'è anche una ragione pratica, ed è
+ * dirimente: `repair_window.base_version` è `NOT NULL`, quindi senza il campo
+ * nel file chi importa non ha da dove prenderla.
+ *
+ * **`minBid` non è quello della lega.** `snapshotLeague.minBid` è il minimo
+ * dell'asta di agosto, che l'invariante 16 congela; questo è il pavimento della
+ * riparazione, che la lega sceglie a gennaio. Sono due numeri diversi con lo
+ * stesso nome, e il file deve saperli dire tutti e due o due fotografie della
+ * stessa annata con minimi diversi non sarebbero nemmeno rappresentabili.
+ *
+ * **La regola per chi scrive questa chiave**, e riguarda la finestra e non gli
+ * svincoli: `repair` si omette quando non c'è **nessuna riga** in
+ * `repair_window` per l'annata; con una finestra aperta e zero svincoli si
+ * scrive `releases: []`. Sono tre contenuti diversi e tre impronte diverse —
+ * nessuna finestra, finestra vuota, finestra con svincoli — e una finestra a
+ * zero svincoli è uno stato legittimo che porta comunque `minBid` e le due
+ * politiche. Chi la scrive è `buildContent` in `src/main/services/snapshot.ts`,
+ * ed è l'unico posto dell'applicazione che la scriva.
+ */
+export const snapshotRepair = z.object({
+  baseVersion: z.number().int(),
+  minBid: z.number().int(),
+  refundStillInSerieA: z.enum(REFUND_POLICIES),
+  refundGoneFromSerieA: z.enum(REFUND_POLICIES),
+  releases: z.array(snapshotRelease),
+})
+
+/**
+ * Le quattro parti che l'impronta copre, e nient'altro.
+ *
+ * Il §7 ne elencava tre — «`contentHash` copre `league`, `teams` e `purchases`,
+ * non i metadati di produzione. Così due istanze che hanno registrato la stessa
+ * asta producono lo stesso hash anche se firmato da persone diverse» — e la
+ * quarta, `repair`, non cambia la regola ma la estende: la riparazione di
+ * gennaio è contenuto, perché chi ha svincolato chi e per quanto è *cosa è
+ * successo*, non *chi lo ha scritto*. Il tipo rende vero il resto per
  * costruzione: chi calcola l'impronta non ha in mano i metadati e non può
  * infilarceli per sbaglio.
+ *
+ * `repair` è **facoltativa e non nullable**, e la differenza si vede solo
+ * nell'impronta: una chiave assente sparisce dalla forma canonica, una chiave a
+ * `null` ci entra e sposterebbe l'impronta di ogni annata senza riparazione,
+ * cioè di tutte quelle già cristallizzate.
  */
 export const snapshotContent = z.object({
   league: snapshotLeague,
   teams: z.array(snapshotTeam),
   purchases: z.array(snapshotPurchase),
+  repair: snapshotRepair.optional(),
 })
 
 export const snapshotFile = snapshotContent.extend({
@@ -104,22 +182,37 @@ export const snapshotFile = snapshotContent.extend({
 export type SnapshotLeague = z.infer<typeof snapshotLeague>
 export type SnapshotTeam = z.infer<typeof snapshotTeam>
 export type SnapshotPurchase = z.infer<typeof snapshotPurchase>
+export type SnapshotRelease = z.infer<typeof snapshotRelease>
+export type SnapshotRepair = z.infer<typeof snapshotRepair>
 export type SnapshotContent = z.infer<typeof snapshotContent>
 export type SnapshotFile = z.infer<typeof snapshotFile>
 
 export const SNAPSHOT_FORMAT = 'fanta-help/league-snapshot'
 
 /**
- * `formatVersion` **1**, e si alza solo per un cambiamento che invalida i file
- * già pubblicati.
+ * `formatVersion` **2**, e il salto è per un'**aggiunta**, che di regola non lo
+ * meriterebbe.
  *
- * La stessa regola del dataset, che il `CLAUDE.md` scrive per esteso: un campo
- * aggiunto è additivo e il lettore lo tratta come opzionale. Alzare il numero
- * per un'aggiunta renderebbe illeggibile ciò che è già stato prodotto, e non
- * alzarlo per una rimozione lascerebbe file che si dichiarano di una versione
- * che non descrivono più.
+ * La regola di casa è quella del dataset, e il `CLAUDE.md` la scrive per esteso:
+ * un campo aggiunto è additivo, il lettore lo tratta come opzionale e il numero
+ * non si muove. La 1 diceva questo, ed era giusta.
+ *
+ * Qui si alza lo stesso perché la premessa non regge: `snapshotFile` è uno
+ * `z.object` **non `.strict()`**, quindi un'applicazione della versione 1 che
+ * aprisse un file di gennaio non fallirebbe. Butterebbe via `repair` in
+ * silenzio, scriverebbe nel database la fotografia potata, e ci appiccicherebbe
+ * accanto la `contentHash` copiata dal file — un'impronta che non descrive più
+ * il suo contenuto, in un sistema che non la ricontrolla mai. Con la 2 quel file
+ * muore su `SNAPSHOT_FORMAT_TOO_NEW`, che è l'unico messaggio dell'app che dice
+ * «Aggiorna Fanta Help».
+ *
+ * Sale sui file prodotti **da qui in avanti**, e non tocca niente di ciò che è
+ * già in archivio: il numero sta nella busta e non nel contenuto che si hascia,
+ * quindi le fotografie di settembre restano versione 1 con la loro impronta. E i
+ * file della 1 continuano a entrare: il controllo in `snapshot-io.ts` rifiuta
+ * solo ciò che dichiara **più** di quanto questa app conosca.
  */
-export const SNAPSHOT_FORMAT_VERSION = 1
+export const SNAPSHOT_FORMAT_VERSION = 2
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [k: string]: Json }
 
@@ -166,18 +259,25 @@ export function canonicalJson(value: Json): string {
 /**
  * La forma canonica del contenuto di uno snapshot.
  *
- * Oltre alle chiavi, **due array vengono riordinati**. Gli acquisti per `uuid`,
+ * Oltre alle chiavi, **tre array vengono riordinati**. Gli acquisti per `uuid`,
  * come dice l'invariante 15: l'ordine in cui sono stati registrati è l'ordine di
  * una serata, e due persone che hanno registrato la stessa asta lo hanno
- * diverso. E le squadre per `uuid`, che l'invariante non nomina perché dà per
+ * diverso. Le squadre per `uuid`, che l'invariante non nomina perché dà per
  * scontato ciò che vale per gli acquisti: senza, la stessa lega letta con un
  * `ORDER BY` diverso darebbe due impronte, e lo scopo dichiarato del §7 — «due
  * istanze che hanno registrato la stessa asta producono lo stesso hash» —
  * cadrebbe sul primo confronto. L'ordine vero delle squadre non si perde: sta
- * dentro ogni squadra, in `orderIndex`.
+ * dentro ogni squadra, in `orderIndex`. E gli svincoli, per la stessa ragione
+ * degli acquisti: un array lasciato nell'ordine del `select` reintroduce nella
+ * quarta chiave la fragilità che le altre tre hanno risolto.
  *
  * Riordinare copie, non gli array che arrivano: `sort` muta, e il chiamante ci
  * scrive dentro il file che poi pubblica.
+ *
+ * **Le chiavi si ricostruiscono a mano, una per una**, e questa è la riga da
+ * ricordare: un campo aggiunto al solo `snapshotContent` sarebbe invisibile
+ * all'impronta, perché qui non ci arriva. Vale per la quarta chiave come per la
+ * quinta che verrà.
  */
 export function canonicalize(content: SnapshotContent): string {
   const byUuid = <T extends { uuid: string }>(items: readonly T[]): T[] =>
@@ -187,6 +287,17 @@ export function canonicalize(content: SnapshotContent): string {
     league: content.league as unknown as Json,
     teams: byUuid(content.teams) as unknown as Json,
     purchases: byUuid(content.purchases) as unknown as Json,
+    // Chiave **omessa** e non chiave a `null`: un'annata senza riparazione deve
+    // dare la stringa di prima, carattere per carattere. La prova che lo regge è
+    // la stringa d'oro che sta nel file di test da prima di questo campo.
+    ...(content.repair === undefined
+      ? {}
+      : {
+          repair: {
+            ...content.repair,
+            releases: byUuid(content.repair.releases),
+          } as unknown as Json,
+        }),
   })
 }
 
