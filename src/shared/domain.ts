@@ -2216,11 +2216,20 @@ export type RebuyGroup = {
 /**
  * Players bought in at least two annate, spec §7 comparison 2.
  *
- * One cell per annata, and **at most one purchase per cell**: `player` is
- * unique on `(season_id, source_id)` and `identity_key` is `fc-<source_id>`,
- * so within a season a key names at most one player; `idx_purchase_player` is
- * UNIQUE on `(league_id, player_id)` and an annata is a league. There is no
- * branch for the duplicate because there is no duplicate.
+ * One cell per annata, and **the last row wins** when an annata holds two.
+ *
+ * Until the repair window there could not be two: `player` is unique on
+ * `(season_id, source_id)`, `identity_key` is `fc-<source_id>`, and
+ * `idx_purchase_player` is UNIQUE on `(league_id, player_id)`. A repair window
+ * breaks the pair, not the index: a released player leaves a frozen row behind
+ * and can be bought again inside the same annata, so `readSeriesPurchases`
+ * hands over both — 47 to whoever had him, 90 to whoever took him back.
+ *
+ * The overwrite is the answer, not an accident, and it is deterministic because
+ * the caller sorts by frozen `sequence` inside the season: the last row is the
+ * January one, so the cell names **who ended the annata with him**, which is the
+ * question comparison 2 asks ("chi l'ha preso e a quanto"). The August price is
+ * not lost — comparison 3 prints both rows.
  *
  * A purchase whose season is not among the columns gets dropped, and it does
  * happen for real: an annata detached from the league while the view was

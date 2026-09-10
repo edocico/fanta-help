@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, lt } from 'drizzle-orm'
+import { and, desc, eq, lt } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
 import type { ClassicRole } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { PriceHistory } from '@shared/types'
 import type { Db } from '../db/client'
-import { fantaTeam, league, player, purchase } from '../db/schema'
+import { fantaTeam, league, player, playerRelease, purchase, repairWindow } from '../db/schema'
 
 /**
  * Il giunto della spec §7, e il confronto 3 che ne è il primo consumatore.
@@ -49,7 +49,8 @@ export type CarriedPurchase = {
 }
 
 /**
- * Tutti gli acquisti di tutte le annate di una lega pluriennale.
+ * Tutti gli acquisti di tutte le annate di una lega pluriennale, **più gli
+ * svincoli**.
  *
  * Nessun filtro di stagione, ed è il punto: chi chiama decide quali annate
  * guardare. Il confronto 2 le vuole tutte, il 3 solo quelle precedenti alla
@@ -59,16 +60,34 @@ export type CarriedPurchase = {
  * `player` è la riga del listone **di quell'anno**: `purchase.player_id` punta
  * al giocatore della stagione della sua lega — è l'invariante 7 — quindi un
  * filtro di stagione su questo join sarebbe ridondante, e il vero filtro è il
- * `where` sulla lega pluriennale. Un giocatore ha al più un acquisto per annata
- * (`idx_purchase_player`, UNIQUE su `league_id, player_id`), quindi non esistono
- * due prezzi per la stessa coppia (giocatore, annata).
+ * `where` sulla lega pluriennale.
+ *
+ * **L'unione è l'invariante 34, e senza di lei questa lettura mente.** Uno
+ * svincolo cancella la riga `purchase` per davvero — è la stessa ragione per cui
+ * `idx_purchase_player` può restare UNIQUE — quindi la sola tabella viva
+ * risponde «non l'ha mai comprato nessuno» per un giocatore che è costato 47
+ * crediti. Numeri plausibili, niente che fallisce, e la cifra sbagliata compare
+ * proprio dove serve giusta: durante l'asta dell'anno dopo, accanto al nome che
+ * si sta chiamando. Lo svincolo congela `price_paid` apposta.
+ *
+ * Quindi la frase che stava qui — «un giocatore ha al più un acquisto per
+ * annata», da `idx_purchase_player` — va letta per intero: ne ha al più uno
+ * **vivo**. Dentro una stessa annata possono esistere una riga di svincolo e un
+ * acquisto nuovo, quando qualcuno lo riprende nell'asta di riparazione, e sono
+ * due fatti veri e diversi: 47 a chi l'aveva, 90 a chi se l'è ripreso.
  *
  * L'ordine è deciso qui e non lasciato a SQLite: annate dalla più recente, e
- * dentro l'annata l'ordine in cui l'asta è andata. Chi raggruppa vuole un
- * risultato stabile, e un ordine implicito cambia il giorno che cambia un indice.
+ * dentro l'annata la sequenza, che le due metà condividono — lo svincolo tiene
+ * **congelata** quella dell'acquisto che ha cancellato. Quindi dentro una
+ * stagione l'ordine resta quello in cui l'asta è andata, e una ripresa di
+ * gennaio viene dopo l'acquisto di agosto invece che a caso. Si ordina in
+ * memoria e non con due `orderBy`: un `ORDER BY` per query non ordina l'unione,
+ * e due liste ordinate concatenate non sono una lista ordinata. `sequence`
+ * ordina e basta: fuori da qui non serve a nessuno dei due consumatori, e
+ * aggiungerla a `CarriedPurchase` la farebbe passare per un dato.
  */
 export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurchase[] {
-  return on
+  const bought = on
     .select({
       seasonId: league.seasonId,
       teamId: fantaTeam.id,
@@ -77,14 +96,59 @@ export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurcha
       playerName: player.name,
       price: purchase.price,
       slotRole: purchase.slotRole,
+      sequence: purchase.sequence,
     })
     .from(purchase)
     .innerJoin(league, eq(purchase.leagueId, league.id))
     .innerJoin(fantaTeam, eq(purchase.fantaTeamId, fantaTeam.id))
     .innerJoin(player, eq(purchase.playerId, player.id))
     .where(eq(league.seriesId, seriesId))
-    .orderBy(desc(league.seasonId), asc(purchase.sequence))
     .all()
+
+  /**
+   * La seconda metà, e il join in più che le serve: `player_release` conosce la
+   * finestra, e l'annata sta sulla finestra.
+   *
+   * `price_paid` e non un prezzo riletto da qualche parte: è la cifra pagata
+   * all'asta, congelata al momento dello svincolo perché il listone di gennaio
+   * riscrive tutto il resto. Il rimborso non c'entra con questa colonna — la
+   * domanda è «quanto è costato», non «quanto ne è rimasto».
+   */
+  const released = on
+    .select({
+      seasonId: league.seasonId,
+      teamId: fantaTeam.id,
+      teamName: fantaTeam.name,
+      identityKey: player.identityKey,
+      playerName: player.name,
+      price: playerRelease.pricePaid,
+      slotRole: playerRelease.slotRole,
+      sequence: playerRelease.sequence,
+    })
+    .from(playerRelease)
+    .innerJoin(repairWindow, eq(playerRelease.windowId, repairWindow.id))
+    .innerJoin(league, eq(repairWindow.leagueId, league.id))
+    .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+    .innerJoin(player, eq(playerRelease.playerId, player.id))
+    .where(eq(league.seriesId, seriesId))
+    .all()
+
+  return [...bought, ...released]
+    .sort(
+      (a, b) =>
+        (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0) || a.sequence - b.sequence,
+    )
+    .map(
+      (r): CarriedPurchase => ({
+        seasonId: r.seasonId,
+        teamId: r.teamId,
+        teamName: r.teamName,
+        identityKey: r.identityKey,
+        playerName: r.playerName,
+        price: r.price,
+        slotRole: r.slotRole,
+      }),
+    )
 }
 
 export function priceHistory(input: Input<'series.priceHistory'>, on: Reader): PriceHistory {
