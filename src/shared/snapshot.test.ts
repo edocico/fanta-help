@@ -388,11 +388,35 @@ describe('la quarta chiave, la riparazione di gennaio', () => {
     expect(canonicalize(alrovescio)).toBe(canonicalize(conSvincoli))
   })
 
-  /** `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica. */
+  /**
+   * `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica.
+   *
+   * Un array **locale** e mai passato per `canonicalize` prima d'ora — non
+   * `[...releases]`. `releases` condivide per riferimento lo stesso array che
+   * `conSvincoli` porta in giro, e il primo test di questo blocco
+   * («nessuna finestra, finestra vuota e finestra con svincoli sono tre
+   * stringhe diverse») lo dà già in pasto a `canonicalize`: sotto la mutazione
+   * che toglie la copia in `byUuid`, quella sola chiamata riordina `releases`
+   * **in place e per sempre**, prima ancora che questo test parta. Una copia
+   * presa a quel punto (`[...releases]`) erediterebbe l'ordine già corretto e
+   * il secondo `sort` sarebbe un no-op silenzioso — provato rieseguendo la
+   * mutazione 5 con `[...releases]`: sopravvive, perché l'unico test a cadere
+   * resta il gemello sugli acquisti qui sopra, che con `purchases` non ha
+   * questo problema perché nessun altro test lo passa per `canonicalize` prima
+   * di riordinarlo da sé con `.reverse()`.
+   *
+   * Il rimedio è ricostruire i due svincoli per `uuid`, non copiare l'array: i
+   * *valori* dei campi restano giusti qualunque sia l'ordine in cui il resto
+   * della suite ha già rimescolato `releases`, e l'array che ne risulta è
+   * nuovo di zecca — nessun altro test lo ha mai toccato.
+   */
   it('non riordina l’array degli svincoli che gli passi', () => {
-    const comeErano = [...releases]
-    canonicalize(conSvincoli)
-    expect(releases).toEqual(comeErano)
+    const politano = { ...releases.find((r) => r.uuid === 'f2a8')! }
+    const zaccagni = { ...releases.find((r) => r.uuid === 'e9c4')! }
+    const suoi = [politano, zaccagni] // al rovescio rispetto all'uuid, come il fissato
+    const comeErano = [...suoi]
+    canonicalize({ ...content, repair: { ...finestraVuota, releases: suoi } })
+    expect(suoi).toEqual(comeErano)
   })
 
   /**
