@@ -910,8 +910,9 @@ const repairWindow = z.object({
 })
 
 /**
- * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come `ROLE`
- * alla riga 18: un `z.enum` ripetuto è un elenco chiuso scritto tre volte.
+ * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come
+ * `REFUND_POLICY` e `REPAIR_PHASE` più sopra nello stesso file: un `z.enum`
+ * ripetuto è un elenco chiuso scritto tre volte.
  */
 const RELEASE_REASON = z.enum(RELEASE_REASONS)
 

@@ -484,10 +484,22 @@ function windowFor(on: Reader, windowId: number): RepairWindow {
  * the repair is over and nothing moves: that is the phase machine of invariant
  * 23, which only goes forwards.
  *
- * The switch is exhaustive on purpose: a fourth phase added to `REPAIR_PHASES`
- * stops compiling here instead of falling through to "allowed". No fallthrough
- * either, with `noFallthroughCasesInSwitch` on: `raise` is annotated `: never`,
- * so the compiler knows those two clauses do not reach their end.
+ * The switch is exhaustive on purpose, and the `default` clause is what makes
+ * that true rather than aspirational. Neither tsconfig sets `noImplicitReturns`,
+ * and the function returns `void`, so a bare `switch` with no `default` gets no
+ * help from the compiler on an unreturned path: a fourth phase added to
+ * `REPAIR_PHASES` would fall through this function silently and the guard would
+ * allow it. `win.phase satisfies never` is what actually fails to compile that
+ * day — verified by adding a fourth phase and watching `npm run typecheck` turn
+ * red with TS1360, then removing it and watching it turn green again.
+ *
+ * The `return` in front of each `raise(...)` is not for the exhaustiveness
+ * check above: `raise` is typed `: never`, so `noFallthroughCasesInSwitch`
+ * would already be satisfied without it. It is for ESLint's `no-fallthrough`,
+ * which does no type analysis and sees a `case` ending in a function call, not
+ * in a `break`/`return`/`throw` — the trap this repo already hit once
+ * (CLAUDE.md, "Un cancello che nessuno chiede"). Simplifying the `return` away
+ * compiles clean and fails lint.
  */
 export function requireReleasePhase(win: RepairWindow): void {
   switch (win.phase) {
@@ -497,6 +509,8 @@ export function requireReleasePhase(win: RepairWindow): void {
       return raise('REPAIR_RELEASES_CLOSED')
     case 'done':
       return raise('REPAIR_PHASE_CLOSED')
+    default:
+      win.phase satisfies never
   }
 }
 
@@ -536,7 +550,8 @@ function roleOrder(role: ClassicRole): number {
  * The arithmetic is not here. `refundOf`, `sunkOf` and `creditsOf` are the pure
  * functions of shared/domain.ts, and `credits` is invariant 28: budget minus
  * spent minus sunk, with the single implementation the invariant names. What this
- * file does is the I/O around them — four selects, one loop.
+ * file does is the I/O around them — five selects (the one inside `windowFor`
+ * included), one loop.
  */
 export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
   const win = windowFor(on, windowId)
