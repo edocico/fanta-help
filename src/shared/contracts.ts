@@ -412,9 +412,7 @@ const REPAIR_PHASE = z.enum(REPAIR_PHASES)
 /**
  * `RELEASE_REASON` sta qui, accanto alle sue due sorelle, e non in linea nei
  * **quattro** punti che la usano: un `z.enum` ripetuto sarebbe un elenco chiuso
- * scritto quattro volte. Ed è l'unico posto che funzioni, non sotto il banner
- * `the auction` dove stava prima — da questo task `auctionState` la usa anche
- * lei, e sta sopra `releasableRow` e `releasedRow` in questo stesso file: un
+ * scritto quattro volte. Sta sopra il suo primo uso, `auctionState`, perché un
  * `const` di modulo letto prima della sua riga è un `ReferenceError` all'import,
  * non un avviso del compilatore.
  */

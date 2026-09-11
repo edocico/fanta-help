@@ -580,14 +580,15 @@ Chi non è in Serie A a gennaio **non compare affatto**.
 *I rifiuti del gesto*: `BELOW_REPURCHASE_FLOOR` → «Gambe Grosse lo aveva pagato
 47 crediti: per riprenderlo serve la stessa cifra» · `BELOW_MIN_BID` ·
 `EXCEEDS_MAX_BID` · `INSUFFICIENT_CREDITS` · `ROLE_SLOTS_FULL` ·
-`PLAYER_ALREADY_OWNED` · `PLAYER_GONE_FROM_SERIE_A` → «Non è più in Serie A: a
-gennaio non si compra.» E i due che coprono il divieto della risposta 9, che sono
-**due codici e non uno**, perché dicono due cose diverse:
+`PLAYER_ALREADY_OWNED` · `PLAYER_GONE_FROM_SERIE_A` → «Non è più in Serie A:
+durante la riparazione non si compra.» E i due che coprono il divieto della
+risposta 9, che sono **due codici e non uno**, perché dicono due cose diverse:
 `PURCHASE_LOCKED_BY_REPAIR`, che prende la fase e sceglie — in `release`:
 «Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non
-cancellando.», in `bidding`: «Gli svincoli sono chiusi. Le correzioni agli
-acquisti aspettano la fine della riparazione.» (il precedente della firma a due
-rami è `DATASET_LOCKED`, `errors.ts:246`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
+cancellando.», in `bidding`: «Durante la riparazione un acquisto non si
+cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a
+riparazione chiusa.» (il precedente della firma a due rami è `DATASET_LOCKED`,
+`errors.ts:246`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
 la correzione di un acquisto di prima: «Questo acquisto è di prima della
 riparazione: si corregge quando la riparazione è chiusa.»
 `Ctrl/Cmd+Z` funziona sugli acquisti nati nella finestra, ed è l'invariante 35 —

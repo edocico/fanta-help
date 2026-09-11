@@ -927,11 +927,11 @@ export function undoRelease(
  * Chi si può comprare dentro la finestra — invariante 29.
  *
  * La regola non è qui: è `inSerieAInRepair` in `shared/domain.ts`, e questa
- * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione dà la
- * stessa risposta chiamando la stessa funzione sui dati che ha già in memoria, e
- * due implementazioni della stessa popolazione sono due popolazioni: quella che
- * decide cosa mostrare e quella che decide cosa accettare divergerebbero al
- * primo che ne cambia una.
+ * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione deve
+ * dare la stessa risposta chiamando la stessa funzione sui dati che ha già in
+ * memoria, e due implementazioni della stessa popolazione sono due
+ * popolazioni: quella che decide cosa mostrare e quella che decide cosa
+ * accettare divergerebbero al primo che ne cambia una.
  *
  * Le due chiamate sotto sono l'ordine dell'invariante: la conferma vince, e il
  * listone decide solo dove nessuno ha confermato niente. La riga di svincolo

@@ -145,11 +145,11 @@ function rosterState(
  * Una finestra `done` risponde `null`, e non è una scorciatoia: per questo file
  * una riparazione chiusa **non è una finestra**. L'annata è tornata una revisione
  * normale, il minimo è di nuovo quello dell'annata, cancellare e correggere si
- * può di nuovo, e le invarianti di merito tornano avvisi. Le cinque domande che
- * questo file pone a una finestra hanno tutte la stessa risposta su una `done`, e
- * scrivere `phase !== 'done'` in cinque posti sarebbe una regola sola scritta
- * cinque volte: si cambia in quattro, e il quinto continua a rifiutare per un
- * mese senza che niente fallisca.
+ * può di nuovo, e le invarianti di merito tornano avvisi. Le domande che questo
+ * file pone a una finestra hanno tutte la stessa risposta su una `done`, e
+ * scrivere `phase !== 'done'` in ogni posto che la legge sarebbe una regola sola
+ * scritta più volte: si cambia in uno di meno, e quello dimenticato continua a
+ * rifiutare per un mese senza che niente fallisca.
  *
  * Chi ha bisogno della riga vera, `done` compresa — lo snapshot, l'export, la
  * schermata della riparazione — chiama `windowOf` di `repair.ts`, che è quello
@@ -225,8 +225,9 @@ function paidByThisTeam(
  * Every mutation replies with this, as in T11 and T12: one purchase changes the
  * rose grid for the buying team *and* the count in the header *and* the turn in a
  * draft *and* the list of free objectives, and a renderer patching its own copy
- * would drift from the database on the first refusal. It is at most ten teams
- * with twenty-five purchases each.
+ * would drift from the database on the first refusal. One row per purchase, so
+ * at most as many as the roster has slots for, times however many teams the
+ * league has.
  */
 export function auctionState(on: Reader, leagueId: number): AuctionState | null {
   const row = on.select().from(league).where(eq(league.id, leagueId)).get()
@@ -248,9 +249,10 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
    * Gli svincoli della finestra aperta, con la squadra che li ha fatti.
    *
    * Il join su `fanta_team` serve due volte: porta il nome, e tiene la lettura
-   * dentro questa annata. Sono al più venticinque righe per squadra e la
-   * schermata le ricalcola a ogni mutazione come tutto il resto di questa
-   * risposta — è la stessa scelta che il docblock qui sopra fa per le rose.
+   * dentro questa annata. Una riga per acquisto svincolato, quindi al più
+   * quanti slot ha la rosa, e la schermata le ricalcola a ogni mutazione come
+   * tutto il resto di questa risposta — è la stessa scelta che il docblock qui
+   * sopra fa per le rose.
    */
   const released =
     win === null

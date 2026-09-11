@@ -683,15 +683,17 @@ export const errorMessages = {
    * l’unica azione possibile — reimportare il listone — è di due schermate e di
    * un mese fa.
    */
-  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: a gennaio non si compra.',
+  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: durante la riparazione non si compra.',
   /**
    * Invariante 25: dentro la finestra gli acquisti non si cancellano.
    *
    * Due rami e non tre, come `DATASET_LOCKED` qui sopra, e per la stessa
    * ragione: dicono due cose diverse a chi ha in mano due gesti diversi. In
    * `release` la strada c’è ed è un’altra — si svincola, e il rimborso segue la
-   * politica che la lega ha deciso; in `bidding` la strada non c’è ancora e
-   * bisogna aspettare la fine della riparazione.
+   * politica che la lega ha deciso; in `bidding` questo codice rifiuta solo la
+   * cancellazione — non si cancella mai un acquisto dentro la finestra —
+   * mentre correggerlo si può: subito per un acquisto nato nella finestra, a
+   * riparazione chiusa per uno di agosto (`PURCHASE_FROM_BEFORE_REPAIR`).
    *
    * Il terzo valore di `RepairPhase` non ha un ramo perché non arriva mai qui:
    * `editablePhase` solleva questo codice solo mentre la finestra è aperta, e
@@ -702,7 +704,7 @@ export const errorMessages = {
   PURCHASE_LOCKED_BY_REPAIR: (p: { phase: RepairPhase }) =>
     p.phase === 'release'
       ? 'Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando.'
-      : 'Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione.',
+      : 'Durante la riparazione un acquisto non si cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a riparazione chiusa.',
   /**
    * L’altra metà dell’invariante 25, e sono due codici e non uno perché parlano
    * di due cose diverse: quello sopra del **gesto**, questo dell’**acquisto**.
