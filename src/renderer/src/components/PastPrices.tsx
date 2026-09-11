@@ -39,9 +39,13 @@ import type { PastPrice } from '@shared/types'
  * le due possono coincidere in tutto: il pavimento di chi ricompra un giocatore
  * che aveva già è esattamente la cifra che aveva pagato, quindi stessa
  * stagione, stessa squadra, stesso prezzo, e nemmeno i tre campi insieme
- * sarebbero unici. La posizione lo è, e questa lista non viene mai riordinata
- * sul posto — `byPlayerNewestFirst` la ricostruisce a ogni giocatore. Le due
- * righe escono nell'ordine in cui i fatti sono successi, agosto prima.
+ * sarebbero unici. La posizione lo è, e non perché questa lista non venga mai
+ * riordinata sul posto — `byPlayerNewestFirst` ordina proprio con
+ * `list.sort(...)`, in place. È che quell'array nasce nuovo a ogni chiamata,
+ * dentro una `Map` costruita da zero per giocatore, ed è già ordinato quando
+ * arriva qui: nessun riordino successivo tocca gli elementi che React ha già
+ * montato. Le due righe escono nell'ordine in cui i fatti sono successi,
+ * agosto prima.
  *
  * `animate={false}` come il `qt.` del pannello d'asta: questa cifra non conta
  * mai: cambia soltanto quando cambia il giocatore sotto di lei, e un conteggio
