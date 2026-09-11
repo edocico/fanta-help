@@ -5,6 +5,7 @@ import {
   canRepairStep,
   CLASSIC_ROLES,
   creditsOf,
+  inSerieAInRepair,
   refundOf,
   sunkOf,
   type ClassicRole,
@@ -355,13 +356,13 @@ export function updateWindow(
  * il listone di gennaio si importa — mentre una aperta da `review` non lo apre:
  * l'annata torna in `review` e `DATASET_LOCKED` resta.
  *
- * **Vero nello stato finale, non ancora oggi.** «Non si scrive nient'altro» è
- * lo stato che questa fase disegna, e a renderlo vero è una guardia che qui non
- * esiste ancora: `PURCHASE_LOCKED_BY_REPAIR`, che il Task 9 scrive per rifiutare
- * le modifiche agli acquisti mentre la finestra è aperta. Finché quel codice non
- * arriva, un acquisto di settembre modificato durante la fase `release` non
- * viene impedito da questo file, e l'esattezza qui sopra vale solo a patto che
- * nessuno lo faccia.
+ * «Non si scrive nient'altro» è vero perché in fase `release` le scritture sugli
+ * acquisti sono chiuse da tre codici, in `auction.ts`: cancellare rifiuta con
+ * `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare rifiuta con
+ * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un acquisto nato prima
+ * della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
+ * (`requirePurchaseFromWindow`). Con zero svincoli l'annata è quindi identica
+ * all'istante dell'apertura, e rimettere `opened_from` la riporta lì per davvero.
  *
  * Il registro dice `review` come fase anche quando lo stato che si sta
  * rimettendo è `closed`, e non è un errore: la fase è quella in cui il gesto è
@@ -920,4 +921,64 @@ export function undoRelease(
     tx.update(league).set({ updatedAt: Date.now() }).where(eq(league.id, win.leagueId)).run()
     return releaseBoard(tx, win.id)
   })
+}
+
+/**
+ * Chi si può comprare dentro la finestra — invariante 29.
+ *
+ * La regola non è qui: è `inSerieAInRepair` in `shared/domain.ts`, e questa
+ * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione dà la
+ * stessa risposta chiamando la stessa funzione sui dati che ha già in memoria, e
+ * due implementazioni della stessa popolazione sono due popolazioni: quella che
+ * decide cosa mostrare e quella che decide cosa accettare divergerebbero al
+ * primo che ne cambia una.
+ *
+ * Le due chiamate sotto sono l'ordine dell'invariante: la conferma vince, e il
+ * listone decide solo dove nessuno ha confermato niente. La riga di svincolo
+ * riceve `false` come primo argomento e non il `delisted` vero — la funzione lo
+ * ignorerebbe comunque, ma passarglielo farebbe credere il contrario a chi legge.
+ *
+ * Fuori dalla finestra non dice niente, e nemmeno con una finestra chiusa: chi
+ * chiama passa `null` in tutti e due i casi. È voluto — l'invariante 10 tiene in
+ * tabella il delistato perché l'acquisto di agosto gli sopravviva, e in revisione
+ * normale spostare un delistato da una squadra all'altra è precisamente quello
+ * che il documento 2 §4.10 esiste per fare.
+ *
+ * La riga di svincolo si cerca passando per la squadra e la sua annata, non per
+ * la sola coppia `(window_id, player_id)`: è la stessa ragione per cui
+ * `purchaseOf` in `auction.ts` è scoped per lega e non per solo id — una
+ * finestra di un'altra annata non deve poter rispondere a questa domanda.
+ */
+export function requireBuyableInWindow(
+  on: Reader,
+  win: RepairWindow | null,
+  leagueId: number,
+  playerId: number,
+): void {
+  if (win === null) return
+
+  const released = on
+    .select({ reason: playerRelease.reason })
+    .from(playerRelease)
+    .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+    .where(
+      and(
+        eq(playerRelease.windowId, win.id),
+        eq(playerRelease.playerId, playerId),
+        eq(fantaTeam.leagueId, leagueId),
+      ),
+    )
+    .get()
+
+  if (released) {
+    if (!inSerieAInRepair(false, released.reason)) raise('PLAYER_GONE_FROM_SERIE_A')
+    return
+  }
+
+  const row = on
+    .select({ delistedAt: player.delistedAt })
+    .from(player)
+    .where(eq(player.id, playerId))
+    .get()
+  if (row && !inSerieAInRepair(row.delistedAt !== null, null)) raise('PLAYER_GONE_FROM_SERIE_A')
 }

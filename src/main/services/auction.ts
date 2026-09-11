@@ -17,9 +17,10 @@ import {
   type Violation,
 } from '@shared/domain'
 import { DomainError, raise, violationMessage } from '@shared/errors'
-import type { AuctionLogEntry, AuctionState } from '@shared/types'
+import type { AuctionLogEntry, AuctionState, RepairWindow } from '@shared/types'
 import type { Db } from '../db/client'
 import { log } from './log'
+import { requireBuyableInWindow, toWindow, windowOf } from './repair'
 import {
   auctionLog,
   fantaTeam,
@@ -136,6 +137,89 @@ function rosterState(
 }
 
 /**
+ * La finestra di riparazione **aperta** di questa annata, o `null`.
+ *
+ * `idx_repair_league` è UNIQUE su `league_id`, quindi la domanda ha sempre al più
+ * una risposta e non serve nessun ordinamento — invariante 21.
+ *
+ * Una finestra `done` risponde `null`, e non è una scorciatoia: per questo file
+ * una riparazione chiusa **non è una finestra**. L'annata è tornata una revisione
+ * normale, il minimo è di nuovo quello dell'annata, cancellare e correggere si
+ * può di nuovo, e le invarianti di merito tornano avvisi. Le cinque domande che
+ * questo file pone a una finestra hanno tutte la stessa risposta su una `done`, e
+ * scrivere `phase !== 'done'` in cinque posti sarebbe una regola sola scritta
+ * cinque volte: si cambia in quattro, e il quinto continua a rifiutare per un
+ * mese senza che niente fallisca.
+ *
+ * Chi ha bisogno della riga vera, `done` compresa — lo snapshot, l'export, la
+ * schermata della riparazione — chiama `windowOf` di `repair.ts`, che è quello
+ * che questa funzione avvolge.
+ *
+ * Letta dentro ogni transazione che scrive, e non passata dall'alto: fra il
+ * momento in cui il renderer ha chiesto lo stato e quello in cui preme Invio la
+ * finestra può essere stata chiusa da un altro gesto, e `ipcMain.handle` non
+ * serializza le invoke.
+ */
+function openRepairWindowOf(on: Reader, leagueId: number): RepairWindow | null {
+  const win = windowOf(on, leagueId)
+  return win !== null && win.phase !== 'done' ? toWindow(win) : null
+}
+
+/**
+ * Il minimo in vigore: quello della finestra finché la riparazione è aperta,
+ * quello dell'annata altrimenti.
+ *
+ * Sono due numeri diversi di proposito. `league.min_bid` è congelato
+ * dall'invariante 16 da `auction` in poi, e cambiarlo renderebbe illegali gli
+ * acquisti di agosto — per giunta viaggia dentro lo snapshot, quindi due
+ * fotografie della stessa annata con minimi diversi non sarebbero nemmeno
+ * rappresentabili. Il minimo della riparazione vive sulla finestra e vale finché
+ * la finestra vale.
+ *
+ * Tre chiamanti: `assign`, `updatePurchase` e `auctionState`. Il terzo è quello
+ * che conta: senza, la board stamperebbe una puntata massima calcolata col minimo
+ * dell'annata mentre il servizio rifiuta con quello della finestra.
+ */
+function bidMinimumOf(leagueMinBid: number, win: RepairWindow | null): number {
+  return win?.minBid ?? leagueMinBid
+}
+
+/**
+ * Quanto **questa** squadra aveva pagato il giocatore che sta ricomprando, o
+ * `null` se non l'ha svincolato lei.
+ *
+ * La parola che conta è «questa»: chi svincola può ricomprarsi il suo giocatore,
+ * ma paga la cifra intera; chiunque altro paga il minimo della finestra come per
+ * ogni altro. `idx_release_player` è UNIQUE su `(window_id, player_id)`, quindi
+ * il filtro sulla squadra non taglia fra più righe — decide se la riga che esiste
+ * è la sua.
+ *
+ * Nessuna condizione sulla fase: `win` qui è già la finestra **aperta**, e la
+ * regola su `done` sta una volta sola in `openRepairWindowOf`.
+ */
+function paidByThisTeam(
+  on: Reader,
+  win: RepairWindow | null,
+  teamId: number,
+  playerId: number,
+): number | null {
+  if (win === null) return null
+  return (
+    on
+      .select({ pricePaid: playerRelease.pricePaid })
+      .from(playerRelease)
+      .where(
+        and(
+          eq(playerRelease.windowId, win.id),
+          eq(playerRelease.playerId, playerId),
+          eq(playerRelease.fantaTeamId, teamId),
+        ),
+      )
+      .get()?.pricePaid ?? null
+  )
+}
+
+/**
  * Everything the screen of document 2 §4.8 draws, in one answer.
  *
  * Every mutation replies with this, as in T11 and T12: one purchase changes the
@@ -149,6 +233,42 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
   if (!row) return null
 
   const slots = slotsOf(on, leagueId)
+  const win = openRepairWindowOf(on, leagueId)
+  /**
+   * Il minimo che tutta la schermata deve usare — invariante 30, seconda metà.
+   *
+   * Senza questo campo la board stamperebbe `30 · max 27` calcolando col minimo
+   * dell'annata mentre il servizio rifiuta a 15. Da qui in avanti
+   * `state.league.minBid` resta nel contratto perché *è* il minimo dell'annata e
+   * il resoconto lo mostra, ma nessuno lo usa più per giudicare un prezzo.
+   */
+  const bidMinimum = bidMinimumOf(row.minBid, win)
+
+  /**
+   * Gli svincoli della finestra aperta, con la squadra che li ha fatti.
+   *
+   * Il join su `fanta_team` serve due volte: porta il nome, e tiene la lettura
+   * dentro questa annata. Sono al più venticinque righe per squadra e la
+   * schermata le ricalcola a ogni mutazione come tutto il resto di questa
+   * risposta — è la stessa scelta che il docblock qui sopra fa per le rose.
+   */
+  const released =
+    win === null
+      ? []
+      : on
+          .select({
+            playerId: playerRelease.playerId,
+            fantaTeamId: playerRelease.fantaTeamId,
+            teamName: fantaTeam.name,
+            pricePaid: playerRelease.pricePaid,
+            reason: playerRelease.reason,
+          })
+          .from(playerRelease)
+          .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+          .where(and(eq(playerRelease.windowId, win.id), eq(fantaTeam.leagueId, leagueId)))
+          .orderBy(playerRelease.sequence)
+          .all()
+
   const teams = on
     .select()
     .from(fantaTeam)
@@ -213,7 +333,7 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
       refunded: gone.reduce((n, r) => n + r.refund, 0),
       sunk: state.sunk,
       credits: state.credits,
-      maxBid: maxBid(state, row.minBid),
+      maxBid: maxBid(state, bidMinimum),
       filled: state.filled,
       /**
        * "Rosa completa → la squadra sparisce dal selettore", document 2 §7.
@@ -286,6 +406,17 @@ export function auctionState(on: Reader, leagueId: number): AuctionState | null 
       minBid: row.minBid,
       status: row.status,
     },
+    bidMinimum,
+    severity: severityOf(row.status, win),
+    repair:
+      win === null
+        ? null
+        : {
+            id: win.id,
+            phase: win.phase,
+            baseSequence: win.baseSequence,
+            releases: released,
+          },
     slots,
     currentTurnTeamId: row.currentTurnTeamId,
     slotsTotal: teams.length * totalSlots(slots),
@@ -358,24 +489,95 @@ function requireOpenAuction(row: LeagueRow): void {
   if (row.status !== 'auction') raise('AUCTION_NOT_OPEN')
 }
 
+/** I tre gesti che scrivono su `purchase`, che la finestra tratta diversamente. */
+type Writing = 'assign' | 'update' | 'delete'
+
 /**
  * The two states in which purchases can be written, and which one is writing.
  *
  * Invariant 11 lives on the answer: during the auction the rules of merit
  * refuse, in revision they are computed and shown. Both callers need to know
  * *which* phase they are in anyway — the log column of document 1 §4 records it
- * — so the phase is the return value and the severity is derived from it. Two
- * separate answers to the same question is how a purchase would end up refused
- * by an auction and written into the register as revision.
+ * — so the phase is the return value. Two separate answers to the same question
+ * is how a purchase would end up refused by an auction and written into the
+ * register as revision.
+ *
+ * Invariante 25, dalla Fase 10: dentro una finestra di riparazione aperta i tre
+ * gesti non valgono più uguale, e questa funzione è dove la differenza sta una
+ * volta sola.
+ *
+ * - **cancellare** è chiuso in tutte e due le fasi. Se `purchase.delete` restasse
+ *   aperto restituirebbe il 100% dei crediti senza lasciare traccia, cioè due
+ *   clic per aggirare la politica «metà» che la lega ha deciso — e `bidBounds`
+ *   non troverebbe nessuno svincolo, quindi anche il pavimento del riacquisto
+ *   tornerebbe al minimo. Due clic contro due regole.
+ * - **comprare** è chiuso finché gli svincoli sono aperti, ed è il confine che
+ *   `REPAIR_RELEASES_CLOSED` guarda dall'altro lato: là si svincola troppo tardi,
+ *   qui si compra troppo presto.
+ * - **correggere** non è deciso qui, perché dipende da *quale* acquisto: lo dice
+ *   `requirePurchaseFromWindow`, dopo che il chiamante ha letto la riga.
+ *
+ * Una finestra `done` non vieta niente, e non ha bisogno di un ramo: per questo
+ * file una riparazione chiusa è `null`, e l'annata è di nuovo una revisione.
  */
-function editablePhase(row: LeagueRow): 'auction' | 'review' {
+function editablePhase(
+  row: LeagueRow,
+  win: RepairWindow | null,
+  doing: Writing,
+): 'auction' | 'review' {
   if (frozen(row.status)) raise('LEAGUE_FROZEN')
-  if (row.status === 'auction' || row.status === 'review') return row.status
-  raise('AUCTION_NOT_OPEN')
+  if (row.status !== 'auction' && row.status !== 'review') raise('AUCTION_NOT_OPEN')
+
+  if (win !== null) {
+    if (doing === 'delete') raise('PURCHASE_LOCKED_BY_REPAIR', { phase: win.phase })
+    if (doing === 'assign' && win.phase === 'release') raise('REPAIR_BIDDING_NOT_OPEN')
+  }
+
+  return row.status
 }
 
-function severityOf(phase: 'auction' | 'review'): 'blocking' | 'advisory' {
-  return phase === 'auction' ? 'blocking' : 'advisory'
+/**
+ * L'altra metà dell'invariante 25: si corregge solo quello che è nato dentro la
+ * finestra.
+ *
+ * La prova è sulla **sequenza** e non sul tempo, e non è un dettaglio:
+ * `purchase.sequence` è l'ordine con cui gli acquisti sono stati scritti,
+ * `repair_window.base_sequence` è quanto valeva il massimo all'apertura della
+ * finestra, e fra i due numeri non c'è nessun orologio da sincronizzare.
+ *
+ * In fase `release` questo rifiuta **tutto**, ed è giusto: nessun acquisto può
+ * essere nato in una finestra che non ha ancora aperto la sua asta. La regola è
+ * una sola e vale in tutte e due le fasi.
+ */
+function requirePurchaseFromWindow(win: RepairWindow | null, sequence: number): void {
+  if (win === null) return
+  if (sequence <= win.baseSequence) raise('PURCHASE_FROM_BEFORE_REPAIR')
+}
+
+/**
+ * Chi rifiuta e chi avvisa — invariante 11, e dalla Fase 10 l'invariante 31.
+ *
+ * In `bidding` le invarianti di merito tornano bloccanti: l'asta di riparazione
+ * è un'asta, e una squadra che sfora il budget mentre compra non è una svista da
+ * segnalare come in revisione, è un acquisto che non si può fare.
+ *
+ * Prende lo `status` e non la fase che `editablePhase` ritorna, e **non è una
+ * seconda risposta alla stessa domanda**: quel valore di ritorno *è* `row.status`,
+ * riga per riga. Serve così perché il lettore nuovo è `auctionState`, che non può
+ * chiamare `editablePhase` — quella solleva, e leggere lo stato di una lega in
+ * `setup` non è un rifiuto.
+ *
+ * Gli stati in cui non si scrive affatto rispondono `blocking`, che è la risposta
+ * severa alla domanda di chi non dovrebbe nemmeno chiedere: un pannello che li
+ * incontrasse mostrerebbe le violazioni invece di ingoiarle.
+ */
+function severityOf(
+  status: LeagueRow['status'],
+  win: RepairWindow | null,
+): 'blocking' | 'advisory' {
+  if (status === 'auction') return 'blocking'
+  if (win !== null && win.phase === 'bidding') return 'blocking'
+  return status === 'review' ? 'advisory' : 'blocking'
 }
 
 function teamOf(on: Reader, leagueId: number, teamId: number): { id: number; name: string } {
@@ -473,7 +675,8 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
      * delle invarianti 1, 6 e 7 — e quella usata una sera l'anno sarebbe la
      * copia sbagliata.
      */
-    const phase = editablePhase(row)
+    const win = openRepairWindowOf(tx, input.leagueId)
+    const phase = editablePhase(row, win, 'assign')
 
     const team = teamOf(tx, input.leagueId, input.fantaTeamId)
 
@@ -484,6 +687,17 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
       .where(and(eq(player.id, input.playerId), eq(player.seasonId, row.seasonId)))
       .get()
     if (!chosen) raise('PLAYER_WRONG_SEASON', { season: row.seasonId })
+
+    /**
+     * Invariante 29, in mezzo alle due strutturali e non a caso.
+     *
+     * Dopo la 7 perché «non è più in Serie A» ha senso solo di un giocatore che
+     * è di questo listone: su uno dell'anno scorso la frase giusta è l'altra.
+     * Prima della 1 perché «è già di Gambe Grosse» risponde a una domanda che qui
+     * non si pone — dentro la finestra chi è di qualcuno non è comprabile
+     * comunque, e chi non c'è più in Serie A non lo è nemmeno se è libero.
+     */
+    requireBuyableInWindow(tx, win, input.leagueId, input.playerId)
 
     /**
      * Invariant 1, read inside the transaction rather than before it.
@@ -505,13 +719,25 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
     const slots = slotsOf(tx, input.leagueId)
     const state = rosterState(tx, team.id, row.budget, slots)
 
-    // Invariant 30. `null` perché in questo task nessuno ha ancora svincolato
-    // nessuno: la tabella `player_release` non esiste, quindi il pavimento del
-    // riacquisto non nasce mai in produzione e questa chiamata si comporta
-    // esattamente come la riga di prima. Il task che legge gli svincoli mette qui
-    // il prezzo pagato da **questa** squadra per **questo** giocatore.
-    const bid = bidBounds(row.minBid, null)
-    const violations = checkPurchase(state, role, input.price, bid, severityOf(phase))
+    /**
+     * Il pavimento e la riserva, separati — invariante 30.
+     *
+     * Sono due mestieri che il quarto parametro di `checkPurchase` faceva
+     * insieme, ed è misurato che non coincidono: su una rosa con più di uno slot
+     * libero il minimo decide anche il tetto, perché `maxBid` tiene da parte una
+     * puntata minima per ogni slot che resta. A rosa vuota con 500 crediti, 24
+     * passa con minimo 1 e diventa `EXCEEDS_MAX_BID {max: 0, keep: 576}` con
+     * minimo 24. Un pavimento di riacquisto scritto al posto del minimo avrebbe
+     * spostato in silenzio il tetto di ogni squadra del tavolo.
+     *
+     * `bidBounds` è la sola implementazione del pavimento, ed è la stessa che il
+     * pannello chiama per spegnere il bottone prima dell'Invio.
+     */
+    const bid = bidBounds(
+      bidMinimumOf(row.minBid, win),
+      paidByThisTeam(tx, win, team.id, input.playerId),
+    )
+    const violations = checkPurchase(state, role, input.price, bid, severityOf(row.status, win))
     const blocking = violations.find((v) => v.blocking)
     if (blocking) refuse(blocking, team.name, role)
 
@@ -677,13 +903,16 @@ function purchaseOf(
   on: Reader,
   leagueId: number,
   purchaseId: number,
-): { id: number; playerId: number; fantaTeamId: number; price: number } {
+): { id: number; playerId: number; fantaTeamId: number; price: number; sequence: number } {
   const row = on
     .select({
       id: purchase.id,
       playerId: purchase.playerId,
       fantaTeamId: purchase.fantaTeamId,
       price: purchase.price,
+      // La sequenza è quello che distingue un acquisto di gennaio da uno di
+      // agosto — invariante 25, e la prova è `> base_sequence`, non una data.
+      sequence: purchase.sequence,
     })
     .from(purchase)
     .where(and(eq(purchase.id, purchaseId), eq(purchase.leagueId, leagueId)))
@@ -716,8 +945,10 @@ export function updatePurchase(
 ): AuctionState {
   return db.transaction((tx) => {
     const row = requireLeague(tx, input.leagueId)
-    const phase = editablePhase(row)
+    const win = openRepairWindowOf(tx, input.leagueId)
+    const phase = editablePhase(row, win, 'update')
     const current = purchaseOf(tx, input.leagueId, input.purchaseId)
+    requirePurchaseFromWindow(win, current.sequence)
 
     const playerId = input.playerId ?? current.playerId
     const fantaTeamId = input.fantaTeamId ?? current.fantaTeamId
@@ -732,6 +963,10 @@ export function updatePurchase(
       .where(and(eq(player.id, playerId), eq(player.seasonId, row.seasonId)))
       .get()
     if (!chosen) raise('PLAYER_WRONG_SEASON', { season: row.seasonId })
+
+    // Invariante 29, come in `assign`: correggere un acquisto cambiandogli il
+    // giocatore è comprarne uno, e passa dalla stessa porta.
+    requireBuyableInWindow(tx, win, input.leagueId, playerId)
 
     /**
      * Invariant 1, with the row being edited left out of the question.
@@ -759,9 +994,12 @@ export function updatePurchase(
     const slots = slotsOf(tx, input.leagueId)
     const state = rosterState(tx, team.id, row.budget, slots, current.id)
 
-    // Invariant 30, come in `assign`, e con lo stesso `null` provvisorio.
-    const bid = bidBounds(row.minBid, null)
-    const violations = checkPurchase(state, role, price, bid, severityOf(phase))
+    // Invariante 30, come in `assign`. Il pavimento si calcola sulla squadra **di
+    // destinazione** e sul giocatore di destinazione: spostare su un'altra
+    // squadra un giocatore che io avevo svincolato non è un mio riacquisto, e il
+    // pavimento non deve seguirlo.
+    const bid = bidBounds(bidMinimumOf(row.minBid, win), paidByThisTeam(tx, win, team.id, playerId))
+    const violations = checkPurchase(state, role, price, bid, severityOf(row.status, win))
     const blocking = violations.find((v) => v.blocking)
     if (blocking) refuse(blocking, team.name, role)
 
@@ -801,6 +1039,11 @@ export function updatePurchase(
  * inverse of the last assignment and puts the arrow back; a row deleted in
  * revision is not the last of anything, and in review the arrow means nothing at
  * all.
+ *
+ * Dentro una finestra di riparazione aperta questo gesto non c'è — invariante 25.
+ * Non è una restrizione di comodo: cancellare restituisce il prezzo intero e non
+ * lascia nessuna riga, cioè fa a mano e meglio quello che lo svincolo fa a metà e
+ * per iscritto.
  */
 export function deletePurchase(
   input: Input<'purchase.delete'>,
@@ -809,7 +1052,8 @@ export function deletePurchase(
 ): AuctionState {
   return db.transaction((tx) => {
     const row = requireLeague(tx, input.leagueId)
-    const phase = editablePhase(row)
+    const win = openRepairWindowOf(tx, input.leagueId)
+    const phase = editablePhase(row, win, 'delete')
     const current = purchaseOf(tx, input.leagueId, input.purchaseId)
 
     const named = tx

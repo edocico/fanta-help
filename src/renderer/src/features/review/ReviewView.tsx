@@ -219,10 +219,10 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
       state.teams.flatMap((t) =>
         rosterAnomalies(
           { credits: t.credits, filled: t.filled, slots: state.slots },
-          state.league.minBid,
+          state.bidMinimum,
         ).map((a) => `${t.name} · ${anomalyMessage(a)}`),
       ),
-    [state.teams, state.slots, state.league.minBid],
+    [state.teams, state.slots, state.bidMinimum],
   )
   const anomalyCount = anomalyLines.length
 

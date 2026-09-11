@@ -17,6 +17,7 @@ import {
   freeSlots,
   groupHome,
   groupRebuys,
+  inSerieAInRepair,
   lineageThreads,
   CLASSIC_ROLES,
   expectedPrices,
@@ -1800,6 +1801,23 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
     const violations = checkPurchase(r, 'A', 19, repurchaseFloor(24, 1), 'blocking')
     expect(codes(violations)).toEqual(['BELOW_REPURCHASE_FLOOR', 'EXCEEDS_MAX_BID'])
     expect(violations[1].detail).toEqual({ max: 6, keep: 14 })
+  })
+})
+
+describe('chi è in Serie A a gennaio, invariante 29', () => {
+  /**
+   * I quattro casi sono 2×2 e non tre: la conferma vince in tutti e due i versi,
+   * ed è il punto dell'invariante. Con un verso solo provato, la metà che la
+   * spec §5 chiama «una correzione e non un'aggiunta» resterebbe scoperta.
+   */
+  it('senza svincolo decide il listone', () => {
+    expect(inSerieAInRepair(false, null)).toBe(true)
+    expect(inSerieAInRepair(true, null)).toBe(false)
+  })
+
+  it('con uno svincolo decide la ragione confermata, anche contro il listone', () => {
+    expect(inSerieAInRepair(true, 'still_in_serie_a')).toBe(true)
+    expect(inSerieAInRepair(false, 'gone_from_serie_a')).toBe(false)
   })
 })
 

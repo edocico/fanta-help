@@ -16,6 +16,7 @@ import {
   ROLE_LABELS_ONE,
   type ClassicRole,
   type CoherenceWarning,
+  type RepairPhase,
   type RosterAnomaly,
   type Violation,
 } from './domain'
@@ -665,6 +666,66 @@ export const errorMessages = {
    * `UNKNOWN`.
    */
   RELEASE_MISSING: () => 'Questo svincolo non esiste più.',
+
+  /* l’asta di riparazione, le guardie dell’asta — Fase 10, invarianti 25 e 29 */
+  /**
+   * Invariante 29: a gennaio si compra chi è in Serie A a gennaio.
+   *
+   * Il codice nasce perché il divieto **non esisteva**: `assign` non ha mai
+   * guardato `delisted_at`, e sul database di sviluppo un giocatore marcato il 5
+   * settembre è stato comprato il 6. Fuori da una finestra di riparazione resta
+   * così, ed è voluto — l’invariante 10 tiene il delistato in tabella proprio
+   * perché il suo acquisto di agosto debba sopravvivergli, e in revisione
+   * normale spostarlo da una squadra all’altra è esattamente quello che il
+   * documento 2 §4.10 esiste per fare.
+   *
+   * Constata e basta, come `PLAYER_ALREADY_OWNED`: non c’è niente da fare, e
+   * l’unica azione possibile — reimportare il listone — è di due schermate e di
+   * un mese fa.
+   */
+  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: a gennaio non si compra.',
+  /**
+   * Invariante 25: dentro la finestra gli acquisti non si cancellano.
+   *
+   * Due rami e non tre, come `DATASET_LOCKED` qui sopra, e per la stessa
+   * ragione: dicono due cose diverse a chi ha in mano due gesti diversi. In
+   * `release` la strada c’è ed è un’altra — si svincola, e il rimborso segue la
+   * politica che la lega ha deciso; in `bidding` la strada non c’è ancora e
+   * bisogna aspettare la fine della riparazione.
+   *
+   * Il terzo valore di `RepairPhase` non ha un ramo perché non arriva mai qui:
+   * `editablePhase` solleva questo codice solo mentre la finestra è aperta, e
+   * per quel file una finestra `done` è come una finestra che non c’è. Una
+   * frase in più sarebbe un ramo irraggiungibile in un file che promette che
+   * ogni codice è un rifiuto vero.
+   */
+  PURCHASE_LOCKED_BY_REPAIR: (p: { phase: RepairPhase }) =>
+    p.phase === 'release'
+      ? 'Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando.'
+      : 'Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione.',
+  /**
+   * L’altra metà dell’invariante 25, e sono due codici e non uno perché parlano
+   * di due cose diverse: quello sopra del **gesto**, questo dell’**acquisto**.
+   *
+   * In `bidding` correggere si può, sugli acquisti nati dentro la finestra. Su
+   * quelli di agosto no: cambiarne il prezzo mentre la riparazione è in corso
+   * sposterebbe i crediti che l’asta di gennaio sta spendendo, e quella
+   * correzione aspetta.
+   */
+  PURCHASE_FROM_BEFORE_REPAIR: () =>
+    'Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa.',
+  /**
+   * Il gemello di `REPAIR_RELEASES_CLOSED`, dal lato opposto dello stesso
+   * confine.
+   *
+   * Quello dice «gli svincoli sono chiusi: adesso si compra» a chi svincola
+   * troppo tardi; questo dice a chi compra troppo presto che manca un passo, e
+   * lo nomina. Senza, un `assign` in fase `release` cadrebbe su
+   * `AUCTION_NOT_OPEN` — che in revisione è falso: l’asta non è «non aperta», è
+   * un’altra.
+   */
+  REPAIR_BIDDING_NOT_OPEN: () =>
+    'Gli svincoli sono ancora aperti: chiudili prima di comprare.',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages

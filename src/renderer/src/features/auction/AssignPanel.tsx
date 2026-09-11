@@ -259,25 +259,33 @@ export default function AssignPanel({
    * one makes an eighty-credit problem look like a thirteen-credit one.
    */
   /**
-   * La severità viene dallo stato, e in revisione **niente blocca**.
+   * La severità arriva dal main, e questo componente non la deduce più.
    *
-   * `checkPurchase` porta la severità come parametro proprio per l'invariante
-   * 11, e in `advisory` nessuna violazione ha `blocking: true`: la `find` qui
-   * sotto torna `null`, la frase rossa non compare e il bottone resta acceso.
-   * Senza questa riga il servizio accettava e l'interfaccia no — il §4.10 chiede
-   * l'opposto: «mentre sposti un giocatore da una squadra all'altra la seconda è
-   * per forza sforata per un istante».
+   * Era `state.league.status === 'review' ? 'advisory' : 'blocking'`, che era
+   * giusto finché in `review` non si giocava nessuna asta. L'asta di riparazione
+   * vive dentro `review` e rifiuta come un'asta — invariante 31 — quindi quel
+   * ternario sarebbe caduto su `advisory` proprio mentre il servizio rifiutava:
+   * bottone acceso, Invio, rifiuto. E sarebbe caduto in silenzio, perché un
+   * ternario non ha un caso in più da coprire e il typecheck non ha niente da
+   * dire. Nel main la stessa domanda è un'unione chiusa che parla.
    *
-   * E in revisione la frase non serve nemmeno come avviso: i crediti di una
-   * squadra sforata sono negativi, e `INSUFFICIENT_CREDITS` direbbe «Real Fanta
-   * ha -4 crediti», che in asta non era raggiungibile. Il pannello controlli lo
-   * dice meglio a due dita di distanza — «sforato di 4 crediti» — e si aggiorna
-   * da sé appena l'acquisto entra.
+   * Quello che resta vero e che il campo porta con sé: in revisione niente
+   * blocca. `checkPurchase` in `advisory` non marca nessuna violazione come
+   * `blocking`, la `find` qui sotto torna `null`, la frase rossa non compare e il
+   * bottone resta acceso — che è quello che il §4.10 chiede, «mentre sposti un
+   * giocatore da una squadra all'altra la seconda è per forza sforata per un
+   * istante».
    *
-   * Il quarto argomento passa da `bidBounds` e non è più un numero: pavimento e
-   * riserva sono due cose diverse da quando esiste il riacquisto. Il `null` dice
-   * che questa squadra non ha svincolato questo giocatore — che è ancora sempre
-   * vero fuori dalla finestra di riparazione.
+   * Il pavimento invece è quello di lega e non quello di riacquisto: `null` come
+   * secondo argomento vuol dire «questo pannello non sa se questa squadra aveva
+   * svincolato questo giocatore». Il dato per saperlo viaggia — `auction.state`
+   * porta `repair` con il prezzo pagato di ogni svincolo — ma tradurlo in una
+   * mappa e passarlo qui è della vista che monta questo pannello in revisione,
+   * non di questo file. Fino ad allora la cortesia dentro la finestra è
+   * permissiva: il bottone resta acceso e il servizio risponde «Gambe Grosse lo
+   * aveva pagato 47 crediti: per riprenderlo serve la stessa cifra». È la regola
+   * 2 del CLAUDE.md nel verso che tollera — l'interfaccia spegne il bottone per
+   * cortesia, il servizio è l'unico a decidere.
    */
   const violation =
     chosen && team && priceValue !== null
@@ -285,8 +293,8 @@ export default function AssignPanel({
           { credits: team.credits, filled: team.filled, slots: state.slots },
           chosen.roleClassic as ClassicRole,
           priceValue,
-          bidBounds(state.league.minBid, null),
-          state.league.status === 'review' ? 'advisory' : 'blocking',
+          bidBounds(state.bidMinimum, null),
+          state.severity,
         ).find((v) => v.blocking) ?? null
       : null
 
@@ -528,7 +536,7 @@ export default function AssignPanel({
           value={price}
           inputMode="numeric"
           disabled={chosen === null}
-          placeholder={String(state.league.minBid)}
+          placeholder={String(state.bidMinimum)}
           /* The one interactive element in the app that is allowed to be amber,
              §9: what is typed here *is* money. So the colour stays and only the
              family changes — `figure-column` rather than `Figure`, because a

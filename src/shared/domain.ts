@@ -770,6 +770,37 @@ export function checkPurchase(
 }
 
 /**
+ * Invariante 29: chi si può comprare dentro la finestra di riparazione.
+ *
+ * «In Serie A a gennaio» ha due fonti che possono dire il contrario l'una
+ * dell'altra, e la conferma dell'utente vince **in tutti e due i versi**. Un
+ * giocatore che qualcuno ha svincolato dichiarando «non è più in Serie A» non si
+ * ricompra nemmeno se il listone di gennaio è in ritardo e lo porta ancora; uno
+ * svincolato come «resta in Serie A» si ricompra anche se il listone lo ha già
+ * tolto. Il listone decide solo dove nessuno ha svincolato niente.
+ *
+ * Era il difetto comune alle tre proposte della progettazione: filtravano tutte
+ * su `delisted_at`, e su quello la conferma dell'utente avrebbe spostato i
+ * **crediti** e non la **disponibilità**. Il gesto che chiede all'utente di
+ * confermare esiste proprio perché il listone può sbagliarsi: qui è dove quella
+ * conferma serve a qualcosa.
+ *
+ * Qui e non nel servizio perché i lettori sono più d'uno e stanno in due
+ * processi. Il primo è `requireBuyableInWindow` in `src/main/services/repair.ts`,
+ * che è quello che rifiuta davvero; gli altri stanno nel pannello
+ * d'assegnazione, che deve filtrare i risultati e contare la banda sopra la
+ * lista con la **stessa** popolazione, o mostrerebbe un giocatore che l'Invio
+ * poi rifiuta.
+ *
+ * Il primo argomento è ignorato quando il secondo c'è, ed è voluto: chi chiama
+ * per una riga di svincolo passa `false` e non il `delisted` vero, così chi
+ * legge la chiamata non crede che il listone abbia voce in capitolo.
+ */
+export function inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean {
+  return released === null ? !delisted : released === 'still_in_serie_a'
+}
+
+/**
  * The anomalies of a roster at rest, which the panel of document 2 §4.10 groups
  * by team and shows in full.
  *

@@ -61,8 +61,13 @@ const seasonSummary = z.object({
    * Here rather than on `player.list`, which the wizard would otherwise have to
    * call to count four numbers: this channel is already loaded by the home and
    * by the onboarding, and four integers cost nothing beside the season's own
-   * row. Delisted players are excluded — invariant 10 keeps them in the table
-   * with a `delisted_at`, and nobody can buy one.
+   * row. Delisted players are excluded, because the question this count answers is how
+   * many players the listone still offers. It is *not* a rule about buying, and it
+   * used to say it was: outside a repair window `assign` never looks at
+   * `delisted_at` — measured, a player marked on the 5th of September was bought
+   * on the 6th — and invariant 10 keeps him in the table precisely so that his
+   * August purchase outlives him. The only place where being out of the listone
+   * stops a purchase is invariant 29, inside the January repair window.
    */
   playersByRole: slots,
 })
@@ -401,9 +406,19 @@ const MODE = z.enum(['classic', 'mantra'])
 const AUCTION_FORMAT = z.enum(['call', 'draft'])
 const INSTANCE_ROLE = z.enum(['admin', 'participant'])
 
-/* le due politiche e le tre fasi della riparazione di gennaio, Fase 10 */
+/* le due politiche, le tre fasi e le due ragioni di uno svincolo — la riparazione di gennaio, Fase 10 */
 const REFUND_POLICY = z.enum(REFUND_POLICIES)
 const REPAIR_PHASE = z.enum(REPAIR_PHASES)
+/**
+ * `RELEASE_REASON` sta qui, accanto alle sue due sorelle, e non in linea nei
+ * **quattro** punti che la usano: un `z.enum` ripetuto sarebbe un elenco chiuso
+ * scritto quattro volte. Ed è l'unico posto che funzioni, non sotto il banner
+ * `the auction` dove stava prima — da questo task `auctionState` la usa anche
+ * lei, e sta sopra `releasableRow` e `releasedRow` in questo stesso file: un
+ * `const` di modulo letto prima della sua riga è un `ReferenceError` all'import,
+ * non un avviso del compilatore.
+ */
+const RELEASE_REASON = z.enum(RELEASE_REASONS)
 
 /** A hex colour from the palette of document 2 §4.3, or none chosen yet. */
 const COLOR = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'non è un colore')
@@ -740,6 +755,68 @@ const auctionState = z.object({
     minBid: z.number().int(),
     status: LEAGUE_STATUS,
   }),
+  /**
+   * La puntata minima in vigore: quella della finestra di riparazione se ce n'è
+   * una aperta, quella dell'annata altrimenti.
+   *
+   * Accanto a `league.minBid` e non al posto suo, perché sono due numeri diversi
+   * e tutti e due veri: quello dell'annata è congelato dall'invariante 16 e
+   * viaggia dentro lo snapshot, questo è la regola dell'asta che si sta giocando
+   * adesso. Ogni schermata che giudica un prezzo — il pannello d'assegnazione, il
+   * segnaposto del campo, le anomalie della revisione — legge questo.
+   */
+  bidMinimum: z.number().int(),
+  /**
+   * Se le invarianti di merito rifiutano o avvisano — invariante 31.
+   *
+   * Calcolata dal main una volta sola e spedita, invece di essere dedotta dallo
+   * stato in ogni componente che ne ha bisogno. Nel main la stessa domanda è
+   * un'unione chiusa e il typecheck parla quando nasce un caso nuovo; nel
+   * renderer era un ternario su `status === 'review'` che **taceva** e cadeva su
+   * `blocking`, e con l'asta di riparazione — che vive dentro `review` e rifiuta
+   * come un'asta — sarebbe caduto dalla parte sbagliata senza che niente
+   * fallisse.
+   */
+  severity: z.enum(['blocking', 'advisory']),
+  /**
+   * La finestra di riparazione **aperta**, con i suoi svincoli, o `null`.
+   *
+   * `null` anche quando la finestra esiste ed è `done`: a riparazione chiusa
+   * l'annata è di nuovo una revisione normale, e una schermata che credesse il
+   * contrario spegnerebbe bottoni che il servizio accetta.
+   *
+   * Tre campi e una lista, e ognuno risponde a una domanda che la schermata
+   * dell'asta di gennaio non può porre a nessun altro: `phase` dice se si sta
+   * ancora svincolando o si sta già comprando; `baseSequence` separa gli acquisti
+   * di gennaio da quelli di agosto senza guardare nessun orologio; ogni riga di
+   * `releases` porta il `pricePaid` **della squadra che ha svincolato**, che è
+   * l'unico modo che il pannello ha di chiamare `bidBounds` col pavimento vero
+   * invece che col minimo, e la `reason`, che è la metà dell'invariante 29 che il
+   * listone non sa.
+   *
+   * `teamName` viaggia accanto a `fantaTeamId` perché la frase che l'utente legge
+   * è «svincolato da Gambe Grosse per 47» e la lista delle squadre di questo
+   * stesso oggetto non basta a comporla senza una ricerca a ogni riga.
+   *
+   * Non c'è il rimborso: chi lo mostra è la lavagna degli svincoli, che ha il suo
+   * canale. Qui c'è quello che serve a giudicare un acquisto.
+   */
+  repair: z
+    .object({
+      id: z.number().int(),
+      phase: REPAIR_PHASE,
+      baseSequence: z.number().int(),
+      releases: z.array(
+        z.object({
+          playerId: z.number().int(),
+          fantaTeamId: z.number().int(),
+          teamName: z.string(),
+          pricePaid: z.number().int(),
+          reason: RELEASE_REASON,
+        }),
+      ),
+    })
+    .nullable(),
   slots,
   /** Shown and, in the call format, moved by hand — document 2 §9. */
   currentTurnTeamId: z.number().int().nullable(),
@@ -924,13 +1001,6 @@ const repairWindow = z.object({
   releasesClosedAt: z.number().int().nullable(),
   closedAt: z.number().int().nullable(),
 })
-
-/**
- * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come
- * `REFUND_POLICY` e `REPAIR_PHASE` più sopra nello stesso file: un `z.enum`
- * ripetuto è un elenco chiuso scritto tre volte.
- */
-const RELEASE_REASON = z.enum(RELEASE_REASONS)
 
 /**
  * One purchase a team could still release, and what releasing it would give back.

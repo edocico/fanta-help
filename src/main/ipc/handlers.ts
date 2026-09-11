@@ -175,8 +175,10 @@ export const handlers: HandlerMap = {
     /**
      * Players per role and per season, in one grouped query rather than one per
      * season: the right-hand side of the first coherence check of document 2
-     * §4.3. Delisted players are left out — invariant 10 keeps them in the table
-     * and nobody can buy one.
+     * §4.3. Delisted players are left out because they are no longer on offer,
+     * which is what the check is comparing the slots against — not because they
+     * cannot be bought. Whether they can is invariant 29, and only inside a repair
+     * window; see the same note on `seasonSummary.playersByRole` in contracts.ts.
      */
     const counts = new Map<string, Record<ClassicRole, number>>()
     for (const row of ctx.db
