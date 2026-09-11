@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
+import { isMod } from '@/lib/keys'
 import Abbr from '@/components/Abbr'
 import {
   DataTable,
@@ -35,14 +36,20 @@ import Row, { type Line, type Patch } from './Row'
  * modificabile con un click, e le anomalie che si vedono tutte insieme senza
  * impedire niente — l'invariante 11.
  *
+ * **Una sola scorciatoia, e solo a gennaio.** «Niente scorciatoie» resta la
+ * regola della revisione, ma dentro l'asta di riparazione la revisione compra, e
+ * lì `Ctrl/Cmd+Z` è la promessa del §6 — l'invariante 35. Registrata sotto,
+ * legata alla fase `bidding` della finestra: fuori da quella fase questa
+ * schermata non ascolta nessun tasto.
+ *
  * Una query sola, come l'asta: `auction.state` porta le rose, i crediti e gli
  * slot, e ogni scrittura risponde con lo stato intero, che va nella cache al
  * posto di invalidarla.
  *
- * **Nessun virtualizzatore.** Duecento righe — dieci squadre per venticinque
- * slot — stanno nel DOM senza che nessuno se ne accorga, e la riga fantasma che
- * `@tanstack/react-virtual` mette in cima è già costata tempo altrove. La vista
- * Giocatori ne ha cinquecentoventiquattro e un altro motivo per averlo.
+ * **Nessun virtualizzatore.** Qualche centinaio di righe stanno nel DOM senza
+ * che nessuno se ne accorga, e la riga fantasma che `@tanstack/react-virtual`
+ * mette in cima è già costata tempo altrove. La vista Giocatori ne ha
+ * cinquecentoventiquattro e un altro motivo per averlo.
  */
 export default function ReviewView(): JSX.Element {
   const params = useParams()
@@ -141,6 +148,24 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
     [priceHistory.data],
   )
 
+  /**
+   * La finestra di riparazione, per il solo tasto qui sotto.
+   *
+   * Una query e non un campo di `auction.state`: qui serve una domanda sola —
+   * gennaio sta comprando? — e la risposta è la stessa riga che la schermata
+   * degli svincoli legge, sulla stessa chiave, quindi passando fra le due non
+   * c'è un secondo viaggio.
+   *
+   * Se la finestra si chiude senza che questa chiave venga invalidata, il tasto
+   * resta acceso e il servizio rifiuta: è la regola 2 del CLAUDE.md nel verso
+   * giusto, e il rifiuto ha già dove essere stampato.
+   */
+  const repair = useQuery({
+    queryKey: ['repair.get', state.league.id],
+    queryFn: () => call('repair.get', { leagueId: state.league.id }),
+  })
+  const bidding = repair.data?.phase === 'bidding'
+
   const [refusal, setRefusal] = useState<string | null>(null)
   const [addRefusal, setAddRefusal] = useState<string | null>(null)
   /**
@@ -226,11 +251,14 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
   )
   const anomalyCount = anomalyLines.length
 
-  function absorb(next: AuctionState): void {
-    queryClient.setQueryData(['auction.state', state.league.id], next)
-    void queryClient.invalidateQueries({ queryKey: ['league.list'] })
-    void queryClient.invalidateQueries({ queryKey: ['auction.history', state.league.id] })
-  }
+  const absorb = useCallback(
+    (next: AuctionState): void => {
+      queryClient.setQueryData(['auction.state', state.league.id], next)
+      void queryClient.invalidateQueries({ queryKey: ['league.list'] })
+      void queryClient.invalidateQueries({ queryKey: ['auction.history', state.league.id] })
+    },
+    [queryClient, state.league.id],
+  )
 
   async function update(purchaseId: number, patch: Patch): Promise<void> {
     setRefusal(null)
@@ -262,6 +290,52 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
       return false
     }
   }
+
+  /**
+   * `Ctrl/Cmd+Z` in revisione, e solo mentre gennaio compra. Invariante 35.
+   *
+   * La stessa chiamata dell'asta, con la stessa promessa del §6 — «in qualsiasi
+   * momento» — e un confine in più che il servizio fa rispettare da solo: toglie
+   * l'ultimo acquisto **nato dentro la finestra**, e quando non ce n'è nessuno
+   * lo dice invece di mangiarsi l'ultima riga di settembre.
+   */
+  const undo = useCallback(async (): Promise<void> => {
+    setRefusal(null)
+    try {
+      absorb(await call('auction.undo', { leagueId: state.league.id }))
+    } catch (e) {
+      setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
+      setRefusalToken((n) => n + 1)
+    }
+  }, [absorb, state.league.id])
+
+  /**
+   * Il primo ascoltatore di tastiera della revisione, e l'unico.
+   *
+   * **Senza la guardia di `isTypingTarget`, come nell'asta.** In revisione ogni
+   * cella è un campo, quindi la tentazione è di lasciare l'annulla nativo del
+   * testo a chi sta scrivendo — e sarebbe il modo di ottenere un tasto che
+   * risponde col silenzio proprio dove serve: dopo un acquisto il pannello
+   * rimette il fuoco nella ricerca, che è un `input`, e `Ctrl/Cmd+Z` non farebbe
+   * più niente esattamente nell'istante in cui uno lo preme. Il campo prezzo
+   * della riga ha già la sua uscita — `Esc` rimette la cifra del database — e la
+   * ricerca si svuota da sola: nessuno dei due ha bisogno dell'annulla del
+   * browser.
+   *
+   * Registrato solo in fase `bidding`, quindi durante gli svincoli il tasto non
+   * esiste e non intercetta niente. Fuori dalla finestra la revisione resta senza
+   * scorciatoie, com'era.
+   */
+  useEffect(() => {
+    if (!bidding) return
+    function onKey(e: KeyboardEvent): void {
+      if (!isMod(e) || e.key.toLowerCase() !== 'z') return
+      e.preventDefault()
+      void undo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [bidding, undo])
 
   /**
    * «Se ci sono anomalie il bottone chiede conferma elencandole, ma non le

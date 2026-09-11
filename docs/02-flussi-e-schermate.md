@@ -451,7 +451,7 @@ Tre `Invio` e il nome del giocatore. Nel caso migliore, quando la squadra di tur
 
 ### Correzione
 
-`Ctrl/Cmd+Z` annulla l'ultimo acquisto in qualsiasi momento, anche a toast scaduto. Per correggere un acquisto più vecchio si apre la cronologia (`Ctrl/Cmd+H`), si trova la riga e si modifica o si elimina. Modificare un acquisto vecchio chiede conferma, perché lì l'errore è meno probabile dell'errore nel correggerlo.
+`Ctrl/Cmd+Z` annulla l'ultimo acquisto in qualsiasi momento, anche a toast scaduto. Per correggere un acquisto più vecchio si apre la cronologia (`Ctrl/Cmd+H`), si trova la riga e si modifica o si elimina. Modificare un acquisto vecchio chiede conferma, perché lì l'errore è meno probabile dell'errore nel correggerlo. Dentro l'asta di riparazione il tasto funziona lo stesso e toglie solo gli acquisti nati nella finestra: quelli dell'asta di agosto si correggono a riparazione chiusa.
 
 ---
 
@@ -466,7 +466,7 @@ Tre `Invio` e il nome del giocatore. Nel caso migliore, quando la squadra di tur
 | `Esc` | Svuota e ricomincia l'inserimento | asta |
 | `Tab` `Shift+Tab` | Campo successivo o precedente | assegnazione |
 | `1`–`9` | Scegli la squadra n-esima | campo squadra |
-| `Ctrl/Cmd+Z` | Annulla l'ultimo acquisto | asta |
+| `Ctrl/Cmd+Z` | Annulla l'ultimo acquisto | asta, asta di riparazione |
 | `Ctrl/Cmd+H` | Cronologia operazioni | asta |
 | `Ctrl/Cmd+G` | Il giro di chiamata | asta |
 | `Ctrl/Cmd+F` | Apri i filtri | giocatori |

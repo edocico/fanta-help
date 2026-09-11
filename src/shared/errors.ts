@@ -388,6 +388,18 @@ export const errorMessages = {
   LEAGUE_SLOTS_EMPTY: () =>
     'La rosa non ha nessuno slot: configurala prima di aprire l’asta.',
   NOTHING_TO_UNDO: () => 'Non c’è niente da annullare.',
+  /**
+   * L'altra metà, dall'invariante 35: dentro la finestra `Ctrl/Cmd+Z` esiste, e
+   * arriva **solo** fino al confine della riparazione.
+   *
+   * Due codici e non uno con due rami, perché non sono lo stesso fatto. Il primo
+   * dice che il registro è vuoto; questo dice che il registro ha delle righe e
+   * che nessuna è tua da annullare — e la seconda metà della frase è la sola
+   * cosa utile da dire a chi ha appena premuto il tasto, perché è quella che
+   * gli dice dove sono finiti gli acquisti che vede a schermo.
+   */
+  NOTHING_TO_UNDO_IN_REPAIR: () =>
+    'Non c’è nessun acquisto della riparazione da annullare: quelli di prima si correggono a riparazione chiusa.',
 
   /* la revisione — T16, invarianti 11 e 12 */
   // Come LEAGUE_MISSING e TEAM_MISSING: una tabella rimasta aperta su una riga

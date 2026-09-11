@@ -278,9 +278,16 @@ export default function Row({
       </DataTableCell>
 
       {/* Il menu del §4.10, e il menu *è* la cautela: eliminare una riga in
-          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto
-          dell'asta, non una riga qualunque — quindi la protezione è che ci
-          vogliano due gesti, non una domanda in mezzo allo schermo. */}
+          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto,
+          non una riga qualunque — quindi la protezione è che ci vogliano due
+          gesti, non una domanda in mezzo allo schermo.
+
+          L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
+          `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
+          all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
+          della tabella non ha un annulla nemmeno lì, e le righe di settembre
+          non si eliminano affatto — `purchase.delete` è chiuso finché la
+          riparazione è aperta. */}
       <DataTableCell numeric className="relative">
         <button
           className="px-1 text-fg-muted hover:text-fg"

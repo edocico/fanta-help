@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
 import {
   bidBounds,
@@ -485,10 +485,41 @@ function requireLeague(on: Reader, id: number): LeagueRow {
   return row
 }
 
-/** An open auction is what undoing and passing the turn presume. */
+/** An open auction is what passing the turn presumes. */
 function requireOpenAuction(row: LeagueRow): void {
   if (frozen(row.status)) raise('LEAGUE_FROZEN')
   if (row.status !== 'auction') raise('AUCTION_NOT_OPEN')
+}
+
+/**
+ * Chi può annullare, e su cosa. Invariante 35.
+ *
+ * Fino alla Fase 10 l'annulla passava da `requireOpenAuction` insieme al turno,
+ * e le due domande sembravano una sola. Non lo sono, e la riparazione lo mostra:
+ * a gennaio si compra, quindi annullare serve, mentre il turno **non esiste** —
+ * `setTurn` resta chiuso e nessuna finestra glielo riapre, perché non c'è nessun
+ * giro di chiamata da spostare in una revisione.
+ *
+ * Il valore di ritorno è la finestra e non un `boolean`, perché chi chiama ha
+ * bisogno della **stessa** riga per due cose che devono essere d'accordo: il
+ * confine della sequenza e la decisione sul turno. Rileggerla due volte è il modo
+ * in cui le due metà finirebbero per rispondere a due finestre diverse.
+ *
+ * Una lega in `review` senza finestra, o con la finestra ancora agli svincoli,
+ * risponde `AUCTION_NOT_OPEN`, cioè la stessa frase di oggi — «L'asta non è
+ * aperta.» — che qui è vera alla lettera: l'asta di riparazione si apre chiudendo
+ * gli svincoli, e prima di quel gesto non c'è. Il rifiuto per fase,
+ * `REPAIR_BIDDING_NOT_OPEN`, è quello di chi prova a **comprare** durante gli
+ * svincoli, cioè l'invariante 25: l'annulla non aggiunge una seconda voce alla
+ * stessa porta. E ci si arriva solo da un'interfaccia rimasta indietro, che è il
+ * caso per cui quella frase è scritta.
+ */
+function requireUndoable(on: Reader, row: LeagueRow): RepairWindow | null {
+  if (frozen(row.status)) raise('LEAGUE_FROZEN')
+  if (row.status === 'auction') return null
+  const win = row.status === 'review' ? openRepairWindowOf(on, row.id) : null
+  if (win === null || win.phase !== 'bidding') raise('AUCTION_NOT_OPEN')
+  return win
 }
 
 /** I tre gesti che scrivono su `purchase`, che la finestra tratta diversamente. */
@@ -743,12 +774,32 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
     const blocking = violations.find((v) => v.blocking)
     if (blocking) refuse(blocking, team.name, role)
 
+    /**
+     * La prossima sequenza, con un pavimento che c'è solo dentro la finestra.
+     *
+     * `max(sequence) + 1` da solo si rompe in riparazione, e si rompe in
+     * silenzio: uno svincolo **cancella** la riga `purchase`, e se quella riga
+     * era l'ultima dell'asta di settembre il massimo scende sotto
+     * `base_sequence`. Il primo acquisto di gennaio rinascerebbe con un numero
+     * già usato, l'invariante 35 non lo vedrebbe, e `Ctrl/Cmd+Z` direbbe che non
+     * c'è niente da annullare sopra la riga appena scritta.
+     *
+     * Il pavimento è la base della finestra e non il massimo delle sequenze
+     * svincolate: la base è il massimo **all'apertura**, quindi copre da sola
+     * ogni riga che la finestra ha cancellato da allora, e non ha bisogno di una
+     * seconda query su `player_release`.
+     *
+     * Fuori dalla finestra `win` è `null` e il conto è quello di sempre.
+     */
     const next =
-      (tx
-        .select({ n: sql<number | null>`max(${purchase.sequence})` })
-        .from(purchase)
-        .where(eq(purchase.leagueId, input.leagueId))
-        .get()?.n ?? 0) + 1
+      Math.max(
+        tx
+          .select({ n: sql<number | null>`max(${purchase.sequence})` })
+          .from(purchase)
+          .where(eq(purchase.leagueId, input.leagueId))
+          .get()?.n ?? 0,
+        win?.baseSequence ?? 0,
+      ) + 1
 
     const now = Date.now()
     tx.insert(purchase)
@@ -813,22 +864,32 @@ function stepTurn(on: Writer, leagueId: number, current: number | null, step: 1 
 }
 
 /**
- * `Ctrl/Cmd+Z`: the last purchase, undone for real.
+ * `Ctrl/Cmd+Z`: l'ultimo acquisto, tolto per davvero.
  *
- * A true delete and not a flag, and document 1 says so in the schema itself: the
- * unique index `(league_id, player_id)` does not tolerate a half-deleted row, so
- * a player cancelled with a marker could never be bought again.
+ * Una cancellazione vera e non un flag, e il documento 1 lo scrive nello schema
+ * stesso: l'indice unico `(league_id, player_id)` non tollera una riga
+ * mezza-cancellata, quindi un giocatore annullato con un marchio non potrebbe
+ * mai più essere comprato.
  *
- * In a draft the turn steps back with it. It is the inverse of what `assign`
- * did — one place along the order — and not "give the turn to whoever bought":
- * the two coincide when the buyer was the team on turn, and when they are not
- * (nothing forbids buying out of turn) only the first one puts the board back
- * the way it was.
+ * Nel draft il turno torna indietro con lui. È l'inverso di quello che ha fatto
+ * `assign` — un posto lungo l'ordine — e non «dai il turno a chi ha comprato»: i
+ * due coincidono quando il compratore era la squadra di turno, e quando non lo
+ * era (niente vieta di comprare fuori turno) solo il primo rimette la board com'era.
+ *
+ * **E a gennaio vale dentro la finestra, invariante 35.** In fase `bidding`
+ * l'annulla è ammesso e arriva fino al confine della riparazione, non oltre: il
+ * confine è la **sequenza**, `base_sequence`, e non il tempo. Il tempo direbbe la
+ * cosa giusta quasi sempre e quella sbagliata il giorno che i due orologi non
+ * concordano; la sequenza è un numero che questa lega si è dato da sé.
+ *
+ * Le tre differenze fra i due annulli sono tutte qui sotto, e nessuna è un caso
+ * particolare del ramo dell'asta: il filtro, il turno che nella finestra non c'è,
+ * e la parola che finisce nel registro.
  */
 export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): AuctionState {
   return db.transaction((tx) => {
     const row = requireLeague(tx, input.leagueId)
-    requireOpenAuction(row)
+    const win = requireUndoable(tx, row)
 
     const last = tx
       .select({
@@ -839,10 +900,22 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
         sequence: purchase.sequence,
       })
       .from(purchase)
-      .where(eq(purchase.leagueId, input.leagueId))
+      // Dentro la finestra l'ultimo acquisto è l'ultimo **di gennaio**. Senza il
+      // `gt`, il primo `Ctrl/Cmd+Z` dopo aver comprato niente si mangerebbe
+      // l'ultima riga dell'asta di settembre — un acquisto che nessuno stava
+      // annullando, senza una riga di svincolo che lo ricordi e senza i crediti
+      // che uno svincolo avrebbe restituito a metà.
+      .where(
+        win === null
+          ? eq(purchase.leagueId, input.leagueId)
+          : and(eq(purchase.leagueId, input.leagueId), gt(purchase.sequence, win.baseSequence)),
+      )
       .orderBy(desc(purchase.sequence))
       .get()
-    if (!last) raise('NOTHING_TO_UNDO')
+    if (!last) {
+      if (win === null) raise('NOTHING_TO_UNDO')
+      raise('NOTHING_TO_UNDO_IN_REPAIR')
+    }
 
     const name =
       tx.select({ name: player.name }).from(player).where(eq(player.id, last.playerId)).get()
@@ -853,14 +926,26 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
 
     tx.delete(purchase).where(eq(purchase.id, last.id)).run()
 
-    if (row.auctionFormat === 'draft') {
+    // `row.status === 'auction'` e non `win === null`, che qui darebbe lo stesso
+    // risultato: è la condizione che `assign` scrive già trenta righe più su
+    // (`phase === 'auction'`), e le due devono restare leggibili come la stessa
+    // frase. Nella finestra il turno non si muove **in nessuno dei due versi**:
+    // un acquisto di gennaio non l'ha fatto avanzare, quindi non c'è niente da
+    // riportare indietro, e farlo comunque sposterebbe `current_turn_team_id`,
+    // che è l'unico turno che quella colonna ricorda — quello di settembre.
+    if (row.status === 'auction' && row.auctionFormat === 'draft') {
       stepTurn(tx, input.leagueId, row.currentTurnTeamId, -1)
     }
 
     log(
       tx,
       input.leagueId,
-      'auction',
+      // `review` e non la costante `auction` che stava qui. Il registro è
+      // l'unico posto che ricorda *quando* è successo qualcosa, e un annulla di
+      // gennaio scritto come `auction` racconterebbe una serata che non c'è
+      // stata. Il CHECK di `auction_log.phase` non si allarga per questo: le due
+      // parole che ha bastano, ed è la stringa di `action` a distinguere il resto.
+      row.status === 'auction' ? 'auction' : 'review',
       'purchase.undo',
       { player: name, team, price: last.price, sequence: last.sequence },
       actorUuid,
