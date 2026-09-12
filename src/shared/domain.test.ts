@@ -17,6 +17,8 @@ import {
   freeSlots,
   groupHome,
   groupRebuys,
+  orderSeriesRows,
+  type SeriesRowKey,
   inSerieAInRepair,
   lineageThreads,
   CLASSIC_ROLES,
@@ -2958,6 +2960,102 @@ describe('groupRebuys', () => {
 
   it('non tiene chi è stato comprato una volta sola', () => {
     expect(groupRebuys([buy('2026-27', 'fc-2', 'Kean', 21, 'Notte Fonda', 60)], seasons)).toEqual([])
+  })
+})
+
+describe('orderSeriesRows', () => {
+  type Row = SeriesRowKey & { label: string }
+
+  /**
+   * Una riga nuova a ogni chiamata, e ogni prova si costruisce le sue. Un array
+   * di modulo ordinato sul posto da una prova arriverebbe già ordinato alla
+   * successiva, e l'asserzione passerebbe in tutti e due i mondi: è la trappola
+   * del fissato condiviso per riferimento.
+   */
+  const row = (
+    label: string,
+    seasonId: string,
+    identityKey: string,
+    sequence: number,
+    released: boolean,
+  ): Row => ({ label, seasonId, identityKey, sequence, released })
+  const labels = (rows: readonly Row[]): string[] => orderSeriesRows(rows).map((r) => r.label)
+
+  /**
+   * Il caso per cui la funzione esiste, coi numeri dell'harness dell'export:
+   * dopo un import gli acquisti ripartono da 1, lo svincolo di Zaccagni resta a
+   * 7 e il suo riacquisto diventa 3. Per sola sequenza il riacquisto verrebbe
+   * prima, e `groupRebuys` nominerebbe chi lo aveva prima della riparazione.
+   */
+  it('dopo un import il riacquisto viene dopo il suo svincolo, anche con la sequenza più bassa', () => {
+    expect(
+      labels([
+        row('Dimarco', '2026-27', 'fc-2', 1, false),
+        row('Lautaro', '2026-27', 'fc-3', 2, false),
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Perin svincolato', '2026-27', 'fc-6', 3, true),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+      ]),
+    ).toEqual(['Dimarco', 'Lautaro', 'Perin svincolato', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+  })
+
+  /**
+   * Le tre righe della trappola del comparatore nel CLAUDE.md: col confronto
+   * «a parità di giocatore lo svincolo prima, altrimenti per sequenza» si chiude
+   * un ciclo, e il `sort` di V8 dà tre ordini diversi per le sei permutazioni.
+   * Un ordine vero ne dà uno solo, qualunque sia l'ingresso.
+   */
+  it('è un ordine: le sei permutazioni delle stesse tre righe danno la stessa lista', () => {
+    const permutazioni = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]
+    for (const p of permutazioni) {
+      const tre = [
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+        row('Kean', '2026-27', 'fc-9', 5, false),
+      ]
+      expect(labels(p.map((i) => tre[i]))).toEqual(['Kean', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+    }
+  })
+
+  it('le annate dalla più recente, qualunque sia la sequenza', () => {
+    expect(
+      labels([
+        row('Bastoni 2025-26', '2025-26', 'fc-3', 1, false),
+        row('Kean 2026-27', '2026-27', 'fc-9', 40, false),
+      ]),
+    ).toEqual(['Kean 2026-27', 'Bastoni 2025-26'])
+  })
+
+  /**
+   * Uno svincolo sposta il riacquisto della **sua** annata. Zaccagni svincolato
+   * l'anno prima e comprato normalmente in questa non è un riacquisto, e resta
+   * al suo posto d'asta: una chiave sul solo giocatore lo manderebbe in fondo.
+   */
+  it('uno svincolo di un’altra annata non sposta l’acquisto dello stesso giocatore', () => {
+    expect(
+      labels([
+        row('Zaccagni svincolato 2025-26', '2025-26', 'fc-5', 4, true),
+        row('Kean 2026-27', '2026-27', 'fc-9', 2, false),
+        row('Zaccagni 2026-27', '2026-27', 'fc-5', 1, false),
+      ]),
+    ).toEqual(['Zaccagni 2026-27', 'Kean 2026-27', 'Zaccagni svincolato 2025-26'])
+  })
+
+  /**
+   * Una copia, come `byPlayerNewestFirst`: chi chiama può passare righe che
+   * appartengono a qualcun altro.
+   */
+  it('non riordina l’array che riceve', () => {
+    const righe = [row('secondo', '2026-27', 'fc-2', 2, false), row('primo', '2026-27', 'fc-1', 1, false)]
+    expect(labels(righe)).toEqual(['primo', 'secondo'])
+    expect(righe.map((r) => r.label)).toEqual(['secondo', 'primo'])
   })
 })
 

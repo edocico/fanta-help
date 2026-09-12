@@ -2304,10 +2304,12 @@ export type RebuyGroup = {
  * hands over both — 47 to whoever had him, 90 to whoever took him back.
  *
  * The overwrite is the answer, not an accident, and it is deterministic because
- * the caller sorts by frozen `sequence` inside the season: the last row is the
- * January one, so the cell names **who ended the annata with him**, which is the
- * question comparison 2 asks ("chi l'ha preso e a quanto"). The August price is
- * not lost — comparison 3 prints both rows.
+ * the caller orders the rows with `orderSeriesRows`, which puts a rebuy after
+ * its own release inside the annata: the last row is the January one, so the
+ * cell names **who ended the annata with him**, which is the question
+ * comparison 2 asks ("chi l'ha preso e a quanto"). Not by frozen `sequence`
+ * alone, which a snapshot import breaks. The August price is not lost —
+ * comparison 3 prints both rows.
  *
  * A purchase whose season is not among the columns gets dropped, and it does
  * happen for real: an annata detached from the league while the view was
@@ -2351,6 +2353,69 @@ export function groupRebuys(
       b.annateCount - a.annateCount ||
       (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
       (a.identityKey < b.identityKey ? -1 : a.identityKey > b.identityKey ? 1 : 0),
+  )
+}
+
+/**
+ * One row of the multi-annata join, reduced to what orders it.
+ *
+ * `released` tells a `player_release` row from a live `purchase`, and
+ * `sequence` is that table's own column. After a snapshot import the two
+ * tables no longer share a numbering: `importSnapshot` renumbers purchases
+ * from 1, while a release keeps the sequence frozen in the file, because that
+ * number is one of the eleven fields the fingerprint hashes.
+ */
+export type SeriesRowKey = {
+  seasonId: string
+  identityKey: string
+  sequence: number
+  released: boolean
+}
+
+/**
+ * The order `readSeriesPurchases` hands to comparisons 2 and 3: annate from
+ * the most recent, and inside an annata **a rebuy always after its release**.
+ *
+ * Both consumers depend on it without saying so. `groupRebuys` lets the last
+ * row of an annata win its cell, and `byPlayerNewestFirst` sorts by season
+ * only, with a stable sort, so the order inside an annata reaches the screen
+ * exactly as it leaves here.
+ *
+ * Sorting by `sequence` alone was right in the database that ran the repair —
+ * a January purchase gets `max(live, base_sequence) + 1`, above every frozen
+ * release — and wrong one import later: a rebuy renumbered to 3 sorts before
+ * its release frozen at 7, and the cell names whoever had the player in August.
+ *
+ * Two facts hold the answer up. Inside one annata a player has at most one
+ * release row (`idx_release_player`, and `idx_repair_league` allows one window
+ * per league) and at most one live purchase (`idx_purchase_player`). And the
+ * comparator that comes to mind first — "same player: release first; otherwise
+ * by sequence" — is **not an order**: it mixes two keys, closes cycles, and
+ * V8's sort gives three different results for the six permutations of the
+ * same three rows (the CLAUDE.md trap on comparators).
+ *
+ * So the key is lexicographic on attributes computed per row, which is an
+ * order by construction: season descending, then an **epoch**, then sequence.
+ * The epoch is 1 for a live purchase whose annata also holds a release of the
+ * same player — by the two facts above that purchase can only be the rebuy —
+ * and 0 for every other row. Inside the epochs the auction order is untouched.
+ * The epoch looks at `(season, player)` and not at the player alone: a release
+ * from last year does not turn this year's ordinary purchase into a rebuy.
+ *
+ * A copy, never a sort in place, like `byPlayerNewestFirst`.
+ */
+export function orderSeriesRows<T extends SeriesRowKey>(rows: readonly T[]): T[] {
+  // Season ids are `YYYY-YY` and identity keys `fc-<n>`: neither holds a
+  // space, so the pair cannot collide with another pair.
+  const pair = (r: SeriesRowKey): string => r.seasonId + ' ' + r.identityKey
+  const releasedIn = new Set(rows.filter((r) => r.released).map(pair))
+  const epoch = (r: SeriesRowKey): number => (!r.released && releasedIn.has(pair(r)) ? 1 : 0)
+
+  return [...rows].sort(
+    (a, b) =>
+      (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0) ||
+      epoch(a) - epoch(b) ||
+      a.sequence - b.sequence,
   )
 }
 

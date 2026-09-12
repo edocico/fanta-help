@@ -1,6 +1,6 @@
 import { and, desc, eq, lt } from 'drizzle-orm'
 import type { Input } from '@shared/contracts'
-import type { ClassicRole } from '@shared/domain'
+import { orderSeriesRows, type ClassicRole } from '@shared/domain'
 import { raise } from '@shared/errors'
 import type { PriceHistory } from '@shared/types'
 import type { Db } from '../db/client'
@@ -76,15 +76,16 @@ export type CarriedPurchase = {
  * acquisto nuovo, quando qualcuno lo riprende nell'asta di riparazione, e sono
  * due fatti veri e diversi: 47 a chi l'aveva, 90 a chi se l'è ripreso.
  *
- * L'ordine è deciso qui e non lasciato a SQLite: annate dalla più recente, e
- * dentro l'annata la sequenza, che le due metà condividono — lo svincolo tiene
- * **congelata** quella dell'acquisto che ha cancellato. Quindi dentro una
- * stagione l'ordine resta quello in cui l'asta è andata, e una ripresa di
- * gennaio viene dopo l'acquisto di agosto invece che a caso. Si ordina in
- * memoria e non con due `orderBy`: un `ORDER BY` per query non ordina l'unione,
- * e due liste ordinate concatenate non sono una lista ordinata. `sequence`
- * ordina e basta: fuori da qui non serve a nessuno dei due consumatori, e
- * aggiungerla a `CarriedPurchase` la farebbe passare per un dato.
+ * L'ordine è deciso qui e non lasciato a SQLite, e lo decide `orderSeriesRows`:
+ * annate dalla più recente, e dentro l'annata una ripresa di gennaio **dopo** il
+ * suo svincolo, invece che a caso. Non per sola sequenza: lo svincolo tiene
+ * congelata quella dell'acquisto che ha cancellato, ma un import di snapshot
+ * rinumera gli acquisti da 1 e lascia gli svincoli dov'erano, quindi le due metà
+ * smettono di condividere una numerazione. Si ordina in memoria e non con due
+ * `orderBy`: un `ORDER BY` per query non ordina l'unione, e due liste ordinate
+ * concatenate non sono una lista ordinata. `sequence` e `released` ordinano e
+ * basta: fuori da qui non servono a nessuno dei due consumatori, e aggiungerle a
+ * `CarriedPurchase` le farebbe passare per dati.
  */
 export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurchase[] {
   const bought = on
@@ -133,22 +134,20 @@ export function readSeriesPurchases(on: Reader, seriesId: number): CarriedPurcha
     .where(eq(league.seriesId, seriesId))
     .all()
 
-  return [...bought, ...released]
-    .sort(
-      (a, b) =>
-        (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0) || a.sequence - b.sequence,
-    )
-    .map(
-      (r): CarriedPurchase => ({
-        seasonId: r.seasonId,
-        teamId: r.teamId,
-        teamName: r.teamName,
-        identityKey: r.identityKey,
-        playerName: r.playerName,
-        price: r.price,
-        slotRole: r.slotRole,
-      }),
-    )
+  return orderSeriesRows([
+    ...bought.map((r) => ({ ...r, released: false })),
+    ...released.map((r) => ({ ...r, released: true })),
+  ]).map(
+    (r): CarriedPurchase => ({
+      seasonId: r.seasonId,
+      teamId: r.teamId,
+      teamName: r.teamName,
+      identityKey: r.identityKey,
+      playerName: r.playerName,
+      price: r.price,
+      slotRole: r.slotRole,
+    }),
+  )
 }
 
 export function priceHistory(input: Input<'series.priceHistory'>, on: Reader): PriceHistory {
