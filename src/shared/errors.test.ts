@@ -487,3 +487,20 @@ describe('REPAIR_RULES_LOCKED', () => {
     )
   })
 })
+
+describe('SNAPSHOT_UNKNOWN_TEAM', () => {
+  it('nomina l’acquisto quando è un acquisto', () => {
+    expect(errorMessages.SNAPSHOT_UNKNOWN_TEAM({ what: 'purchase' })).toContain('un acquisto')
+  })
+
+  /**
+   * Il ramo che serve: nei due versi, perché una firma a due rami sbagliata
+   * stampa una frase vera per l'altro caso, e «acquisto» davanti a uno svincolo
+   * non fallisce niente.
+   */
+  it('nomina lo svincolo quando è uno svincolo', () => {
+    const frase = errorMessages.SNAPSHOT_UNKNOWN_TEAM({ what: 'release' })
+    expect(frase).toContain('uno svincolo')
+    expect(frase).not.toContain('acquisto')
+  })
+})

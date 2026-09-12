@@ -455,8 +455,24 @@ export const errorMessages = {
     `Il file elenca due volte la squadra ${p.name}, o due squadre nella stessa posizione.`,
   SNAPSHOT_DUPLICATE_PLAYER: (p: { name: string }) =>
     `Nel file ${p.name} è acquistato due volte.`,
-  SNAPSHOT_UNKNOWN_TEAM: () =>
-    'Il file assegna un acquisto a una squadra che non elenca.',
+  // Due rami e non due codici: la domanda è la stessa — il file nomina una
+  // squadra che non elenca — e cambia solo quale riga la nomina. Il precedente
+  // della firma a due rami è DATASET_LOCKED. Senza il parametro la frase
+  // direbbe «un acquisto» davanti a uno svincolo, che è la faccia più
+  // economica del testo che mente.
+  SNAPSHOT_UNKNOWN_TEAM: (p: { what: 'purchase' | 'release' }) =>
+    p.what === 'purchase'
+      ? 'Il file assegna un acquisto a una squadra che non elenca.'
+      : 'Il file assegna uno svincolo a una squadra che non elenca.',
+  // Il gemello di `idx_release_player`, UNIQUE su (window_id, player_id): in un
+  // file c'è al più una finestra, quindi nessun giocatore svincolato due volte.
+  // Un giocatore che sta sia fra gli svincoli sia fra gli acquisti invece è una
+  // fotografia che l'app produce, e questo codice non lo guarda: il riacquisto
+  // nella finestra (spec §0 regola 4 e §2 risposta 5, da qualunque squadra), e
+  // l'assegnazione in revisione a finestra chiusa, dove `requireBuyableInWindow`
+  // tace apposta — anche per uno svincolato «non è più in Serie A».
+  SNAPSHOT_DUPLICATE_RELEASE: (p: { name: string }) =>
+    `Nel file ${p.name} è svincolato due volte.`,
 
   /* import of a dataset — document 4 §6 */
   // Names what was being looked for and what to do instead, not just the
