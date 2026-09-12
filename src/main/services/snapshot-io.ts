@@ -302,8 +302,9 @@ function inspect(
    * Uno svincolato per costruzione non sta fra gli acquisti — lo svincolo
    * cancella la riga — quindi guardando i soli acquisti l'anteprima direbbe
    * «nessun giocatore mancante» su un file che nomina gente che il listone
-   * locale non ha, e `player_release.player_id` fallirebbe la chiave esterna da
-   * dentro la transazione: `UNKNOWN` al renderer, dopo un sì.
+   * locale non ha, e l'import lo scoprirebbe solo dentro la transazione, dove la
+   * guardia degli svincoli risponde `SNAPSHOT_INVALID`: la frase sbagliata, su un
+   * file ben formato, dopo un sì.
    */
   const named = [...file.purchases, ...(file.repair?.releases ?? [])]
   const keys = [...new Set(named.map((p) => p.playerIdentityKey))]
@@ -348,9 +349,10 @@ function inspect(
    */
   const purchasedKeys = new Set(file.purchases.map((p) => p.playerIdentityKey))
   for (const released of file.repair?.releases ?? []) {
-    // Con la decisione 3 un riacquisto sta in tutte e due le liste con la
-    // stessa chiave: il ciclo degli acquisti qui sopra l'ha già contato una
-    // volta, se manca, e ricontarlo qui direbbe «2 giocatori» per uno solo.
+    // Un giocatore ricomprato, o assegnato in revisione dopo lo svincolo, sta in
+    // tutte e due le liste con la stessa chiave: il ciclo degli acquisti qui sopra
+    // l'ha già contato una volta, se manca, e ricontarlo qui direbbe «2 giocatori»
+    // per uno solo.
     if (purchasedKeys.has(released.playerIdentityKey)) continue
     if (!ids.has(released.playerIdentityKey)) missing.push(released.playerName)
   }
