@@ -854,8 +854,9 @@ il gemello di `idx_release_player`; `importSnapshot` scrive `repair_window`
 degli acquisti importati, che è la sola risposta coerente per una finestra già
 chiusa — e `opened_at = releases_closed_at = closed_at = snapshot.createdAt` (che sta nella busta, fuori dall'impronta, e soddisfa
 `repair_window_phase_times`); e le sequenze degli svincoli **non si
-rinumerano**, con la ragione scritta accanto — nominano un acquisto che non
-esiste più, e rinumerarle le farebbe nominare quello di qualcun altro. E ogni
+rinumerano**, con la ragione scritta accanto — `sequence` è uno degli undici
+campi di `snapshotRelease`, e rinumerarla darebbe all'annata, ricristallizzata, un
+`contentHash` diverso da quello del file. E ogni
 `player_release` nasce con `created_at = now` come gli acquisti importati e
 `bought_at = snapshot.createdAt`, per la stessa ragione dei timbri della finestra:
 l'orario vero non sta nel file perché non sta nell'impronta. E

@@ -13339,15 +13339,18 @@ comunque il più alto dell'intervallo.
 
 ### Task 12: La riparazione attraversa l'export e l'import
 
+> Allineato a ciò che è stato eseguito: `8b43534` (il passo 1b), `953f4ee` (il task) ed `e608f74` (il giro di correzione). Dove il brief di partenza diceva altro, i blocchi sono il codice di quei commit, compresi due commenti di `inspect` corretti dopo, in un commit a sé. I messaggi di commit invece sono quelli corretti e non quelli storici: il passo 1b porta la frase del giro di correzione, e il passo 14 comprende il giro di correzione.
+
 Uno svincolo è l'unica riga di questa fase che **non** sta in `purchase`, e i due
 posti che leggono un'annata per intero — il file JSON che si sposta fra le due
 macchine e il foglio Excel che finisce in mano agli amici — la conoscono
 entrambi per la stessa strada: gli acquisti. Finché non imparano anche l'altra,
 `inspect` dichiara «nessun giocatore mancante» su un file che nomina gente che il
 listone locale non ha (gli svincolati non sono fra gli acquisti, per costruzione),
-e la chiave esterna di `player_release.player_id` fallisce **da dentro** la
-transazione, cioè come `UNKNOWN` — «Qualcosa non ha funzionato» — dopo che
-l'anteprima aveva detto di sì. E il foglio dice meno dello schermo che l'ha
+e l'import scopre il giocatore che manca solo **dentro** la transazione, con una
+frase che non lo nomina — o come `UNKNOWN`, «Qualcosa non ha funzionato», se
+nessuna guardia lo ferma prima della chiave esterna di `player_release.player_id`
+— dopo che l'anteprima aveva detto di sì. E il foglio dice meno dello schermo che l'ha
 prodotto: la spesa e i crediti in mano non sommano più al budget, senza una
 colonna che spieghi il buco.
 
@@ -13357,13 +13360,19 @@ colonna che spieghi il buco.
   `SNAPSHOT_DUPLICATE_PLAYER` e `SNAPSHOT_UNKNOWN_TEAM` (su `main` sono `:404` e
   `:406`, ma i tredici codici della fase 10 li spostano: **cercali per nome**, non
   per riga)
-- Modifica: `src/shared/workbook.ts:1-3` (import), `:57-138` (`workbookSheets`),
-  più un blocco nuovo sopra la funzione
+- Modifica: `src/shared/workbook.ts:1-3` (import), `:64-138` (`workbookSheets`; il docblock 57-63 resta),
+  più un blocco nuovo fra `sheetName` e quel docblock
 - Modifica: `src/main/services/snapshot-io.ts:1-23` (import), `:164-187`
   (`incoherent`), `:196-288` (`inspect`), `:585-807` (`importSnapshot`, docblock
   compreso). Le righe sono contate su `main` a `3ec049d`, e questo è **l'unico
   task della fase che tocca quel file**: se non combaciano, qualcun altro ci è
   passato e va capito perché prima di scrivere
+- Modifica, in un commit a parte e **prima** del resto (passo 1b):
+  `src/shared/domain.ts` — un paragrafo del docblock di `groupRebuys`, e
+  `SeriesRowKey` con `orderSeriesRows` subito dopo; `src/main/services/price-history.ts`
+  — `readSeriesPurchases`, cioè l'import, un paragrafo del docblock e il `return`
+- Test: `src/shared/domain.test.ts` — due nomi nell'import e un `describe` nuovo dopo
+  quello di `groupRebuys` (passo 1b)
 - Test: `src/shared/workbook.test.ts` — un blocco nuovo in fondo, più **una riga
   sola** di un test esistente (passo 2, ed è motivata lì)
 - Test: `src/shared/errors.test.ts` — un `describe` nuovo per la firma a due rami
@@ -13371,7 +13380,9 @@ colonna che spieghi il buco.
   dell'impronta e questo task non ha nessun motivo di sfiorarlo: il formato lo
   ha già cambiato chi ha scritto `snapshotRepair`
 - Harness usa-e-getta: `$SCRATCH/h-repair-io.ts`, copiato da
-  `.claude/skills/prova-servizio/harness.ts`
+  `.claude/skills/prova-servizio/harness.ts`. `SCRATCH` si assegna per esteso in
+  **ogni** blocco che la usa (passo 11): il tool Bash non tiene le variabili fra un
+  comando e l'altro
 
 **Interfacce:**
 
@@ -13401,6 +13412,10 @@ colonna che spieghi il buco.
   - in `src/shared/workbook.ts`: `workbookSheets` produce un foglio in più,
     `Svincoli`, subito dopo `Riepilogo`, quando e solo quando il file porta
     `repair`
+  - in `src/shared/domain.ts`: il tipo `SeriesRowKey`
+    (`{ seasonId: string; identityKey: string; sequence: number; released: boolean }`)
+    e `orderSeriesRows<T extends SeriesRowKey>(rows: readonly T[]): T[]`, che
+    `readSeriesPurchases` chiama e il docblock di `sequence` del passo 9 nomina
   - **Nessun canale IPC nuovo**: il conteggio dei 72 di `docs/03` non si muove
     per questo task
 - **Non** produce: nessuna modifica a `src/shared/snapshot.ts`,
@@ -13429,17 +13444,19 @@ npm test 2>&1 | tail -5
 
 Cosa deve rispondere:
 
-- `git status --short` **vuoto**. Il passo 13 fa un `git checkout --` su
-  `src/shared/snapshot.ts` per rimettere a posto due mutazioni: se quel file ha
-  già modifiche non committate, quel comando se le porta via. Se non è vuoto,
-  fermati e capisci di chi sono.
+- `git status --short` **vuoto**. I passi 12 e 13 rimettono a posto le loro
+  mutazioni con `git checkout --`, che riscrive dall'**indice** e non da `HEAD`: il
+  lavoro del task ci arriva con un `git add` prima di mutare, ma una modifica non
+  committata che c'era già se ne andrebbe. Se non è vuoto, fermati e capisci di chi
+  sono.
 - `SNAPSHOT_FORMAT_VERSION = 2`. Se dice `1`, lo schema dello snapshot non è
   ancora della fase 10 e metà di questo task non ha su cosa appoggiarsi.
 - `repair:` presente dentro `snapshotContent`, `sunkOf` esportata da `domain.ts`,
   `repairWindow` e `playerRelease` esportate da `schema.ts`, e `sunk` fra i campi
   di `TeamReport`.
-- **Annota il totale dei test.** Serve al passo 5 e al passo 10: un file di test
-  che non compila mostra *meno* test, non test che falliscono, e `21 passed (21)`
+- **Annota il totale dei test** (a `1f52c81` erano **521**). Serve al passo 1b e al
+  passo 10: un file di test che non compila mostra *meno* test, non test che
+  falliscono, e `21 passed (21)`
   dove prima erano 29 si legge come un successo.
 
 E la lista di cosa i servizi di questo file leggono da `ctx`, che va scritta
@@ -13453,7 +13470,328 @@ prima di provarli e non scoperta dentro l'harness:
 | `exportXlsx` | `db`, `chooseSaveTo()`, `writeGrid()` |
 
 `chooseSnapshot` non lo tocca nessuno dei quattro: è il dialogo, e vive in
-`handlers.ts`.
+`handlers.ts`. L'harness chiama anche `reopen` e `crystallise` da
+`services/snapshot.ts` e `readSeriesPurchases` da `price-history.ts`: prendono `db`
+— le prime due anche l'uuid dell'attore — e nessuna delle tre legge `ctx`.
+
+- [ ] **Passo 1b: l'ordine delle righe pluriennali, in un commit suo**
+
+Il passo 9 importa gli acquisti rinumerandoli da 1 e lascia agli svincoli la
+sequenza del file, quindi da lì le due tabelle non condividono più una
+numerazione: un riacquisto rinumerato a 3 si ordinerebbe **prima** del proprio
+svincolo congelato a 7. Due consumatori lo subiscono — `groupRebuys` lascia
+vincere l'ultima riga dell'annata e nominerebbe chi aveva il giocatore ad agosto,
+e `byPlayerNewestFirst` riordina per sola stagione con un `sort` stabile, quindi lo
+storico dei prezzi a schermo eredita l'ordine com'è — e oggi `readSeriesPurchases`
+ordina per sola sequenza. Va prima del resto: il docblock che il passo 9 scrive
+accanto a `sequence` nomina `orderSeriesRows`, e la sezione 6 dell'harness la
+esercita.
+
+Il comparatore che viene in mente — «a parità di giocatore lo svincolo prima,
+altrimenti per sequenza» — **non è un ordine** e non va usato: è la trappola «Un
+comparatore che mescola due chiavi non è un ordine» del `CLAUDE.md`.
+
+In `src/shared/domain.ts`, nel docblock di `groupRebuys`, il paragrafo che comincia
+con «The overwrite is the answer» diventa:
+
+```ts
+ * The overwrite is the answer, not an accident, and it is deterministic because
+ * the caller orders the rows with `orderSeriesRows`, which puts a rebuy after
+ * its own release inside the annata: the last row is the January one, so the
+ * cell names **who ended the annata with him**, which is the question
+ * comparison 2 asks ("chi l'ha preso e a quanto"). Not by frozen `sequence`
+ * alone, which a snapshot import breaks. The August price is not lost —
+ * comparison 3 prints both rows.
+```
+
+Subito dopo la fine di `groupRebuys`, e prima del separatore
+`/* ------------------------------ the January repair window, spec §7 */`:
+
+```ts
+/**
+ * One row of the multi-annata join, reduced to what orders it.
+ *
+ * `released` tells a `player_release` row from a live `purchase`, and
+ * `sequence` is that table's own column. After a snapshot import the two
+ * tables no longer share a numbering: `importSnapshot` renumbers purchases
+ * from 1, while a release keeps the sequence frozen in the file, because that
+ * number is one of the eleven fields the fingerprint hashes.
+ */
+export type SeriesRowKey = {
+  seasonId: string
+  identityKey: string
+  sequence: number
+  released: boolean
+}
+
+/**
+ * The order `readSeriesPurchases` hands to comparisons 2 and 3: annate from
+ * the most recent, and inside an annata **a rebuy always after its release**.
+ *
+ * Both consumers depend on it without saying so. `groupRebuys` lets the last
+ * row of an annata win its cell, and `byPlayerNewestFirst` sorts by season
+ * only, with a stable sort, so the order inside an annata reaches the screen
+ * exactly as it leaves here.
+ *
+ * Sorting by `sequence` alone was right in the database that ran the repair —
+ * a January purchase gets `max(live, base_sequence) + 1`, above every frozen
+ * release — and wrong one import later: a rebuy renumbered to 3 sorts before
+ * its release frozen at 7, and the cell names whoever had the player in August.
+ *
+ * Three facts hold the answer up. Inside one annata a player has at most one
+ * release row (`idx_release_player`, and `idx_repair_league` allows one window
+ * per league) and at most one live purchase (`idx_purchase_player`); and a
+ * release deletes the purchase it frees, while undoing a release deletes the
+ * release. So a live purchase next to a release of the same player in the same
+ * annata was written after that release. And the comparator that comes to mind
+ * first — "same player: release first; otherwise by sequence" — is **not an
+ * order**: it mixes two keys, closes cycles, and V8's sort gives three
+ * different results for the six permutations of the same three rows (the
+ * CLAUDE.md trap on comparators).
+ *
+ * So the key is lexicographic on attributes computed per row, which is an
+ * order by construction: season descending, then an **epoch**, then sequence.
+ * The epoch is 1 for a live purchase whose annata also holds a release of the
+ * same player — by the three facts above that purchase came after the
+ * release: the January rebuy, or an assignment made in review once the window
+ * is closed — and 0 for every other row. Inside the epochs the auction order
+ * is untouched.
+ * The epoch looks at `(season, player)` and not at the player alone: a release
+ * from last year does not turn this year's ordinary purchase into a rebuy.
+ *
+ * A copy, never a sort in place, like `byPlayerNewestFirst`.
+ */
+export function orderSeriesRows<T extends SeriesRowKey>(rows: readonly T[]): T[] {
+  // Season ids are `YYYY-YY` and identity keys `fc-<n>`: neither holds a
+  // space, so the pair cannot collide with another pair.
+  const pair = (r: SeriesRowKey): string => r.seasonId + ' ' + r.identityKey
+  const releasedIn = new Set(rows.filter((r) => r.released).map(pair))
+  const epoch = (r: SeriesRowKey): number => (!r.released && releasedIn.has(pair(r)) ? 1 : 0)
+
+  return [...rows].sort(
+    (a, b) =>
+      (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0) ||
+      epoch(a) - epoch(b) ||
+      a.sequence - b.sequence,
+  )
+}
+```
+
+In `src/shared/domain.test.ts` l'import guadagna due nomi, subito dopo
+`groupRebuys,`:
+
+```ts
+  groupRebuys,
+  orderSeriesRows,
+  type SeriesRowKey,
+```
+
+e dopo la chiusura di `describe('groupRebuys', …)`:
+
+```ts
+describe('orderSeriesRows', () => {
+  type Row = SeriesRowKey & { label: string }
+
+  /**
+   * Una riga nuova a ogni chiamata, e ogni prova si costruisce le sue. Un array
+   * di modulo ordinato sul posto da una prova arriverebbe già ordinato alla
+   * successiva, e l'asserzione passerebbe in tutti e due i mondi: è la trappola
+   * del fissato condiviso per riferimento.
+   */
+  const row = (
+    label: string,
+    seasonId: string,
+    identityKey: string,
+    sequence: number,
+    released: boolean,
+  ): Row => ({ label, seasonId, identityKey, sequence, released })
+  const labels = (rows: readonly Row[]): string[] => orderSeriesRows(rows).map((r) => r.label)
+
+  /**
+   * Il caso per cui la funzione esiste, coi numeri dell'harness dell'export:
+   * dopo un import gli acquisti ripartono da 1, lo svincolo di Zaccagni resta a
+   * 7 e il suo riacquisto diventa 3. Per sola sequenza il riacquisto verrebbe
+   * prima, e `groupRebuys` nominerebbe chi lo aveva prima della riparazione.
+   */
+  it('dopo un import il riacquisto viene dopo il suo svincolo, anche con la sequenza più bassa', () => {
+    expect(
+      labels([
+        row('Dimarco', '2026-27', 'fc-2', 1, false),
+        row('Lautaro', '2026-27', 'fc-3', 2, false),
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Perin svincolato', '2026-27', 'fc-6', 3, true),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+      ]),
+    ).toEqual(['Dimarco', 'Lautaro', 'Perin svincolato', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+  })
+
+  /**
+   * Le tre righe della trappola del comparatore nel CLAUDE.md: col confronto
+   * «a parità di giocatore lo svincolo prima, altrimenti per sequenza» si chiude
+   * un ciclo, e il `sort` di V8 dà tre ordini diversi per le sei permutazioni.
+   * Un ordine vero ne dà uno solo, qualunque sia l'ingresso.
+   */
+  it('è un ordine: le sei permutazioni delle stesse tre righe danno la stessa lista', () => {
+    const permutazioni = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]
+    for (const p of permutazioni) {
+      const tre = [
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+        row('Kean', '2026-27', 'fc-9', 5, false),
+      ]
+      expect(labels(p.map((i) => tre[i]))).toEqual(['Kean', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+    }
+  })
+
+  it('le annate dalla più recente, qualunque sia la sequenza', () => {
+    expect(
+      labels([
+        row('Bastoni 2025-26', '2025-26', 'fc-3', 1, false),
+        row('Kean 2026-27', '2026-27', 'fc-9', 40, false),
+      ]),
+    ).toEqual(['Kean 2026-27', 'Bastoni 2025-26'])
+  })
+
+  /**
+   * Uno svincolo sposta il riacquisto della **sua** annata. Zaccagni svincolato
+   * l'anno prima e comprato normalmente in questa non è un riacquisto, e resta
+   * al suo posto d'asta: una chiave sul solo giocatore lo manderebbe in fondo.
+   */
+  it('uno svincolo di un’altra annata non sposta l’acquisto dello stesso giocatore', () => {
+    expect(
+      labels([
+        row('Zaccagni svincolato 2025-26', '2025-26', 'fc-5', 4, true),
+        row('Kean 2026-27', '2026-27', 'fc-9', 2, false),
+        row('Zaccagni 2026-27', '2026-27', 'fc-5', 1, false),
+      ]),
+    ).toEqual(['Zaccagni 2026-27', 'Kean 2026-27', 'Zaccagni svincolato 2025-26'])
+  })
+
+  /**
+   * Una copia, come `byPlayerNewestFirst`: chi chiama può passare righe che
+   * appartengono a qualcun altro.
+   */
+  it('non riordina l’array che riceve', () => {
+    const righe = [row('secondo', '2026-27', 'fc-2', 2, false), row('primo', '2026-27', 'fc-1', 1, false)]
+    expect(labels(righe)).toEqual(['primo', 'secondo'])
+    expect(righe.map((r) => r.label)).toEqual(['secondo', 'primo'])
+  })
+})
+```
+
+In `src/main/services/price-history.ts` è `readSeriesPurchases` a chiamarla.
+L'import di `@shared/domain`:
+
+```ts
+import { orderSeriesRows, type ClassicRole } from '@shared/domain'
+```
+
+nel docblock della funzione, il paragrafo che comincia con «L'ordine è deciso qui»
+diventa:
+
+```ts
+ * L'ordine è deciso qui e non lasciato a SQLite, e lo decide `orderSeriesRows`:
+ * annate dalla più recente, e dentro l'annata una ripresa di gennaio **dopo** il
+ * suo svincolo, invece che a caso. Non per sola sequenza: lo svincolo tiene
+ * congelata quella dell'acquisto che ha cancellato, ma un import di snapshot
+ * rinumera gli acquisti da 1 e lascia gli svincoli dov'erano, quindi le due metà
+ * smettono di condividere una numerazione. Si ordina in memoria e non con due
+ * `orderBy`: un `ORDER BY` per query non ordina l'unione, e due liste ordinate
+ * concatenate non sono una lista ordinata. `sequence` e `released` ordinano e
+ * basta: fuori da qui non servono a nessuno dei due consumatori, e aggiungerle a
+ * `CarriedPurchase` le farebbe passare per dati.
+```
+
+e in fondo alla funzione il `return [...bought, ...released].sort(…).map(…)`
+diventa:
+
+```ts
+  return orderSeriesRows([
+    ...bought.map((r) => ({ ...r, released: false })),
+    ...released.map((r) => ({ ...r, released: true })),
+  ]).map(
+    (r): CarriedPurchase => ({
+      seasonId: r.seasonId,
+      teamId: r.teamId,
+      teamName: r.teamName,
+      identityKey: r.identityKey,
+      playerName: r.playerName,
+      price: r.price,
+      slotRole: r.slotRole,
+    }),
+  )
+```
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+npm run typecheck
+npm test 2>&1 | tail -5
+```
+
+Il totale è quello del passo 1 **più cinque** (526). Poi `/muta`, con le cinque
+mutazioni in un TSV — `descrizione`, una **tabulazione vera**, e l'espressione per
+`perl -0pi -e`. Ognuna combacia una volta sola nel file; la terza è ancorata a
+`epoch` perché la condizione sulla stagione compare altre due volte:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+mkdir -p "$SCRATCH"
+cat > "$SCRATCH/muta-order.tsv" <<'EOF'
+riacquisto non spostato (epoca sempre 0)	s/releasedIn\.has\(pair\(r\)\) \? 1 : 0/releasedIn.has(pair(r)) ? 0 : 0/
+coppia sul solo giocatore	s/r\.seasonId \+ ' ' \+ r\.identityKey/r.identityKey/
+annate dalla più vecchia (ancorata a epoch)	s/a\.seasonId < b\.seasonId \? 1 : a\.seasonId > b\.seasonId \? -1 : 0\) \|\|\n(\s*)epoch/a.seasonId < b.seasonId ? -1 : a.seasonId > b.seasonId ? 1 : 0) ||\n${1}epoch/
+anche gli svincoli in epoca 1	s/\(!r\.released && releasedIn/(releasedIn/
+ordina sul posto	s/return \[\.\.\.rows\]\.sort\(/return (rows as T[]).sort(/
+EOF
+bash .claude/skills/muta/muta.sh src/shared/domain.ts "$SCRATCH/muta-order.tsv" src/shared/domain.test.ts
+```
+
+Tutte e cinque devono uscire **`uccisa`**. Poi il commit, in due comandi:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+git add src/shared/domain.ts src/shared/domain.test.ts src/main/services/price-history.ts
+```
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help && git commit -m "$(cat <<'EOF'
+Dopo un import il riacquisto finiva prima del suo svincolo, e la tabella dei ricomprati nominava chi lo aveva prima
+
+readSeriesPurchases ordinava acquisti e svincoli di un'annata per sola
+sequenza, e nel database dove la riparazione si fa era giusto: un acquisto di
+gennaio prende max(vivi, base_sequence) + 1, sopra ogni svincolo congelato. Un
+import di snapshot rompe la premessa. Gli acquisti ripartono da 1, gli svincoli
+tengono la sequenza del file perche' e' uno degli undici campi che l'impronta
+hascia, e le due tabelle smettono di condividere una numerazione: un riacquisto
+rinumerato a 3 si ordina prima del suo svincolo a 7. groupRebuys lascia vincere
+l'ultima riga dell'annata e nomina la squadra sbagliata, e byPlayerNewestFirst
+riordina per sola stagione con un sort stabile, quindi lo storico dei prezzi a
+schermo eredita lo stesso ordine.
+
+Il rimedio ovvio, «a parita' di giocatore lo svincolo prima, altrimenti per
+sequenza», non e' un ordine: mescola due chiavi e chiude cicli. orderSeriesRows
+ordina invece per una chiave calcolata per riga — stagione dalla piu' recente,
+un'epoca, la sequenza — dove l'epoca vale 1 per l'acquisto vivo la cui coppia
+(annata, giocatore) ha anche uno svincolo, e quell'acquisto e' per costruzione
+successivo allo svincolo: il riacquisto, o un'assegnazione in revisione a
+finestra chiusa. Cinque prove, fra cui le sei permutazioni delle stesse
+tre righe e uno svincolo dell'anno prima che non deve spostare l'acquisto di
+quest'anno; /muta ne uccide cinque su cinque, ancorate a epoch dove la stessa
+condizione sulla stagione compare altre due volte nel file.
+
+Release: patch
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
+EOF
+)"
+```
 
 - [ ] **Passo 2: il test del foglio «Svincoli», che deve fallire**
 
@@ -13464,8 +13802,8 @@ In fondo a `src/shared/workbook.test.ts`, dopo il `describe` che c'è, aggiungi:
  * Lo stesso file, ma di gennaio: la finestra di riparazione dentro.
  *
  * I due svincolati **non sono fra gli acquisti**, ed è la forma vera e non una
- * comodità del fissato: uno svincolo cancella la riga `purchase`, quindi in una
- * fotografia coerente un giocatore compare al più una volta, di qua o di là.
+ * comodità del fissato: uno svincolo cancella la riga `purchase`, e qui nessuno
+ * dei due è stato ricomprato.
  *
  * I tre numeri della prima riga — 23 pagati, 12 recuperati, 11 bruciati — sono
  * tutti **diversi fra loro** apposta. Due campi di un fissato con lo stesso
@@ -13653,6 +13991,7 @@ Cambiala in:
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
 npm test -- src/shared/workbook.test.ts
+npm run typecheck
 ```
 
 Deve fallire, e i falliti devono essere **sei su sette**, non «il file non
@@ -13660,8 +13999,9 @@ compila»: l'unico verde è «senza riparazione non c'è nulla di nuovo», che
 asserisce il comportamento di oggi ed è la rete che il passo 4 non deve
 strappare.
 `conRiparazione` usa `repair`, che il tipo `SnapshotFile` conosce già dal task
-dello schema: se qui esce un errore di tipo su quella chiave, torna al passo 1 —
-il terreno non c'è.
+dello schema. Un errore di tipo su quella chiave `npm test` però **non** lo mostra:
+Vitest non controlla i tipi, quindi lo dice solo `npm run typecheck`, che qui deve
+uscire verde. Se non esce, torna al passo 1 — il terreno non c'è.
 
 - [ ] **Passo 4: `workbook.ts` impara gli svincoli**
 
@@ -13671,21 +14011,17 @@ Sostituisci la prima riga di `src/shared/workbook.ts`:
 import { CLASSIC_ROLES, ROLE_LABELS, sunkOf, type ReleaseReason } from './domain'
 ```
 
-Poi, **sopra** `export function workbookSheets`, subito dopo la funzione
-`sheetName`, inserisci:
+Poi, subito dopo la fine della funzione `sheetName` e **prima** del docblock di
+`workbookSheets` («I fogli del file, riepilogo per primo.»), inserisci:
 
 ```ts
 /**
  * Le due parole della ragione congelata, spec della fase 10 §10.
  *
  * `still_in_serie_a` è «svincolato» e non «resta in Serie A»: nel foglio la
- * colonna si chiama «motivo» e le due voci devono essere due motivi, non due
- * stati. A schermo il commutatore dice le altre due parole perché lì la domanda
- * è opposta — si sta scegliendo, non leggendo.
- *
- * Sta qui e non in `domain.ts` perché è l'unico posto che le stampa; il giorno
- * che la schermata degli svincoli ne vuole una tabella condivisa, questo mucchio
- * la consuma invece di raddoppiarla.
+ * colonna si chiama «motivo», e le due voci devono essere due motivi, non due
+ * stati. Chi legge il file sta leggendo cosa è successo, non scegliendo cosa
+ * fare.
  */
 const REASON_LABEL: Readonly<Record<ReleaseReason, string>> = {
   still_in_serie_a: 'svincolato',
@@ -13693,8 +14029,10 @@ const REASON_LABEL: Readonly<Record<ReleaseReason, string>> = {
 }
 ```
 
-Poi riscrivi `workbookSheets` per intero — è la funzione dalla riga 57 alla fine
-del file:
+Poi riscrivi `workbookSheets` da `export function workbookSheets` alla fine del
+file. **Il docblock sopra resta**: su `main` occupa le righe 57-63 e la funzione
+comincia alla 64, quindi «dalla riga 57» si porterebbe via il commento senza che
+niente fallisca:
 
 ```ts
 export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
@@ -13883,14 +14221,15 @@ In `src/shared/errors.ts`, dentro `errorMessages`, sostituisci
     p.what === 'purchase'
       ? 'Il file assegna un acquisto a una squadra che non elenca.'
       : 'Il file assegna uno svincolo a una squadra che non elenca.',
-  // Il gemello di `idx_release_player`, che è UNIQUE su (window_id, player_id),
-  // più la metà che nessun indice può dire: `purchase` e `player_release` sono
-  // due tabelle, quindi il database accetterebbe benissimo un giocatore insieme
-  // in rosa e svincolato. In una fotografia coerente non esiste — uno svincolo
-  // cancella la riga dell'acquisto — e importarlo darebbe una squadra che ha
-  // speso e bruciato per lo stesso giocatore.
+  // Il gemello di `idx_release_player`, UNIQUE su (window_id, player_id): in un
+  // file c'è al più una finestra, quindi nessun giocatore svincolato due volte.
+  // Un giocatore che sta sia fra gli svincoli sia fra gli acquisti invece è una
+  // fotografia che l'app produce, e questo codice non lo guarda: il riacquisto
+  // nella finestra (spec §0 regola 4 e §2 risposta 5, da qualunque squadra), e
+  // l'assegnazione in revisione a finestra chiusa, dove `requireBuyableInWindow`
+  // tace apposta — anche per uno svincolato «non è più in Serie A».
   SNAPSHOT_DUPLICATE_RELEASE: (p: { name: string }) =>
-    `Nel file ${p.name} compare due volte: un giocatore ha al più un acquisto o uno svincolo per annata.`,
+    `Nel file ${p.name} è svincolato due volte.`,
 ```
 
 E in fondo a `src/shared/errors.test.ts`:
@@ -13914,17 +14253,17 @@ describe('SNAPSHOT_UNKNOWN_TEAM', () => {
 })
 ```
 
-`errorMessages` è già importato lì in cima (`import { errorMessages, notices,
-openAnnate, pairings, teamsLeaving, unpairedTeams } from './errors'`): non serve
-toccare l'import.
+`errorMessages` è già nell'import in cima al file, che porta anche `releases`,
+`violationMessage` e `type ErrorCode`: non serve toccarlo.
 
-- [ ] **Passo 7: `incoherent` guadagna il gemello di `idx_release_player`**
+- [ ] **Passo 7: `incoherent` guadagna il gemello di `idx_release_player`, e quelli degli uuid**
 
 In `src/main/services/snapshot-io.ts`, sostituisci il secondo ciclo di
 `incoherent` (quello sugli acquisti) e aggiungi il terzo blocco:
 
 ```ts
   const bought = new Set<string>()
+  const purchaseUuids = new Set<string>()
   for (const purchased of file.purchases) {
     if (!uuids.has(purchased.teamUuid)) {
       return appError('SNAPSHOT_UNKNOWN_TEAM', { what: 'purchase' })
@@ -13932,7 +14271,12 @@ In `src/main/services/snapshot-io.ts`, sostituisci il secondo ciclo di
     if (bought.has(purchased.playerIdentityKey)) {
       return appError('SNAPSHOT_DUPLICATE_PLAYER', { name: purchased.playerName })
     }
+    // Il gemello di `purchase.uuid` UNIQUE, da T18: nessun codice suo, perché
+    // un acquisto ripetuto per uuid non ha un'azione dall'altra parte più di
+    // quanto ne abbia un rimborso più grande del prezzo qui sotto.
+    if (purchaseUuids.has(purchased.uuid)) return appError('SNAPSHOT_INVALID')
     bought.add(purchased.playerIdentityKey)
+    purchaseUuids.add(purchased.uuid)
   }
 
   /**
@@ -13940,10 +14284,12 @@ In `src/main/services/snapshot-io.ts`, sostituisci il secondo ciclo di
    *
    * `idx_release_player` è UNIQUE su `(window_id, player_id)` e in un file c'è
    * al più una finestra, quindi il gemello è «nessun giocatore svincolato due
-   * volte». Ma il set è **lo stesso** degli acquisti, e non per risparmiare una
-   * riga: la regola vera è che in un'annata un giocatore ha al più un acquisto
-   * *o* uno svincolo, e quella metà nessun indice la dice — `purchase` e
-   * `player_release` sono due tabelle e il database le accetterebbe entrambe.
+   * volte» — ed è per questo che l'insieme è **suo**, e non quello degli
+   * acquisti qui sopra: un giocatore può stare in tutte e due le liste, e non è
+   * un file rotto. È la fotografia di un riacquisto nella finestra, o di
+   * un'assegnazione in revisione a finestra chiusa — i due casi che il
+   * commento di `SNAPSHOT_DUPLICATE_RELEASE` in `errors.ts` nomina — e questo
+   * codice non li guarda.
    *
    * I tre numeri sono i CHECK di `player_release_refund`,
    * `player_release_price_paid` e `repair_window_min_bid`. Non hanno un codice
@@ -13956,17 +14302,24 @@ In `src/main/services/snapshot-io.ts`, sostituisci il secondo ciclo di
    */
   if (file.repair !== undefined) {
     if (file.repair.minBid < 1) return appError('SNAPSHOT_INVALID')
-    for (const released of file.repair.releases) {
-      if (!uuids.has(released.teamUuid)) {
+    const released = new Set<string>()
+    const releaseUuids = new Set<string>()
+    for (const release of file.repair.releases) {
+      if (!uuids.has(release.teamUuid)) {
         return appError('SNAPSHOT_UNKNOWN_TEAM', { what: 'release' })
       }
-      if (released.pricePaid < 0 || released.refund < 0 || released.refund > released.pricePaid) {
+      if (release.pricePaid < 0 || release.refund < 0 || release.refund > release.pricePaid) {
         return appError('SNAPSHOT_INVALID')
       }
-      if (bought.has(released.playerIdentityKey)) {
-        return appError('SNAPSHOT_DUPLICATE_RELEASE', { name: released.playerName })
+      if (released.has(release.playerIdentityKey)) {
+        return appError('SNAPSHOT_DUPLICATE_RELEASE', { name: release.playerName })
       }
-      bought.add(released.playerIdentityKey)
+      // Il gemello di `idx_release_player` dal lato dell'uuid: due svincoli con
+      // lo stesso uuid e giocatori diversi passerebbero il controllo qui sopra
+      // e morirebbero nella transazione come `UNKNOWN`.
+      if (releaseUuids.has(release.uuid)) return appError('SNAPSHOT_INVALID')
+      released.add(release.playerIdentityKey)
+      releaseUuids.add(release.uuid)
     }
   }
 
@@ -13974,9 +14327,45 @@ In `src/main/services/snapshot-io.ts`, sostituisci il secondo ciclo di
 }
 ```
 
+L'insieme degli svincoli è **suo**, e non quello degli acquisti. Un giocatore che
+sta in tutte e due le liste non è un file rotto: è la fotografia di un riacquisto
+nella finestra (spec §0 regola 4 e §2 risposta 5, da qualunque squadra), o di
+un'assegnazione in revisione a finestra chiusa, dove `requireBuyableInWindow` tace
+apposta. Un insieme condiviso rifiuterebbe file che l'app produce, con una frase
+falsa. E `purchase.uuid` e `player_release.uuid` sono UNIQUE su tutto il database:
+senza i due insiemi degli uuid, due righe con lo stesso uuid e giocatori diversi
+passerebbero l'anteprima e morirebbero nella transazione.
+
 Aggiorna anche il docblock di `incoherent`, che oggi elenca le tabelle con un
-UNIQUE: dopo `«purchase` su `(league_id, player_id)`» aggiungi «`player_release`
-su `(window_id, player_id)`». È la stessa frase, con una tabella in più.
+UNIQUE e degli uuid non dice niente. Diventa:
+
+```ts
+/**
+ * I vincoli che lo schema zod non sa esprimere e le tabelle sì.
+ *
+ * La convenzione «Errori» del `CLAUDE.md` in una riga: «se una tabella ha un
+ * `UNIQUE`, lo schema che la alimenta deve averlo». `fanta_team` è unica su
+ * `(league_id, name)` e su `(league_id, order_index)`, `purchase` su
+ * `(league_id, player_id)`, `player_release` su `(window_id, player_id)`: un
+ * file che li viola passa la validazione, arriva fino a dentro la transazione,
+ * e torna al renderer come `UNKNOWN` — «Qualcosa non ha funzionato» — dopo che
+ * l'anteprima aveva detto di sì.
+ *
+ * Lo stesso vale per gli uuid: `purchase.uuid` e `player_release.uuid` sono
+ * UNIQUE su tutto il database, e un file con due acquisti o due svincoli con lo
+ * stesso uuid è altrettanto rotto. Ma **il controllo qui è solo dentro il
+ * file**, come già per gli uuid delle squadre qui sopra: un uuid che
+ * collide con un'altra lega del database resta fuori da questa funzione, e va
+ * detto qui perché senza dichiararlo il prossimo lettore la crederebbe
+ * completa.
+ *
+ * Non è un caso di scuola per il fatto che l'app non produce file simili: un
+ * import esiste per leggere file che non ha scritto lui.
+ */
+```
+
+Il controllo è **solo dentro il file**, e il docblock lo dichiara: un uuid che
+collide con un'altra lega del database resta fuori, com'è per le squadre.
 
 - [ ] **Passo 8: `inspect` risolve anche i giocatori degli svincoli**
 
@@ -13990,8 +14379,9 @@ riga che costruisce `keys`:
    * Uno svincolato per costruzione non sta fra gli acquisti — lo svincolo
    * cancella la riga — quindi guardando i soli acquisti l'anteprima direbbe
    * «nessun giocatore mancante» su un file che nomina gente che il listone
-   * locale non ha, e `player_release.player_id` fallirebbe la chiave esterna da
-   * dentro la transazione: `UNKNOWN` al renderer, dopo un sì.
+   * locale non ha, e l'import lo scoprirebbe solo dentro la transazione, dove la
+   * guardia degli svincoli risponde `SNAPSHOT_INVALID`: la frase sbagliata, su un
+   * file ben formato, dopo un sì.
    */
   const named = [...file.purchases, ...(file.repair?.releases ?? [])]
   const keys = [...new Set(named.map((p) => p.playerIdentityKey))]
@@ -14012,7 +14402,13 @@ del `if (missing.length === 0 && changedRole.length > 0)`, aggiungi:
    * listone di adesso rifiuterebbe un file corretto — che è il difetto opposto,
    * e più difficile da vedere, di quello che il ciclo sopra previene.
    */
+  const purchasedKeys = new Set(file.purchases.map((p) => p.playerIdentityKey))
   for (const released of file.repair?.releases ?? []) {
+    // Un giocatore ricomprato, o assegnato in revisione dopo lo svincolo, sta in
+    // tutte e due le liste con la stessa chiave: il ciclo degli acquisti qui sopra
+    // l'ha già contato una volta, se manca, e ricontarlo qui direbbe «2 giocatori»
+    // per uno solo.
+    if (purchasedKeys.has(released.playerIdentityKey)) continue
     if (!ids.has(released.playerIdentityKey)) missing.push(released.playerName)
   }
 ```
@@ -14022,6 +14418,12 @@ un nome mancante fra gli svincoli deve poter vincere su un ruolo cambiato fra gl
 acquisti — «questo giocatore non c'è» è più urgente di «questo giocatore è
 cambiato». Se metti il ciclo dopo quel controllo, il file col ruolo cambiato
 nasconde quello col giocatore mancante.
+
+E una chiave che sta **anche** fra gli acquisti si salta: con un riacquisto lo
+stesso giocatore è in tutte e due le liste, il ciclo degli acquisti l'ha già
+contato se manca, e ricontarlo farebbe dire al rifiuto «2 giocatori del file non
+sono nel listone … Fantasma, Fantasma» per uno solo. Si salta per chiave e non per
+nome: due giocatori diversi possono chiamarsi uguale nel file.
 
 - [ ] **Passo 9: `importSnapshot` scrive la finestra e i suoi svincoli**
 
@@ -14056,12 +14458,27 @@ import {
 } from '../db/schema'
 ```
 
-Poi, nel docblock di `importSnapshot`, dopo la frase «La cascata porta via
-squadre, acquisti, obiettivi, piani e snapshot», aggiungi una riga: «— e, da
-questa fase, la finestra di riparazione con i suoi svincoli, che cascatano su
-`repair_window.league_id` e poi su `player_release.window_id`. È il motivo per
-cui gli uuid degli svincoli del file non collidono col `UNIQUE` globale: la lega
-omonima muore in questa stessa transazione.»
+Poi, nel docblock di `importSnapshot`, il paragrafo che comincia con «**La
+cancellazione tocca più di quello che questo file scrive.**» diventa due. Non si
+inserisce un inciso dopo «piani e snapshot»: lì la frase continua con la lega
+pluriennale, e l'inciso la spezzerebbe. E «e il formato non cambia» se ne va, in
+un task che il formato lo cambia:
+
+```ts
+ * **La cancellazione tocca più di quello che questo file scrive.** La cascata
+ * porta via squadre, acquisti, obiettivi, piani e snapshot — e da quando esiste
+ * la lega pluriennale anche il `series_id` dell'annata e ogni riga di
+ * `team_lineage` che tocchi una sua squadra, in entrata *o* in uscita, perché
+ * `ON DELETE cascade` sta su tutti e due i lati. Quelle due cose il file non le
+ * porta: non sono nel formato. Si leggono qui prima della cancellazione, per
+ * uuid, e si riscrivono dopo l'inserimento — quelle che ancora reggono. Le altre
+ * l'anteprima le ha già contate.
+ *
+ * La stessa cascata porta via la finestra di riparazione e i suoi svincoli, per
+ * `repair_window.league_id` e poi per `player_release.window_id`: per questo gli
+ * uuid degli svincoli del file non collidono con quelli della lega sostituita,
+ * che muore in questa stessa transazione.
+```
 
 Poi, **subito dopo** il ciclo che inserisce gli acquisti e **prima**
 dell'`insert(leagueSnapshot)`, inserisci:
@@ -14109,10 +14526,15 @@ dell'`insert(leagueSnapshot)`, inserisci:
            * La sequenza più alta fra gli acquisti appena scritti, che è
            * `sequence` perché il ciclo li ha rinumerati da 1: al termine vale
            * esattamente quanti ne sono entrati. Con zero acquisti vale 0, ed è
-           * giusto — non c'è niente che preceda la finestra. È la sola risposta
-           * coerente per una finestra già chiusa: `base_sequence` serve a
-           * distinguere un acquisto di gennaio da uno di settembre, e qui sono
-           * tutti di prima.
+           * giusto — non c'è niente che preceda la finestra. **Non è un
+           * confine**: un giocatore può stare sia fra gli svincoli sia fra gli
+           * acquisti di questo stesso file — il riacquisto nella finestra è
+           * legittimo — quindi un acquisto di gennaio può stare fra quelli
+           * appena rinumerati, e a fase `done` nessuno lo usa per separare un
+           * acquisto di gennaio da uno di settembre — `openRepairWindowOf`
+           * scarta le finestre `done`, e `closeWindow` da `done` rifiuta. Il
+           * valore resta quello della spec §9, `max(sequence)` degli acquisti
+           * importati.
            */
           baseSequence: sequence,
           minBid: file.repair.minBid,
@@ -14145,16 +14567,16 @@ dell'`insert(leagueSnapshot)`, inserisci:
             reason: released.reason,
             /**
              * **La sequenza non si rinumera**, al contrario di quella degli
-             * acquisti tre righe più su.
+             * acquisti qui sopra, e la ragione è l'impronta.
              *
-             * Quella di un acquisto nomina sé stesso, e riscriverla da 1 in poi
-             * lo lascia coerente. Questa nomina un acquisto **che non esiste
-             * più** — l'ha cancellato lo svincolo — e rinumerarla la farebbe
-             * puntare al posto occupato oggi da qualcun altro. Serve a
-             * rimettere l'acquisto al suo posto se un giorno lo svincolo viene
-             * annullato, e a dire cosa veniva prima e cosa dopo nella serata di
-             * agosto: due domande a cui un numero inventato risponde male e
-             * senza fallire.
+             * `sequence` è uno degli undici campi di `snapshotRelease`,
+             * lo svincolo entra intero in `canonicalize`, e `buildContent` la
+             * rilegge da `player_release.sequence`: rinumerarla darebbe a
+             * quest'annata, ricristallizzata, un `contentHash` diverso da quello
+             * del file. Il prezzo è che da qui acquisti e svincoli non
+             * condividono più una numerazione, quindi l'ordine fra un riacquisto
+             * e il suo svincolo non si ricava confrontando le due sequenze: lo
+             * decide `orderSeriesRows`, che `readSeriesPurchases` chiama.
              */
             sequence: released.sequence,
             // La stessa divisione dei timbri della finestra: `bought_at` è
@@ -14179,37 +14601,63 @@ subito dopo `purchases`:
         releases: file.repair?.releases.length ?? 0,
 ```
 
-- [ ] **Passo 10: typecheck e test**
+- [ ] **Passo 10: typecheck, lint e test**
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
 npm run typecheck
+npm run lint
 npm test 2>&1 | tail -5
 ```
 
-Il totale dei test deve essere quello annotato al passo 1 **più** i sette del
-foglio e i due della firma a due rami. Un totale più basso vuol dire un file che
-non compila, non un test che passa.
+Il totale dei test deve essere quello del passo 1b **più** i sette del foglio e i
+due della firma a due rami: **535**. Un totale più basso vuol dire un file che
+Vitest ha scartato, non un test che passa. `npm run typecheck` deve girare tutte e
+due le metà, e `npm run lint` esce a zero con `--max-warnings 0`: nessuno dei due
+lo implica `npm test`.
 
 - [ ] **Passo 11: `/prova-servizio`, il verso che deve reggere**
 
+L'harness vive in `$SCRATCH`, i file che scrive in `$SCRATCH/tmp`: una
+sottocartella, perché l'harness la svuota a ogni giro, e nella sua stessa
+cartella cancellerebbe anche sé stesso.
+
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+mkdir -p "$SCRATCH"
 cp .claude/skills/prova-servizio/harness.ts "$SCRATCH/h-repair-io.ts"
 ```
 
-In fondo a `$SCRATCH/h-repair-io.ts`, dopo il blocco delle prove del modello:
+In fondo a `$SCRATCH/h-repair-io.ts`, al posto del commento `// TODO` e del
+`console.log` con cui il modello finisce. Il modello importa già `readFileSync` da
+`node:fs`, e un secondo `import { readFileSync }` è un doppione che esbuild
+rifiuta: qui entra come `readFileSyncFs`. `TMP` è scritto per esteso, perché
+`SCRATCH` è una variabile di bash:
 
 ```ts
-import { writeFileSync, readFileSync } from 'node:fs'
+import { writeFileSync, readFileSync as readFileSyncFs, rmSync, mkdirSync } from 'node:fs'
 import {
   previewSnapshot,
   importSnapshot,
   exportJson,
   exportXlsx,
 } from '/home/edoardocicognani/Code/fanta-help/src/main/services/snapshot-io'
+import {
+  reopen,
+  crystallise,
+  contentHash,
+} from '/home/edoardocicognani/Code/fanta-help/src/main/services/snapshot'
+import { readSeriesPurchases } from '/home/edoardocicognani/Code/fanta-help/src/main/services/price-history'
 
-const TMP = '/tmp'
+// `$SCRATCH/tmp` per esteso: `SCRATCH` e' una variabile di bash e qui non esiste.
+// Una sottocartella e non `$SCRATCH` stessa, perche' le due righe dopo la
+// svuotano: nella cartella dell'harness cancellerebbero anche l'harness. E si
+// svuota a ogni giro perche' i nomi sono fissi, e un file che un giro non
+// riscrive restava dal giro prima e si leggeva come se fosse di questo.
+const TMP = '/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12/tmp'
+rmSync(TMP, { recursive: true, force: true })
+mkdirSync(TMP, { recursive: true })
 
 // Due giocatori che non sono fra gli acquisti: e' la forma vera di uno
 // svincolato, non una comodita' del fissato.
@@ -14218,6 +14666,27 @@ const PERIN = player('2026-27', 1, 'Perin', 'P')
 
 /** Il timbro della fotografia: e' anche quello che i tre campi della finestra prendono. */
 const CREATO = 1725100000000
+
+// Due costanti per gli acquisti: servono alle due prove degli uuid, al
+// riacquisto e al fantasma ricomprato, che passano `purchases` in `extra`.
+const ACQ1 = {
+  uuid: 'acq-1',
+  teamUuid: 'sq-a',
+  playerIdentityKey: `fc-${D}`,
+  playerName: 'Dimarco',
+  playerTeam: 'Inter',
+  price: 31,
+  slotRole: 'D',
+}
+const ACQ2 = {
+  uuid: 'acq-2',
+  teamUuid: 'sq-b',
+  playerIdentityKey: `fc-${A}`,
+  playerName: 'Lautaro',
+  playerTeam: 'Inter',
+  price: 84,
+  slotRole: 'A',
+}
 
 function fileFor(repair: unknown, extra: Record<string, unknown> = {}) {
   return {
@@ -14240,21 +14709,23 @@ function fileFor(repair: unknown, extra: Record<string, unknown> = {}) {
       { uuid: 'sq-a', name: 'Real Fanta', manager: 'Edoardo', orderIndex: 0 },
       { uuid: 'sq-b', name: 'Bomber Team', manager: null, orderIndex: 1 },
     ],
-    purchases: [
-      { uuid: 'acq-1', teamUuid: 'sq-a', playerIdentityKey: `fc-${D}`, playerName: 'Dimarco', playerTeam: 'Inter', price: 31, slotRole: 'D' },
-      { uuid: 'acq-2', teamUuid: 'sq-b', playerIdentityKey: `fc-${A}`, playerName: 'Lautaro', playerTeam: 'Inter', price: 84, slotRole: 'A' },
-    ],
+    purchases: [ACQ1, ACQ2],
     ...(repair === undefined ? {} : { repair }),
     ...extra,
   }
 }
 
+// Club Inter, e non Lazio o Juventus: `buildContent` rilegge il club dal
+// listone locale, e l'harness semina il solo club Inter. Con un altro club
+// l'impronta ricristallizzata della sezione 4b differirebbe per una ragione che
+// con gli uuid non c'entra. Il fissato di Vitest tiene Lazio e Juventus: li'
+// non c'e' nessun listone.
 const ZAC = {
   uuid: 'sv-zac',
   teamUuid: 'sq-a',
   playerIdentityKey: `fc-${ZACCAGNI}`,
   playerName: 'Zaccagni',
-  playerTeam: 'Lazio',
+  playerTeam: 'Inter',
   purchaseUuid: 'acq-sparito-1',
   // Piu' alta del numero di acquisti importati: se qualcuno la rinumera si vede.
   sequence: 7,
@@ -14269,7 +14740,7 @@ const PER = {
   teamUuid: 'sq-b',
   playerIdentityKey: `fc-${PERIN}`,
   playerName: 'Perin',
-  playerTeam: 'Juventus',
+  playerTeam: 'Inter',
   purchaseUuid: 'acq-sparito-2',
   sequence: 3,
   pricePaid: 9,
@@ -14290,10 +14761,15 @@ const gennaio = `${TMP}/snap-gennaio.json`
 const agosto = `${TMP}/snap-agosto.json`
 const fantasma = `${TMP}/snap-fantasma.json`
 const doppio = `${TMP}/snap-doppio.json`
-const inRosaEsvincolato = `${TMP}/snap-in-rosa.json`
+// Nessun file «in rosa e svincolato»: un giocatore che sta in tutte e due le
+// liste e' un riacquisto, legittimo, e la sezione 6 lo importa. Al suo posto i
+// due file dell'uuid ripetuto.
+const uuidSvincolo = `${TMP}/snap-uuid-svincolo.json`
+const uuidAcquisto = `${TMP}/snap-uuid-acquisto.json`
 const rimborsoAssurdo = `${TMP}/snap-rimborso.json`
 const troppoNuovo = `${TMP}/snap-v3.json`
 const giro = `${TMP}/snap-giro.json`
+const riacquistoFile = `${TMP}/snap-riacquisto.json`
 
 writeFileSync(gennaio, JSON.stringify(fileFor(REPAIR)))
 writeFileSync(agosto, JSON.stringify(fileFor(undefined)))
@@ -14302,9 +14778,16 @@ writeFileSync(
   JSON.stringify(fileFor({ ...REPAIR, releases: [{ ...ZAC, playerIdentityKey: 'fc-99999', playerName: 'Fantasma' }] })),
 )
 writeFileSync(doppio, JSON.stringify(fileFor({ ...REPAIR, releases: [ZAC, { ...ZAC, uuid: 'sv-zac-2' }] })))
+// Due giocatori diversi (Zaccagni e Perin), lo stesso uuid di svincolo: il
+// controllo per `playerIdentityKey` non lo vede, serve l'insieme degli uuid.
 writeFileSync(
-  inRosaEsvincolato,
-  JSON.stringify(fileFor({ ...REPAIR, releases: [{ ...ZAC, playerIdentityKey: `fc-${D}`, playerName: 'Dimarco' }] })),
+  uuidSvincolo,
+  JSON.stringify(fileFor({ ...REPAIR, releases: [ZAC, { ...PER, uuid: 'sv-zac' }] })),
+)
+// Stessa forma dal lato degli acquisti: Dimarco e Lautaro, con lo stesso uuid.
+writeFileSync(
+  uuidAcquisto,
+  JSON.stringify(fileFor(REPAIR, { purchases: [ACQ1, { ...ACQ2, uuid: 'acq-1' }] })),
 )
 writeFileSync(rimborsoAssurdo, JSON.stringify(fileFor({ ...REPAIR, releases: [{ ...ZAC, refund: 99 }] })))
 writeFileSync(troppoNuovo, JSON.stringify(fileFor(REPAIR, { formatVersion: 3 })))
@@ -14330,6 +14813,7 @@ async function provaAsync(label: string, fn: () => Promise<unknown>): Promise<vo
   }
 }
 
+// Finestre e svincoli per intero, gli acquisti come numero.
 const stato = () => ({
   finestre: conn
     .prepare(
@@ -14344,6 +14828,7 @@ const stato = () => ({
         ' sequence as seq, bought_at as comprato, created_at as nato from player_release order by uuid',
     )
     .all(),
+  acquisti: (conn.prepare('select count(*) as n from purchase').get() as any).n,
 })
 
 void (async () => {
@@ -14354,15 +14839,18 @@ void (async () => {
   })
   await provaAsync('import, svincolato fantasma', () => importSnapshot({ filePath: fantasma }, ctx))
 
-  // --- 2. i tre file incoerenti ---
+  // --- 2. i file incoerenti (il riacquisto non e' fra questi: e' la sezione 6) ---
   await provaAsync('import, stesso giocatore svincolato due volte', () =>
     importSnapshot({ filePath: doppio }, ctx),
   )
-  await provaAsync('import, in rosa e svincolato insieme', () =>
-    importSnapshot({ filePath: inRosaEsvincolato }, ctx),
-  )
   await provaAsync('import, rimborso piu grande del prezzo', () =>
     importSnapshot({ filePath: rimborsoAssurdo }, ctx),
+  )
+  await provaAsync('import, uuid di svincolo ripetuto (giocatori diversi)', () =>
+    importSnapshot({ filePath: uuidSvincolo }, ctx),
+  )
+  await provaAsync('import, uuid di acquisto ripetuto (giocatori diversi)', () =>
+    importSnapshot({ filePath: uuidAcquisto }, ctx),
   )
   await provaAsync('anteprima, file di una versione piu nuova', async () => {
     const p = await previewSnapshot({ filePath: troppoNuovo }, ctx)
@@ -14377,24 +14865,146 @@ void (async () => {
   console.log('adesso e:', Date.now())
 
   // --- 4. il giro completo: esporta, rileggi, e guarda se `repair` e sopravvissuto ---
-  const dove = conn.prepare("select id from league where uuid='lega-2026'").get() as any
-  await provaAsync('export JSON della lega importata', () => exportJson({ leagueId: dove.id }, ctx))
-  await provaAsync('export XLSX della lega importata', () => exportXlsx({ leagueId: dove.id }, ctx))
-  const riletto = JSON.parse(readFileSync(`${TMP}/fanta-fotta-v2.json`, 'utf8'))
-  console.log('     nel file riesportato:', JSON.stringify(riletto.repair?.releases?.length))
-  writeFileSync(giro, JSON.stringify(riletto))
-  await provaAsync('reimport del file riesportato', () => importSnapshot({ filePath: giro }, ctx))
-  console.log('dopo il giro:', JSON.stringify(stato()))
+  // Il percorso del JSON riesportato e' quello che `exportJson` rende, letto
+  // dentro `provaAsync` — non un nome scritto a mano, che a import rifiutato
+  // leggerebbe il file di un giro prima.
+  let dove = conn.prepare("select id from league where uuid='lega-2026'").get() as { id: number } | undefined
+  let exportedPath: string | undefined
+  if (dove === undefined) {
+    console.log('     nessuna lega da esportare')
+  } else {
+    await provaAsync('export JSON della lega importata', async () => {
+      const out = await exportJson({ leagueId: dove!.id }, ctx)
+      exportedPath = out?.path
+      return out
+    })
+    await provaAsync('export XLSX della lega importata', () => exportXlsx({ leagueId: dove!.id }, ctx))
+    if (exportedPath === undefined) {
+      console.log('     nessun file esportato da rileggere')
+    } else {
+      const riletto = JSON.parse(readFileSyncFs(exportedPath, 'utf8'))
+      console.log('     nel file riesportato:', JSON.stringify(riletto.repair?.releases?.length))
+      writeFileSync(giro, JSON.stringify(riletto))
+      await provaAsync('reimport del file riesportato', () => importSnapshot({ filePath: giro }, ctx))
+      console.log('dopo il giro:', JSON.stringify(stato()))
+    }
+  }
+
+  // --- 4b. riapri + cristallizza sulla lega reimportata, e confronta
+  // l'impronta con quella del file esportato alla sezione 4 ---
+  dove = conn.prepare("select id from league where uuid='lega-2026'").get() as { id: number } | undefined
+  if (dove === undefined) {
+    console.log('     nessuna lega da ricristallizzare')
+  } else {
+    let hashNuovo: string | undefined
+    await provaAsync('riapri', async () => reopen({ leagueId: dove!.id }, db, ME))
+    await provaAsync('cristallizza', async () => {
+      const dettaglio = crystallise({ leagueId: dove!.id }, db, ME)
+      hashNuovo = dettaglio.contentHash
+      return dettaglio.version
+    })
+    const hashFile =
+      exportedPath === undefined ? undefined : contentHash(JSON.parse(readFileSyncFs(exportedPath, 'utf8')))
+    console.log('     impronta ricristallizzata:', hashNuovo)
+    console.log('     impronta del file        :', hashFile)
+    console.log('impronta:', hashNuovo !== undefined && hashNuovo === hashFile ? 'uguale' : 'diversa')
+  }
 
   // --- 5. la sostituzione con un file senza riparazione ---
   await provaAsync('import del file di agosto, stessa lega', () =>
     importSnapshot({ filePath: agosto }, ctx),
   )
   console.log('dopo agosto:', JSON.stringify(stato()))
+
+  // --- 6. il riacquisto: lo stesso giocatore fra gli svincoli e fra gli acquisti ---
+  // Zaccagni, svincolato dal Real Fanta, ripreso dal Bomber Team in un unico
+  // file: la fotografia porta sia la sua riga di svincolo sia il suo nuovo
+  // acquisto, ed e' una fotografia che l'app produce.
+  writeFileSync(
+    riacquistoFile,
+    JSON.stringify(
+      fileFor(REPAIR, {
+        purchases: [
+          ACQ1,
+          ACQ2,
+          {
+            uuid: 'acq-3',
+            teamUuid: 'sq-b',
+            playerIdentityKey: `fc-${ZACCAGNI}`,
+            playerName: 'Zaccagni',
+            playerTeam: 'Inter',
+            price: 15,
+            slotRole: 'C',
+          },
+        ],
+      }),
+    ),
+  )
+  await provaAsync('anteprima, il riacquisto', async () => {
+    const p = await previewSnapshot({ filePath: riacquistoFile }, ctx)
+    return { missing: p.missing, totale: p.missingTotal, rifiuto: p.refusal?.code ?? null }
+  })
+  await provaAsync('import del riacquisto', () => importSnapshot({ filePath: riacquistoFile }, ctx))
+  console.log('dopo il riacquisto:', JSON.stringify(stato()))
+
+  const nuovaLega = conn.prepare("select id from league where uuid='lega-2026'").get() as
+    | { id: number }
+    | undefined
+  if (nuovaLega === undefined) {
+    console.log('     nessuna lega per il riacquisto')
+  } else {
+    conn
+      .prepare("insert into league_series (uuid,name,created_at,updated_at) values ('serie-riacquisto','Serie del riacquisto',?,?)")
+      .run(CREATO, CREATO)
+    const serie = conn.prepare("select id from league_series where uuid='serie-riacquisto'").get() as {
+      id: number
+    }
+    conn.prepare("update league set series_id = ? where uuid='lega-2026'").run(serie.id)
+    const righe = readSeriesPurchases(db, serie.id)
+    console.log('     serie:', righe.map((r) => `${r.playerName} ${r.teamName} ${r.price}`).join(' | '))
+  }
+
+  // --- 7. un mancante che sta in tutte e due le liste non si conta due
+  // volte. `Fantasma` (fc-99999) non e' nel listone: nello stesso file sta sia
+  // fra gli acquisti (il suo riacquisto) sia fra gli svincoli, e la stessa
+  // chiave d'identita' va contata una volta sola.
+  const fantasmaRicomprato = `${TMP}/snap-fantasma-ricomprato.json`
+  writeFileSync(
+    fantasmaRicomprato,
+    JSON.stringify(
+      fileFor(
+        { ...REPAIR, releases: [{ ...ZAC, playerIdentityKey: 'fc-99999', playerName: 'Fantasma' }, PER] },
+        {
+          purchases: [
+            ACQ1,
+            ACQ2,
+            {
+              uuid: 'acq-3',
+              teamUuid: 'sq-b',
+              playerIdentityKey: 'fc-99999',
+              playerName: 'Fantasma',
+              playerTeam: 'Inter',
+              price: 15,
+              slotRole: 'C',
+            },
+          ],
+        },
+      ),
+    ),
+  )
+  await provaAsync('anteprima, mancante fra acquisti e svincoli', async () => {
+    const p = await previewSnapshot({ filePath: fantasmaRicomprato }, ctx)
+    return { missing: p.missing, totale: p.missingTotal }
+  })
+  await provaAsync('import, mancante fra acquisti e svincoli', () =>
+    importSnapshot({ filePath: fantasmaRicomprato }, ctx),
+  )
 })()
 ```
 
 ```bash
+cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
 bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
 ```
 
@@ -14408,48 +15018,97 @@ Cosa deve stampare, e cosa dimostra ogni riga:
    del listone che lo contiene.` Il codice **e** la frase, e conta fino a uno.
    Se qui esce `SqliteError` o `UNKNOWN`, il rifiuto sta arrivando da dentro la
    transazione.
-3. **`stesso giocatore svincolato due volte`** → `RIF … SNAPSHOT_DUPLICATE_RELEASE`.
-4. **`in rosa e svincolato insieme`** → lo **stesso** codice: è la metà che
-   nessun indice dice, e la frase la copre («compare due volte»).
-5. **`rimborso piu grande del prezzo`** → `RIF … SNAPSHOT_INVALID`, non un CHECK
-   di SQLite.
+3. **`stesso giocatore svincolato due volte`** → `RIF … SNAPSHOT_DUPLICATE_RELEASE ::
+   Nel file Zaccagni è svincolato due volte.`
+4. **`rimborso piu grande del prezzo`** → `RIF … SNAPSHOT_INVALID :: Questo file
+   non ha la forma di un resoconto di Fanta Help.`, non un CHECK di SQLite.
+5. **`uuid di svincolo ripetuto`** e **`uuid di acquisto ripetuto`** → tutti e due
+   `RIF … SNAPSHOT_INVALID`. I giocatori sono due, quindi il controllo per
+   `playerIdentityKey` non li vede: li vedono i due insiemi degli uuid.
 6. **`file di una versione piu nuova`** → `RIF … SNAPSHOT_FORMAT_TOO_NEW ::
    Questo file è nella versione 3 del formato e questa app arriva alla 2.
    Aggiorna Fanta Help.`
-7. **`prima:`** → `{"finestre":[],"svincoli":[]}`. Nessuno dei sei rifiuti ha
-   scritto niente.
+7. **`prima:`** → `{"finestre":[],"svincoli":[],"acquisti":0}`. Sette prove —
+   due anteprime e cinque import rifiutati — e nessuna ha scritto niente.
 8. **`import del file di gennaio`** → `OK`, e lo stato dopo deve dire:
    - una finestra sola, `phase: 'done'`, `da: 'closed'`, `bv: 1`, `mb: 1`,
      `still: 'half'`, `gone: 'all'`, e `ap`, `chiusi`, `fine` **tutti e tre**
      `1725100000000`;
    - `bs: 2`, cioè i due acquisti importati. Non 0 e non 7;
-   - due svincoli, con `seq` **7** e **3** — le sequenze del file, non 1 e 2;
+   - due svincoli, `sv-per` con `seq` **3** e `sv-zac` con `seq` **7** — le
+     sequenze del file, non 1 e 2;
    - `comprato: 1725100000000` per entrambi, e `nato` un numero **di oggi**, che
      la riga `adesso e:` stampa accanto per confronto. Se coincidono, `created_at`
-     sta prendendo il timbro della fotografia invece dell'adesso.
-9. **`export XLSX`** → la riga `XLSX fanta-fotta-v2.xlsx -> Riepilogo | Svincoli
-   | Real Fanta | Bomber Team`, e la riga sotto
-   `["Real Fanta","C","Zaccagni","Lazio",23,12,11,"svincolato"]`. È il foglio
-   provato sotto Vitest, questa volta uscito dal servizio vero.
-10. **`nel file riesportato: 2`**, e il reimport riesce: il giro
-    export → import → export non perde gli svincoli, e gli uuid `sv-zac` e
-    `sv-per`, che sono UNIQUE su tutto il database, non collidono perché la lega
-    omonima muore nella stessa transazione. Lo stato dopo il giro deve essere di
-    nuovo **una** finestra e **due** svincoli, non due finestre e quattro.
-11. **`dopo agosto`** → `{"finestre":[],"svincoli":[]}`. La cascata funziona:
-    sostituendo l'annata con una fotografia senza riparazione, finestra e
-    svincoli se ne vanno con la lega.
+     sta prendendo il timbro della fotografia invece dell'adesso;
+   - `"acquisti":2`.
+9. **`export XLSX`** → la riga `XLSX <$SCRATCH/tmp>/fanta-fotta-v2.xlsx ->
+   Riepilogo | Svincoli | Real Fanta | Bomber Team`, col percorso intero che
+   `chooseSaveTo` ha reso, e la riga sotto
+   `["Real Fanta","C","Zaccagni","Inter",23,12,11,"svincolato"]`. È il foglio
+   provato sotto Vitest, questa volta uscito dal servizio vero — col club
+   **Inter**, perché è quello che l'harness semina.
+10. **`nel file riesportato: 2`**, letto dal percorso che `exportJson` ha reso, e
+    il reimport riesce con `"replaced":true`: il giro export → import → export non
+    perde gli svincoli, e gli uuid `sv-zac` e `sv-per`, che sono UNIQUE su tutto il
+    database, non collidono perché la lega omonima muore nella stessa transazione.
+    Lo stato dopo il giro deve essere di nuovo **una** finestra e **due** svincoli,
+    non due finestre e quattro.
+11. **La sezione 4b** → `OK   riapri  undefined`, `OK   cristallizza  3`, le due
+    impronte stampate identiche (`sha256:224f2883…`) e `impronta: uguale`. È la
+    prova che gli uuid degli svincoli viaggiano: `exportJson` rende la colonna
+    congelata e non chiama mai `buildContent`, quindi il giro del punto 10 da solo
+    non lo dice, e ricristallizzare sì.
+12. **`dopo agosto`** → `{"finestre":[],"svincoli":[],"acquisti":2}`. La cascata
+    funziona: sostituendo l'annata con una fotografia senza riparazione, finestra
+    e svincoli se ne vanno con la lega.
+13. **La sezione 6, il riacquisto** → anteprima
+    `{"missing":[],"totale":0,"rifiuto":null}` — il `?? null` tiene la chiave, che
+    `JSON.stringify` altrimenti toglierebbe —; import `OK` con `"purchases":3`;
+    `dopo il riacquisto:` una finestra con `"bs":3`, gli svincoli `sv-per` e
+    `sv-zac`, `"acquisti":3`; e la riga
+    `serie: Dimarco Real Fanta 31 | Lautaro Bomber Team 84 | Perin Bomber Team 9 | Zaccagni Real Fanta 23 | Zaccagni Bomber Team 15`
+    — lo svincolo di Zaccagni e **poi** il riacquisto, anche se l'import ha
+    rinumerato il riacquisto a 3 e lo svincolo è rimasto a 7. **Tutte** le righe e
+    non le sole di Zaccagni: filtrando su di lui, l'ordine giusto e «tutti gli
+    svincoli prima di tutti gli acquisti» stamperebbero la stessa cosa.
+14. **La sezione 7** → `{"missing":["Fantasma"],"totale":1}` e `RIF …
+    SNAPSHOT_PLAYERS_MISSING :: Un giocatore del file non è nel listone 2026-27:
+    Fantasma. Importa la versione del listone che lo contiene.` Lo stesso fantasma
+    sta fra gli acquisti e fra gli svincoli, e si conta una volta.
+
+Le sezioni 4, 4b e 6 hanno **ognuna** la sua riga di guardia per quando non c'è
+una lega da guardare: senza, la 4b morirebbe con un `TypeError` fuori da
+`provaAsync` e si porterebbe via le sezioni dopo, e la 6 stamperebbe una lista
+vuota senza dire perché. Qui non scattano; al passo 13 sì.
 
 - [ ] **Passo 12: lo stesso harness nel verso rotto**
 
 Un harness eseguito in un verso solo stampa i numeri giusti anche col codice che
-non protegge niente. La riga da rompere è quella del passo 8, e prima si conta:
+non protegge niente.
+
+Prima il lavoro va **in stage**, file per file. `git checkout --` riscrive
+dall'indice e non da `HEAD`: col lavoro dei passi 2-9 nell'indice il ripristino
+toglie la sola mutazione; senza, se lo porta via per intero. Mai `git add -u`, `-A`
+o una cartella, che dopo una mutazione metterebbero in stage anche quella; e mai
+correggere un file del task mentre una mutazione è viva — si ripristina, si
+corregge, si rifà il `git add`.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-grep -c 'const named = \[\.\.\.file.purchases' src/main/services/snapshot-io.ts
-sed -i 's/const named = \[\.\.\.file\.purchases, \.\.\.(file\.repair?\.releases ?? \[\])\]/const named = [...file.purchases]/' src/main/services/snapshot-io.ts
-grep -n 'const named =' src/main/services/snapshot-io.ts
+git add src/shared/errors.ts src/shared/errors.test.ts src/shared/workbook.ts src/shared/workbook.test.ts src/main/services/snapshot-io.ts
+```
+
+**La riga da rompere è la guardia del ciclo degli svincoli in `inspect`**, e non
+`const named`: mutare `named` lascia vivo quel ciclo, che interroga una `ids`
+costruita dalle sole chiavi degli acquisti, quindi il fantasma finirebbe fra i
+mancanti identico al verso giusto e a rompersi sarebbe l'import di gennaio. Prima
+si conta:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+grep -c 'if (!ids.has(released.playerIdentityKey))' src/main/services/snapshot-io.ts
+sed -i 's/if (!ids.has(released.playerIdentityKey))/if (false \&\& !ids.has(released.playerIdentityKey))/' src/main/services/snapshot-io.ts
 bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
 ```
 
@@ -14457,97 +15116,196 @@ Il `grep -c` deve dire **1** prima di sostituire: una sostituzione che colpisce
 la prima di tre occorrenze — e in questa repo la prima è quasi sempre dentro un
 commento — non muta niente e si legge come una guardia inerte.
 
-Con la riga rotta l'harness deve stampare, e sono due righe diverse dalla stessa
-causa:
+Con la riga rotta cambiano due righe, dalla stessa causa:
 
-- `anteprima, svincolato fantasma` → `{"missing":[],"totale":0,"rifiuto":null}`,
-  cioè **l'anteprima dice di sì** a un file che non entra;
-- `import, svincolato fantasma` → `RIF … SqliteError :: FOREIGN KEY constraint
-  failed`, cioè il `UNKNOWN` che il renderer stamperebbe come «Qualcosa non ha
-  funzionato», dopo il sì.
+- `anteprima, svincolato fantasma` → `{"missing":[],"totale":0}`, cioè **l'anteprima
+  dice di sì** a un file che non entra. La chiave `rifiuto` sparisce: `refusal` è
+  `null`, `null?.code` è `undefined`, e `JSON.stringify` la toglie — ed è per
+  questo che la sezione 1, al contrario della 6, non ha `?? null`;
+- `import, svincolato fantasma` → `RIF … SNAPSHOT_INVALID :: Questo file non ha la
+  forma di un resoconto di Fanta Help.`, cioè la frase sbagliata su un file ben
+  formato, dopo il sì. **Non** `FOREIGN KEY constraint failed`: la guardia del
+  passo 9, `if (teamId === undefined || playerId === undefined)`, solleva subito
+  prima dell'insert dello svincolo. Lega, squadre, acquisti e finestra sono già
+  scritti, e la transazione li annulla.
 
-Se le due esecuzioni stampano la stessa cosa, la prova non prova niente: guarda
-perché prima di andare avanti.
+Tutto il resto resta identico al passo 11, la sezione 7 compresa: la chiave del
+suo fantasma sta anche fra gli acquisti, e il `continue` scatta prima della riga
+mutata. Se le due esecuzioni stampano la stessa cosa, la prova non prova niente:
+guarda perché prima di andare avanti.
 
-Poi rimetti la riga, **con il `sed` invertito e non con `git checkout --`**: qui
-il file ha addosso tutto il lavoro dei passi 7-9 e non è ancora committato, e un
-`checkout` se lo porterebbe via per intero. È il rovescio del passo 13, dove
-`git checkout --` è invece la via giusta perché quel file non l'hai toccato.
+Poi si ripristina, e si guarda che il lavoro sia ancora nell'indice:
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-sed -i 's/const named = \[\.\.\.file\.purchases\]$/const named = [...file.purchases, ...(file.repair?.releases ?? [])]/' src/main/services/snapshot-io.ts
-grep -n 'const named =' src/main/services/snapshot-io.ts
-npm run typecheck
-bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
+git checkout -- src/main/services/snapshot-io.ts
+git diff --stat
+git diff --cached --stat
 ```
 
-L'ultima esecuzione deve tornare identica a quella del passo 11.
+`git diff --stat` **vuoto** — nessuna mutazione rimasta — e `git diff --cached
+--stat` coi cinque file del task. Sono due domande diverse: la prima da sola è
+vuota anche quando il lavoro è perso.
+
+**Il secondo verso rotto è quello della sezione 7**, il salto delle chiavi già
+contate fra gli acquisti:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+grep -c 'if (purchasedKeys.has(released.playerIdentityKey)) continue' src/main/services/snapshot-io.ts
+sed -i 's/if (purchasedKeys.has(released.playerIdentityKey)) continue/if (false \&\& purchasedKeys.has(released.playerIdentityKey)) continue/' src/main/services/snapshot-io.ts
+bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
+git checkout -- src/main/services/snapshot-io.ts
+git diff --stat
+```
+
+Il `grep -c` dice **1**, e cambiano le due righe della sezione 7:
+`{"missing":["Fantasma","Fantasma"],"totale":2}` e `RIF … SNAPSHOT_PLAYERS_MISSING
+:: 2 giocatori del file non sono nel listone 2026-27: Fantasma, Fantasma. Importa
+la versione del listone che li contiene.` — un mancante contato due volte.
+
+**E i versi rotti delle altre prove nuove**, uno per volta, ognuno col suo `grep -c`
+che dice **1** prima e lo stesso `git checkout --` dopo sul file che ha mutato. Le
+righe dei due insiemi degli uuid sono gemelle: si ancorano per intero, non sul
+nome dell'insieme.
+
+- in `importSnapshot`, `uuid: released.uuid,` → `uuid: randomUUID(),`: la sezione
+  4b stampa `impronta: diversa`;
+- in `orderSeriesRows`, via la riga `epoch(a) - epoch(b) ||` — cioè il comparatore
+  per sola sequenza: la riga della sezione 6 diventa
+  `serie: Dimarco Real Fanta 31 | Lautaro Bomber Team 84 | Zaccagni Bomber Team 15 | Perin Bomber Team 9 | Zaccagni Real Fanta 23`,
+  con Zaccagni ripreso prima del proprio svincolo;
+- in `incoherent`, `if (released.has(release.playerIdentityKey))` spento con
+  `false &&`: `import, stesso giocatore svincolato due volte -> SqliteError ::
+  UNIQUE constraint failed: player_release.window_id, player_release.player_id`;
+- `if (purchaseUuids.has(purchased.uuid)) return` spento: `import, uuid di acquisto
+  ripetuto … -> SqliteError :: UNIQUE constraint failed: purchase.uuid`;
+- `if (releaseUuids.has(release.uuid)) return` spento: `import, uuid di svincolo
+  ripetuto … -> SqliteError :: UNIQUE constraint failed: player_release.uuid`. È la
+  metà che decide se il file `uuidSvincolo` prova qualcosa: con un codice solo,
+  `SNAPSHOT_INVALID`, il verso giusto non dice **quale** guardia ha parlato.
+
+Ogni verso rotto che arriva alla transazione ha **già** chiamato `backup()`: un
+rifiuto dall'interno consuma un posto della rotazione dei backup, che è un'altra
+ragione per rifiutare prima.
 
 - [ ] **Passo 13: un file v2 letto da un lettore v1 muore rumorosamente**
 
 È la domanda che decide se il salto di `formatVersion` serviva a qualcosa, e ha
 due metà: che il rifiuto scatti, e che **senza** il rifiuto la perdita sia
-davvero silenziosa. Le due si guardano mutando una riga per volta e rimettendola.
+davvero silenziosa. Le due si guardano mutando e rimettendo.
 
-Questo task **non tocca** `src/shared/snapshot.ts`, quindi `git checkout --` su
-quel file è esatto e non porta via niente di tuo. Se `git status` lo mostra
-modificato prima di cominciare, fermati.
+Questo task **non tocca** `src/shared/snapshot.ts`. Il ripristino è lo stesso del
+passo 12, e il lavoro del task deve essere nell'indice: il `git add` in testa lo
+rifà, nel caso qualcosa sia stato corretto dopo il passo 12. Per `snapshot.ts` la
+verifica si fa **contro `HEAD`**.
 
 *Prima metà: il rifiuto scatta.* Riporta la costante a 1 — cioè fingi un lettore
-di settembre — e ridài in pasto il file di gennaio, che è v2:
+di settembre:
 
 ```bash
-# La copia di sicurezza prima di mutare: si rimette con `cp`, non con `git checkout`,
-# che butterebbe via anche le modifiche non ancora nell'indice.
-cp src/shared/snapshot.ts /tmp/snapshot.ts.bak
 cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+git add src/shared/errors.ts src/shared/errors.test.ts src/shared/workbook.ts src/shared/workbook.test.ts src/main/services/snapshot-io.ts
 grep -c 'SNAPSHOT_FORMAT_VERSION = 2' src/shared/snapshot.ts
 sed -i 's/SNAPSHOT_FORMAT_VERSION = 2/SNAPSHOT_FORMAT_VERSION = 1/' src/shared/snapshot.ts
 bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
+git checkout -- src/shared/snapshot.ts
+git diff --exit-code HEAD -- src/shared/snapshot.ts && echo 'snapshot.ts intatto'
 ```
 
-Il `grep -c` deve dire **1**. L'esecuzione deve rifiutare **ogni** file di
-gennaio con `SNAPSHOT_FORMAT_TOO_NEW :: Questo file è nella versione 2 del
-formato e questa app arriva alla 1. Aggiorna Fanta Help.` — compresi quelli che
-al passo 11 uscivano con altri codici, perché la versione si guarda **prima**
-dello schema.
+Il `grep -c` deve dire **1**. L'esecuzione rifiuta **ogni file con `formatVersion`
+2** con `SNAPSHOT_FORMAT_TOO_NEW :: Questo file è nella versione 2 del formato e
+questa app arriva alla 1. Aggiorna Fanta Help.` — non solo quelli di gennaio:
+`fileFor` la mette a tutti, quindi anche agosto, il riacquisto e il fantasma
+ricomprato, e compresi quelli che al passo 11 uscivano con altri codici, perché la
+versione si guarda **prima** dello schema. Il file `v3` dice «versione **3** … alla
+1». Nessun import riesce, quindi le sezioni 4, 4b e 6 non hanno una lega da
+guardare e stampano ciascuna **la propria** guardia — `nessuna lega da esportare`,
+`nessuna lega da ricristallizzare`, `nessuna lega per il riacquisto` — invece di un
+`TypeError`.
 
-*Seconda metà: senza il rifiuto la perdita è muta.* Tieni la costante a 1 e
-neutralizza la guardia in `snapshot-io.ts`:
-
-```bash
-grep -c 'declared > SNAPSHOT_FORMAT_VERSION' src/main/services/snapshot-io.ts
-sed -i 's/declared > SNAPSHOT_FORMAT_VERSION/false \&\& declared > SNAPSHOT_FORMAT_VERSION/' src/main/services/snapshot-io.ts
-bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
-```
-
-Adesso `import del file di gennaio` deve dire **`OK`** e lo stato dopo deve
-essere `{"finestre":[],"svincoli":[]}`: `snapshotFile` è uno `z.object` senza
-`.strict()`, quindi il lettore vecchio **accetta** il file, butta via `repair` in
-silenzio, e scrive nel database una fotografia potata con accanto la
-`contentHash` originale — un'impronta che non descrive più il suo contenuto, in
-un sistema che non la ricontrolla mai. È la ragione per cui `formatVersion` sale
-per un'aggiunta, scritta come numero invece che come opinione.
-
-Poi rimetti a posto tutte e due, e verifica che non sia rimasto niente:
+*Seconda metà: senza il rifiuto la perdita è muta.* Riportare a 1 la costante e
+spegnere la guardia **non basta** a fingere un lettore v1: lo schema di questo task
+dichiara ancora `repair`, e il file di gennaio passerebbe lo zod con la finestra
+intatta. Un lettore v1 quella riga non ce l'ha, quindi si toglie anche lei — con
+`sed` e non con un `Edit`: l'hook `typecheck` scatta su `Edit` e blocca, e
+spingerebbe a «sistemare» un errore di tipo che qui è voluto.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help
-cp /tmp/snapshot.ts.bak src/shared/snapshot.ts   # la copia fatta prima di mutare, non
-                                                 # `git checkout`, che butterebbe via anche le
-                                                 # modifiche non ancora nell'indice
-sed -i 's/false \&\& declared > SNAPSHOT_FORMAT_VERSION/declared > SNAPSHOT_FORMAT_VERSION/' src/main/services/snapshot-io.ts
-git diff --exit-code -- src/shared/snapshot.ts && echo 'snapshot.ts intatto'
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+sed -i 's/SNAPSHOT_FORMAT_VERSION = 2/SNAPSHOT_FORMAT_VERSION = 1/' src/shared/snapshot.ts
+grep -c 'declared > SNAPSHOT_FORMAT_VERSION' src/main/services/snapshot-io.ts
+sed -i 's/declared > SNAPSHOT_FORMAT_VERSION/false \&\& declared > SNAPSHOT_FORMAT_VERSION/' src/main/services/snapshot-io.ts
+grep -c '^  repair: snapshotRepair\.optional(),$' src/shared/snapshot.ts
+sed -i '/^  repair: snapshotRepair\.optional(),$/d' src/shared/snapshot.ts
+bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
+```
+
+I due `grep -c` dicono **1**. `npm run typecheck` a questo punto **fallisce** — in
+`canonicalize`, in `snapshotReport`, in `snapshot-io.ts`, `workbook.ts` e
+`services/snapshot.ts` — e non importa: `run.sh` impacchetta con esbuild, che i
+tipi non li guarda. Non va sistemato.
+
+Lo zod adesso toglie `repair` da **ogni** file prima di `incoherent` e di
+`inspect`, e l'uscita lo dice riga per riga. Queste righe si riportano, non si
+confrontano col passo 11:
+
+- `anteprima, svincolato fantasma` → `{"missing":[],"totale":0}`;
+- gli import del fantasma, del doppio, del rimborso e dell'uuid di svincolo
+  ripetuto → tutti **`OK`**, ognuno sostituendo la lega del precedente: la parte che
+  li rompeva stava dentro `repair`;
+- l'import con l'uuid di acquisto ripetuto → resta `RIF … SNAPSHOT_INVALID`, perché
+  guarda gli acquisti: la perdita è mirata, non totale;
+- l'anteprima del `v3` → `OK … 2`: la guardia è spenta, e `formatVersion` non ha un
+  massimo;
+- `prima:` → `{"finestre":[],"svincoli":[],"acquisti":2}`, la lega dell'ultimo
+  import riuscito;
+- `import del file di gennaio` → **`OK`** con `"replaced":true`, e `dopo:` con zero
+  finestre e zero svincoli;
+- `nel file riesportato: undefined`, e il foglio senza gli svincoli:
+  `XLSX … -> Riepilogo | Real Fanta | Bomber Team` e `Svincoli riga 1: undefined`;
+- la sezione 4b → `impronta: uguale`, con
+  `sha256:1277048b58cc02de58ec969887693e855007ce82cf76bedceef8c02e918d2bf8`, che è
+  l'impronta della stessa annata **senza** riparazione: il contenuto ricostruito è
+  esattamente quello, cioè la finestra se n'è andata per intero e in silenzio;
+- `dopo il riacquisto:` → `{"finestre":[],"svincoli":[],"acquisti":3}`, e
+  `serie: Dimarco Real Fanta 31 | Lautaro Bomber Team 84 | Zaccagni Bomber Team 15`;
+- la sezione 7 resta com'è al passo 11: il fantasma sta anche fra gli acquisti, che
+  lo zod non tocca.
+
+Quegli `OK` sono la prova migliore della perdita muta: `snapshotFile` è uno
+`z.object` senza `.strict()`, quindi il lettore vecchio **accetta** il file, butta
+via `repair` in silenzio, e scrive nel database una fotografia potata con accanto
+la `contentHash` originale — un'impronta che non descrive più il suo contenuto, in
+un sistema che non la ricontrolla mai. È la ragione per cui `formatVersion` sale
+per un'aggiunta, scritta come numero invece che come opinione.
+
+Poi rimetti a posto tutte e tre, e verifica che non sia rimasto niente:
+
+```bash
+cd /home/edoardocicognani/Code/fanta-help
+SCRATCH=/tmp/claude-1000/-home-edoardocicognani-Code-fanta-help/764a0867-c623-4ace-918d-12199690a7cf/scratchpad/task-12
+git checkout -- src/shared/snapshot.ts src/main/services/snapshot-io.ts
+git diff --stat
+git diff --cached --stat
+git diff --exit-code HEAD -- src/shared/snapshot.ts && echo 'snapshot.ts intatto'
 grep -n 'declared > SNAPSHOT_FORMAT_VERSION' src/main/services/snapshot-io.ts
+grep -n 'repair: snapshotRepair' src/shared/snapshot.ts
 npm run typecheck
+npm run lint
 npm test 2>&1 | tail -5
 bash .claude/skills/prova-servizio/run.sh "$SCRATCH/h-repair-io.ts"
 ```
 
-`git diff --exit-code` deve uscire 0 e stampare «snapshot.ts intatto», il `grep`
-deve mostrare la riga senza `false &&`, e l'ultima esecuzione dell'harness deve
-tornare identica a quella del passo 11.
+`git diff --stat` vuoto e `git diff --cached --stat` coi cinque file; `git diff
+--exit-code HEAD` esce 0 e stampa «snapshot.ts intatto» — **con** `HEAD`: senza,
+confronta con l'indice ed esce 0 anche su una mutazione finita in stage. I due
+`grep` mostrano la riga senza `false &&` e quella di `repair` al suo posto;
+typecheck e lint tornano a zero, i test a **535**, e l'harness identico al passo
+11 a meno dei timbri che dipendono dall'orologio (`nato`, `adesso e:`).
 
 - [ ] **Passo 14: il commit, in due comandi separati**
 
@@ -14564,7 +15322,8 @@ cd /home/edoardocicognani/Code/fanta-help && git status --short
 ```
 
 Devono comparire cinque file e nessun altro: `src/shared/snapshot.ts` e
-`src/shared/contracts.ts` non sono di questo task.
+`src/shared/contracts.ts` non sono di questo task, e `domain.ts`,
+`domain.test.ts` e `price-history.ts` sono già nel commit del passo 1b.
 
 ```bash
 cd /home/edoardocicognani/Code/fanta-help && git commit -m "$(cat <<'EOF'
@@ -14573,29 +15332,38 @@ L'import diceva di si' a un file che non poteva entrare, e l'XLSX taceva
 Uno svincolato per costruzione non sta fra gli acquisti: lo svincolo cancella
 la riga purchase. Quindi inspect, che risolveva le playerIdentityKey guardando
 i soli acquisti, rispondeva «nessun giocatore mancante» su un file che nomina
-gente che il listone locale non ha, e la chiave esterna di
-player_release.player_id falliva da dentro la transazione — UNKNOWN al
-renderer, «Qualcosa non ha funzionato», dopo che l'anteprima aveva detto di
-si'. Ora la lista dei nomi da cercare comprende gli svincoli; il ruolo no, ed
+gente che il listone locale non ha, e l'import se ne accorgeva solo da dentro
+la transazione, al primo svincolo senza giocatore, dopo che l'anteprima aveva
+detto di si'. Ora la lista dei nomi da cercare comprende gli svincoli; il ruolo no, ed
 e' voluto: player_release.slot_role e' congelato apposta perche' l'upsert del
 listone riscrive player.role_classic, e confrontarlo con il listone di adesso
 rifiuterebbe un file corretto.
+E una chiave che sta anche fra gli acquisti si conta una volta sola: con un
+riacquisto che il listone non ha, il rifiuto direbbe «2 giocatori» per uno.
 
-incoherent guadagna il gemello di idx_release_player, e con lo stesso insieme
-degli acquisti, perche' la regola vera e' che in un'annata un giocatore ha al
-piu' un acquisto o uno svincolo — e quella meta' nessun indice la dice, dato
-che purchase e player_release sono due tabelle. Accanto, i tre CHECK che lo
-zod non porta: il rimborso non piu' grande del prezzo, il prezzo non negativo,
-il minimo della finestra almeno 1. SNAPSHOT_UNKNOWN_TEAM prende due rami come
+incoherent guadagna il gemello di idx_release_player, ma con un insieme suo:
+un giocatore puo' comparire sia fra gli svincoli sia fra gli acquisti, ed e'
+la fotografia che questa fase esiste per produrre — il riacquisto nella
+finestra, o l'assegnazione in revisione a finestra chiusa — non un file
+rotto. SNAPSHOT_DUPLICATE_RELEASE scatta solo su uno svincolato due volte.
+Accanto, i tre CHECK che lo zod non porta — il rimborso non piu' grande del
+prezzo, il prezzo non negativo, il minimo della finestra almeno 1 — e il
+gemello degli uuid, per svincoli e per acquisti: purchase.uuid e
+player_release.uuid sono UNIQUE su tutto il database e nessuno dei due era
+controllato dentro il file. SNAPSHOT_UNKNOWN_TEAM prende due rami come
 DATASET_LOCKED: senza, la frase diceva «un acquisto» davanti a uno svincolo.
 
 L'import scrive la finestra dopo le squadre e gli acquisti, in fase done e
 opened_from closed — una fotografia cristallizzata non atterra in una fase da
 cui si svincola — con base_sequence pari al numero di acquisti importati e i
 tre timbri uguali a snapshot.createdAt, che sta nella busta e fuori
-dall'impronta. Le sequenze degli svincoli non si rinumerano: nominano un
-acquisto che non esiste piu', e rinumerarle le farebbe nominare quello di
-qualcun altro.
+dall'impronta. Le sequenze degli svincoli non si rinumerano, e la ragione e'
+l'impronta: sequence e' uno degli undici campi di snapshotRelease, e
+rinumerarla darebbe a quest'annata, ricristallizzata, un contentHash diverso
+da quello del file. Il prezzo e' che acquisti e svincoli non condividono piu'
+una numerazione: l'ordine fra un riacquisto e il proprio svincolo non si
+ricava confrontando le sequenze, lo decide orderSeriesRows, che
+readSeriesPurchases gia' chiama.
 
 E workbookSheets guadagna il foglio Svincoli piu' la colonna «bruciati», o il
 file per gli amici dava due numeri che non chiudono: budget = spesi +
@@ -14603,12 +15371,20 @@ bruciati + in mano, e i recuperati non sono un addendo. Tutte e due nascono
 sulla finestra e non sugli svincoli, come la quarta chiave dell'impronta: un
 file di settembre esce identico a prima, colonna per colonna.
 
-Provato con /prova-servizio nei due versi: con inspect cieco agli svincoli
-l'anteprima dice zero mancanti e l'import muore con FOREIGN KEY constraint
-failed. E il salto di formatVersion misurato allo stesso modo — con la
-costante riportata a 1 il file di gennaio muore su SNAPSHOT_FORMAT_TOO_NEW, e
-togliendo anche quella guardia entra, perde repair in silenzio e si porta
-dietro la contentHash di prima.
+Provato con /prova-servizio nei due versi: con la guardia degli svincoli
+spenta l'anteprima non vede piu' il fantasma e l'import muore con
+SNAPSHOT_INVALID invece del messaggio specifico — non una FOREIGN KEY
+constraint failed, perche' la stessa guardia del Passo 9 la anticipa sempre.
+E il salto di formatVersion misurato allo stesso modo — con la sola costante
+riportata a 1 il file di gennaio muore su SNAPSHOT_FORMAT_TOO_NEW, e
+togliendo anche la guardia in snapshot-io.ts e la riga repair dallo schema
+entra, perde la riparazione in silenzio e si porta dietro la contentHash di
+prima, con l'impronta ricristallizzata che lo conferma uguale byte per byte
+a quella di un'annata senza riparazione.
+Il salto delle chiavi gia' contate, spento, fa uscire il fantasma ricomprato
+due volte.
+
+535 test (526 + 9), typecheck sulle due meta' e lint a zero.
 
 Release: minor
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>
