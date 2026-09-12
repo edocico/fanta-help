@@ -6,7 +6,7 @@ import { appError, DomainError, raise, type AppError } from '@shared/errors'
 import {
   collectRows,
   LISTONE_MARKERS,
-  MAX_LEAVING_SHOWN,
+  MAX_NAMES_SHOWN,
   MAX_REJECTED_ROWS,
   QUOTAZIONI_COLUMNS,
   quotazione,
@@ -194,7 +194,9 @@ function installedSeasons(
                 updated: full.updated,
                 delisted: full.delisted,
                 restored: full.restored,
-                leaving: full.leaving.slice(0, MAX_LEAVING_SHOWN),
+                leaving: full.leaving.slice(0, MAX_NAMES_SHOWN),
+                entering: full.entering.slice(0, MAX_NAMES_SHOWN),
+                arrived: full.arrived,
               },
         locked: busy === null ? null : appError('DATASET_LOCKED', busy),
       }
@@ -361,7 +363,14 @@ export async function importListone(
       }
 
       tx.insert(player)
-        .values(columns)
+        // `arrivedAt` here and NOT in `set`: `columns` is both the values to
+        // insert and the `set` of the conflict branch, so a date put in it
+        // would be rewritten on every row at every re-import and "who is new
+        // in January" would become "everybody". It is the same mechanism that
+        // clears `delisted_at`, read from the other side. Whoever was already
+        // here keeps the date he arrived with; whoever comes back is stamped
+        // by the loop below, because this branch never touches him.
+        .values({ ...columns, arrivedAt: now })
         .onConflictDoUpdate({
           target: [player.seasonId, player.sourceId],
           // `birth_date`, `birth_year`, `full_name`, `penalty_taker` and the
@@ -384,6 +393,18 @@ export async function importListone(
       tx.update(player)
         .set({ delistedAt: now })
         .where(eq(player.id, byId.get(gone.sourceId) as number))
+        .run()
+    }
+
+    // The other half of `arrived_at`, and the half that is easy to miss: a
+    // returning player is a row that already exists, so the upsert above took
+    // the `DO UPDATE` branch and left him the date he had. He is new to the
+    // January auction exactly as much as an `added` is, and `entering` — the
+    // list the preview shows — counts him for the same reason.
+    for (const back of diff.restoring) {
+      tx.update(player)
+        .set({ arrivedAt: now })
+        .where(eq(player.id, byId.get(back.sourceId) as number))
         .run()
     }
 

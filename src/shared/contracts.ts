@@ -207,8 +207,16 @@ const listoneDiffShape = z.object({
   updated: z.number().int(),
   delisted: z.number().int(),
   restored: z.number().int(),
-  /** Truncated to `MAX_LEAVING_SHOWN`; `delisted` stays the total. */
+  /** Truncated to `MAX_NAMES_SHOWN`; `delisted` stays the total. */
   leaving: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
+  /**
+   * `added` plus whoever was marked and is back: who was not in the previous
+   * listone, which is the population the January auction buys from and the one
+   * `player.arrived_at` marks. Truncated to `MAX_NAMES_SHOWN`; `arrived` stays
+   * the total.
+   */
+  entering: z.array(z.object({ sourceId: z.number().int(), name: z.string() })),
+  arrived: z.number().int(),
 })
 
 /** What an .xlsx would do if imported, per document 2 §4.1 and document 4 §6. */
@@ -1031,9 +1039,9 @@ const releasableRow = z.object({
  *
  * `slotRole` and `reason` come from `player_release` and never from `player`,
  * and that is the whole point of the table — the January listone rewrites
- * `role_classic` and clears `delisted_at` on every reimport
- * (`listone-import.ts:345-375`). `pricePaid` has nowhere else left to come from:
- * the purchase row was deleted.
+ * `role_classic` and clears `delisted_at` on every reimport, in the upsert of
+ * `importListone`. `pricePaid` has nowhere else left to come from: the purchase
+ * row was deleted.
  *
  * `playerName` is the one field read live, because a name is what a person
  * recognises and `player.name` is not rewritten into something else — the upsert

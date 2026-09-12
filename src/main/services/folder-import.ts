@@ -7,7 +7,7 @@ import { scanFolder, type FolderFile } from '@shared/folder'
 import {
   collectRows,
   LISTONE_MARKERS,
-  MAX_LEAVING_SHOWN,
+  MAX_NAMES_SHOWN,
   MAX_REJECTED_ROWS,
   quotazione,
   QUOTAZIONI_COLUMNS,
@@ -347,9 +347,9 @@ export async function previewFolder(
     renamedSuspects,
     fbrefLost,
     // Same shape `listonePreview` builds per season, and the same truncation:
-    // `leaving` is readonly on `ListoneDiff`, and slicing it — even to its own
-    // length when under MAX_LEAVING_SHOWN — is what turns it back into the
-    // plain array the contract's shape wants.
+    // `leaving` and `entering` are readonly on `ListoneDiff`, and slicing them
+    // — even to their own length when under MAX_NAMES_SHOWN — is what turns
+    // them back into the plain arrays the contract's shape wants.
     diff:
       full === null
         ? null
@@ -358,7 +358,9 @@ export async function previewFolder(
             updated: full.updated,
             delisted: full.delisted,
             restored: full.restored,
-            leaving: full.leaving.slice(0, MAX_LEAVING_SHOWN),
+            leaving: full.leaving.slice(0, MAX_NAMES_SHOWN),
+            entering: full.entering.slice(0, MAX_NAMES_SHOWN),
+            arrived: full.arrived,
           },
     locked: busy === null ? null : appError('DATASET_LOCKED', busy),
     refusal: current === null ? appError('FOLDER_NO_LISTONE') : (listone?.problem ?? null),
@@ -504,6 +506,17 @@ export async function importFolder(
       tx.update(player)
         .set({ delistedAt: now })
         .where(and(eq(player.seasonId, current), eq(player.sourceId, gone.sourceId)))
+        .run()
+    }
+
+    // The other half of `arrived_at`: `writeSeason` stamped whoever the insert
+    // branch created, and whoever was marked and is back took the `DO UPDATE`
+    // branch instead and kept the date he had. `entering` in the preview and
+    // these rows are the same set.
+    for (const back of diff.restoring) {
+      tx.update(player)
+        .set({ arrivedAt: now })
+        .where(and(eq(player.seasonId, current), eq(player.sourceId, back.sourceId)))
         .run()
     }
 

@@ -1984,6 +1984,8 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     expect(d.delisted).toBe(1)
     expect(d.restored).toBe(0)
     expect(d.leaving).toEqual([{ sourceId: 3, name: 'Zirkzee' }])
+    expect(d.entering).toEqual([{ sourceId: 9, name: 'Nuovo' }])
+    expect(d.arrived).toBe(1)
   })
 
   it('un listone rinumerato si vede: tutti dentro e tutti fuori', () => {
@@ -2002,14 +2004,26 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     expect(d.updated).toBe(0)
     expect(d.delisted).toBe(3)
     expect(d.leaving.map((p) => p.name)).toEqual(['Bastoni', 'Maignan', 'Zirkzee'])
+    // Le due liste dicono la stessa cosa da due lati, ed è il valore
+    // diagnostico dell'intera anteprima: tre nomi che escono e tre uguali che
+    // entrano sono una rinumerazione, non un mercato.
+    expect(d.entering.map((p) => p.name)).toEqual(['Bastoni', 'Maignan', 'Zirkzee'])
+    expect(d.arrived).toBe(3)
   })
 
-  it('chi era marcato e ricompare conta come aggiornato e come ripristinato', () => {
+  it('chi era marcato e ricompare conta come aggiornato, come ripristinato e come in entrata', () => {
     const d = listoneDiff([noto(1, 'Maignan', 1_700_000_000_000)], [{ sourceId: 1, name: 'Maignan' }])
     expect(d.updated).toBe(1)
     expect(d.restored).toBe(1)
     expect(d.added).toBe(0)
     expect(d.delisted).toBe(0)
+    // Il caso per cui `restoring` esiste: un rientrato è una riga che esiste
+    // già, quindi l'upsert prende il ramo del DO UPDATE e non gli scrive
+    // nessuna data d'arrivo. È l'import a doverlo toccare a parte, e questa è
+    // la lista da cui lo prende.
+    expect(d.restoring).toEqual([{ sourceId: 1, name: 'Maignan' }])
+    expect(d.entering).toEqual([{ sourceId: 1, name: 'Maignan' }])
+    expect(d.arrived).toBe(1)
   })
 
   it('chi era già marcato e resta fuori non si conta una seconda volta', () => {
@@ -2021,11 +2035,26 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     )
     expect(d.delisted).toBe(0)
     expect(d.leaving).toEqual([])
+    // E non entra nessuno: Maignan c'era e c'è, Partito non è tornato. La
+    // guardia sul `delistedAt` del *conosciuto* è quella che li distingue, e
+    // rovesciandola sarebbe Maignan a risultare rientrato.
+    expect(d.restoring).toEqual([])
+    expect(d.entering).toEqual([])
+    expect(d.arrived).toBe(0)
   })
 
   it('il primo import di una stagione non fa uscire nessuno', () => {
     const d = listoneDiff([], [{ sourceId: 1, name: 'Maignan' }])
-    expect(d).toEqual({ added: 1, updated: 0, delisted: 0, restored: 0, leaving: [] })
+    expect(d).toEqual({
+      added: 1,
+      updated: 0,
+      delisted: 0,
+      restored: 0,
+      leaving: [],
+      restoring: [],
+      entering: [{ sourceId: 1, name: 'Maignan' }],
+      arrived: 1,
+    })
   })
 
   it('ordina i nomi in modo indipendente dalla macchina', () => {
@@ -2037,6 +2066,92 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
       [],
     )
     expect(d.leaving.map((p) => p.name)).toEqual(['Adli', 'Maignan', 'Zaccagni'])
+  })
+
+  it('il valore d’oro: cinque conteggi diversi fra loro, e le tre liste per esteso', () => {
+    // Cinque numeri e nessuna coppia uguale — 3, 5, 2, 1, 4 — di proposito:
+    // due campi di un fissato con lo stesso valore rendono invisibile uno
+    // scambio fra loro, e qui gli scambi possibili sono proprio quelli che le
+    // mutazioni del passo 14 provano a fare.
+    const known = [
+      noto(1, 'Maignan'),
+      noto(2, 'Bastoni'),
+      noto(3, 'Calhanoglu'),
+      noto(4, 'Dimarco'),
+      noto(5, 'Adli', 1_700_000_000_000),
+      noto(6, 'Zirkzee'),
+      noto(7, 'Vasquez'),
+      noto(8, 'Partito', 1_700_000_000_000),
+    ]
+    // In ordine di listone, che NON è l'ordine alfabetico: i tre nuovi prima,
+    // il rientrato per ultimo. Se `entering` non riordinasse, uscirebbe
+    // Zalewski, Bonny, Palestra, Adli.
+    const incoming = [
+      { sourceId: 1, name: 'Maignan' },
+      { sourceId: 2, name: 'Bastoni' },
+      { sourceId: 91, name: 'Zalewski' },
+      { sourceId: 3, name: 'Calhanoglu' },
+      { sourceId: 92, name: 'Bonny' },
+      { sourceId: 4, name: 'Dimarco' },
+      { sourceId: 93, name: 'Palestra' },
+      { sourceId: 5, name: 'Adli' },
+    ]
+
+    expect(listoneDiff(known, incoming)).toEqual({
+      added: 3,
+      updated: 5,
+      delisted: 2,
+      restored: 1,
+      leaving: [
+        { sourceId: 7, name: 'Vasquez' },
+        { sourceId: 6, name: 'Zirkzee' },
+      ],
+      restoring: [{ sourceId: 5, name: 'Adli' }],
+      entering: [
+        { sourceId: 5, name: 'Adli' },
+        { sourceId: 92, name: 'Bonny' },
+        { sourceId: 93, name: 'Palestra' },
+        { sourceId: 91, name: 'Zalewski' },
+      ],
+      arrived: 4,
+    })
+  })
+
+  it('«in entrata» è la somma di chi non c’era e di chi torna, non una delle due', () => {
+    // La riga che regge `player.arrived_at`: l'insieme che l'anteprima elenca
+    // e quello che l'import timbra sono lo stesso, e tenerne fuori una metà è
+    // il secondo dei due errori opposti — quello che non fallisce niente,
+    // perché il rientrato c'è, ha una riga, e semplicemente non risulta nuovo.
+    const d = listoneDiff(
+      [noto(1, 'Maignan'), noto(2, 'Adli', 1_700_000_000_000)],
+      [
+        { sourceId: 1, name: 'Maignan' },
+        { sourceId: 2, name: 'Adli' },
+        { sourceId: 9, name: 'Bonny' },
+      ],
+    )
+    expect(d.added).toBe(1)
+    expect(d.restored).toBe(1)
+    expect(d.entering.map((p) => p.name)).toEqual(['Adli', 'Bonny'])
+    expect(d.arrived).toBe(2)
+  })
+
+  it('porta solo il nome e l’Id, non la riga del listone', () => {
+    // Le righe in arrivo sono `Quotazione`, con quindici campi dentro: prezzi,
+    // ruoli Mantra, squadra. `entering` finisce in un contratto e su uno
+    // schermo che vuole dei nomi, quindi si proietta invece di inoltrare la
+    // riga — come `leaving` fa già. `toEqual` fallisce su una chiave in più,
+    // che è il punto di questa prova.
+    const quotazione = {
+      sourceId: 9,
+      name: 'Bonny',
+      team: 'Parma',
+      roleClassic: 'A' as const,
+      qtClassicCurrent: 12,
+    }
+    const d = listoneDiff([], [quotazione])
+    expect(d.entering).toEqual([{ sourceId: 9, name: 'Bonny' }])
+    expect(d.restoring).toEqual([])
   })
 })
 

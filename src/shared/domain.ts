@@ -1567,7 +1567,42 @@ export type ListoneDiff = {
    * players someone already has on their roster.
    */
   leaving: readonly ListoneIncoming[]
+  /**
+   * The rows behind `restored`, for the import rather than for the screen.
+   *
+   * A returning player is a row that already exists, so the upsert takes the
+   * `DO UPDATE` branch and writes him no arrival date at all. Whoever installs
+   * a listone stamps `player.arrived_at` on these separately, in a loop of its
+   * own beside the one that marks `leaving` — and needs the rows, not a count,
+   * to do it.
+   */
+  restoring: readonly ListoneIncoming[]
+  /**
+   * Who was not in the previous listone: `added` plus `restoring`, by name.
+   *
+   * **The same population `player.arrived_at` marks**, and that is the whole
+   * reason it is one field and not two counts added up by each caller: the set
+   * the preview lists and the set the import stamps have to be the same set, or
+   * they come apart the day one of the two is changed alone.
+   *
+   * Someone who left in August and comes back in January is as new to the
+   * January auction as someone who was never there — spec §6, gesture 1.
+   */
+  entering: readonly ListoneIncoming[]
+  /** `entering.length`: the total beside the truncated list, as `delisted` is beside `leaving`. */
+  arrived: number
 }
+
+/**
+ * String comparison and not `localeCompare`: that depends on the system's ICU,
+ * and this project is developed on two machines. An order that differs between
+ * the two would fail the test on only one of them.
+ *
+ * One comparator for both lists, because they are read one under the other on
+ * the same screen.
+ */
+const byName = (a: ListoneIncoming, b: ListoneIncoming): number =>
+  a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 
 /**
  * What would change by installing a listone on top of the one already there.
@@ -1590,27 +1625,38 @@ export function listoneDiff(
   const before = new Map(known.map((k) => [k.sourceId, k]))
   const arriving = new Set(incoming.map((r) => r.sourceId))
 
-  let added = 0
   let updated = 0
-  let restored = 0
+  // Projected and not pushed whole: the incoming rows are `Quotazione`s with
+  // fifteen fields in them, and these lists travel to a contract and to a
+  // screen that want a name. `leaving` projects for the same reason.
+  const added: ListoneIncoming[] = []
+  const restoring: ListoneIncoming[] = []
   for (const row of incoming) {
     const was = before.get(row.sourceId)
-    if (was === undefined) added += 1
+    if (was === undefined) added.push({ sourceId: row.sourceId, name: row.name })
     else {
       updated += 1
-      if (was.delistedAt !== null) restored += 1
+      if (was.delistedAt !== null) restoring.push({ sourceId: row.sourceId, name: row.name })
     }
   }
 
   const leaving = known
     .filter((k) => !arriving.has(k.sourceId) && k.delistedAt === null)
     .map((k) => ({ sourceId: k.sourceId, name: k.name }))
-    // String comparison and not `localeCompare`: that depends on the system's
-    // ICU, and this project is developed on two machines. An order that
-    // differs between the two would fail the test on only one of them.
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort(byName)
 
-  return { added, updated, delisted: leaving.length, restored, leaving }
+  const entering = [...added, ...restoring].sort(byName)
+
+  return {
+    added: added.length,
+    updated,
+    delisted: leaving.length,
+    restored: restoring.length,
+    leaving,
+    restoring,
+    entering,
+    arrived: entering.length,
+  }
 }
 
 /* ------------------------------------------------------ the call round */

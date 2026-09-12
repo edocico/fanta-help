@@ -696,8 +696,8 @@ export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
  *
  * Six columns are copied rather than left to be read back later, and the reason is
  * not caution: the January listone rewrites `player.role_classic` and clears
- * `player.delisted_at` on every reimport (`listone-import.ts:345-375`,
- * `dataset-import.ts:379-381`), and the purchase itself will not exist to be read.
+ * `player.delisted_at` on every reimport, in the upsert of `importListone` and
+ * in the upsert of `writeSeason`, and the purchase itself will not exist to be read.
  * What is frozen is what the undo needs to be an *exact* inverse — uuid,
  * sequence, price, date — plus the two facts that would drift: the slot role and
  * the confirmed reason.
