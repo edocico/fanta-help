@@ -390,10 +390,12 @@ nemmeno starne fuori del tutto.** Sono due errori opposti, e la prima stesura di
 questa spec prescriveva il secondo credendo di aver evitato il primo.
 
 *Il primo errore.* `columns` è **insieme** i valori da inserire e il `set`
-dell'`onConflictDoUpdate`, in `listone-import.ts:373` e in
-`dataset-import.ts:381`. Metterci dentro `arrivedAt` riscriverebbe la data
-d'arrivo di **tutte e 555** le righe della 2026-27 a ogni reimport, e «chi è
-nuovo a gennaio» diventerebbe «tutti». È lo stesso meccanismo per cui
+dell'`onConflictDoUpdate`, tanto in `listone-import.ts` quanto in `writeSeason`
+(`dataset-import.ts`). Metterci dentro `arrivedAt` riscriverebbe la data
+d'arrivo di ogni riga che il listone in arrivo porta — 531 o 524 a seconda
+della cartella (§1) — e con i due reimport di cartelle diverse del §13
+arriverebbe a **tutte e 555** le righe della 2026-27, e «chi è nuovo a
+gennaio» diventerebbe «tutti». È lo stesso meccanismo per cui
 `delisted_at` si azzera, letto dal lato opposto.
 
 *Il secondo.* Tenerlo nei soli `values` lascia fuori i **rientrati**. In
@@ -422,7 +424,10 @@ Serve quindi che `listoneDiff` esponga `restoring` come **lista** e non solo
 `restored` come contatore — la forma esiste già, `leaving` è una lista. E la
 definizione va scritta **in tutti e due i posti**: l'insieme che `arrived_at`
 marca **è** quello che l'anteprima elenca, o le due prove tornano a divergere al
-primo che ne cambia una sola. Due file, due volte, più il ciclo.
+primo che ne cambia una sola. E i file sono tre, uno per strada d'import:
+`listone-import.ts` per il `DO UPDATE` del proprio `onConflict`,
+`dataset-import.ts` e `folder-import.ts` perché `writeSeason` stampa `arrivedAt`
+solo sul ramo dell'insert. L'oggetto `columns`, invece, resta in due.
 
 ---
 
@@ -485,7 +490,8 @@ porta il totale accanto alla lista troncata, come `delisted` sta accanto a
 `leaving`.
 Il campo comprende **sia gli `added` sia i `restoring`**, ed è la stessa
 popolazione che `arrived_at` marca (§4). **Non chiamarlo `arriving`**: quel nome
-è già occupato dentro `listoneDiff` (`domain.ts:1476`) con un altro significato.
+è già occupato dal `const arriving` dentro `listoneDiff`, in `domain.ts`, con un
+altro significato.
 *Rifiuto*: con un'annata della stagione già in `review` l'import risponde
 `DATASET_LOCKED` nominando quella lega, che può non essere quella che si sta
 riparando.
@@ -550,7 +556,8 @@ gennaio non è ancora importato, annulla la riparazione, importalo e riaprila.»
 Con almeno uno: «Nessun giocatore in rosa è fuori dal listone. Il listone di
 gennaio si importa prima di aprire la riparazione, e adesso la finestra non si
 annulla più.»
-*Rifiuti*: `PLAYER_ALREADY_RELEASED` → «È già svincolato.» ·
+*Rifiuti*: `PLAYER_ALREADY_RELEASED` → «Gambe Grosse l’ha già svincolato.», col
+soggetto perché la lavagna mostra tutte le rose insieme ·
 `REPAIR_RELEASES_CLOSED` → «Gli svincoli sono chiusi: adesso si compra.»
 
 **6 · «Annulla» su una riga svincolata** rimette l'acquisto con lo stesso uuid,
@@ -588,7 +595,7 @@ risposta 9, che sono **due codici e non uno**, perché dicono due cose diverse:
 cancellando.», in `bidding`: «Durante la riparazione un acquisto non si
 cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a
 riparazione chiusa.» (il precedente della firma a due rami è `DATASET_LOCKED`,
-`errors.ts:246`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
+in `errors.ts`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
 la correzione di un acquisto di prima: «Questo acquisto è di prima della
 riparazione: si corregge quando la riparazione è chiusa.»
 `Ctrl/Cmd+Z` funziona sugli acquisti nati nella finestra, ed è l'invariante 35 —
@@ -831,11 +838,11 @@ che dice «Aggiorna Fanta Help».
 **Le impronte già calcolate non si muovono, e non per gentilezza.** `formatVersion`
 sta nella busta (`snapshotFile`, un `.extend()` di `snapshotContent`) e non nel
 contenuto che si hascia; e `contentHash()` ha **una sola chiamata in produzione**,
-`main/services/snapshot.ts:239` dentro `crystallise`. Le fotografie in archivio
-restano versione 1 con la loro impronta. Il test d'oro esistente
-(`snapshot.test.ts:182-193`) **non si tocca** — riscriverlo è precisamente il
-modo in cui la proprietà si perde — e gliene si affianca un secondo, letterale,
-con dentro un `repair`. Due stringhe, due versi.
+dentro `crystallise` (`main/services/snapshot.ts`). Le fotografie in archivio
+restano versione 1 con la loro impronta. Il test d'oro esistente in
+`snapshot.test.ts`, `it('ha esattamente questa forma')`, **non si tocca** —
+riscriverlo è precisamente il modo in cui la proprietà si perde — e gliene si
+affianca un secondo, letterale, con dentro un `repair`. Due stringhe, due versi.
 
 **Import ed export.** `repair` viaggia, e servono quattro cose: `inspect` risolve
 le `playerIdentityKey` **anche degli svincoli** (per costruzione non stanno fra
@@ -884,10 +891,11 @@ E una regola di scrittura che il piano perde facilmente: **l'apostrofo a schermo
 non come etichetta di una cifra.
 
 **E la cifra è «recuperata», non «rientrata», per evitare una collisione dentro lo
-stesso flusso.** «rientrati» è già stampato — `Comparison.tsx:57`, sopra
-`<Figure value={diff.restored} />` — e nomina i **giocatori** tornati nel listone,
-cioè esattamente la popolazione del gesto 1, due schermate prima che il gesto 5
-stampi dei crediti. La parola più economica da cambiare è quella nuova.
+stesso flusso.** «rientrati» è già stampato — è un'etichetta di
+`Comparison.tsx`, sopra `<Figure value={diff.restored} />` — e nomina i
+**giocatori** tornati nel listone, cioè esattamente la popolazione del gesto 1,
+due schermate prima che il gesto 5 stampi dei crediti. La parola più economica
+da cambiare è quella nuova.
 
 ---
 
@@ -928,10 +936,10 @@ d'errore sono **68**, e nessun canale `repair.*` esiste.
 
 ## 12. Le trappole di questa fase
 
-Quattordici righe della tabella del `CLAUDE.md` — che ne ha 96 — più due regole
-che di quella tabella non fanno parte: «Copy dell'interfaccia» sta nelle
-Convenzioni, e «un guardrail che non copre chi scrive» è **nuova**, e questa fase
-propone di aggiungerla (§15).
+Quattordici righe della tabella del `CLAUDE.md`, più due regole che di quella
+tabella non fanno parte: «Copy dell'interfaccia» sta nelle Convenzioni, e «un
+guardrail che non copre chi scrive» è **nuova**, e questa fase propone di
+aggiungerla (§15).
 
 | Trappola | Come colpisce qui |
 |---|---|
@@ -1007,7 +1015,7 @@ esiste per prendere.
   nessuno la possiede. E la fonte che le si sarebbe data — il «prima»
   dell'import — è **già persa** quando servirebbe, perché l'import del gesto 1 lo
   sovrascrive. Restano l'etichetta (`arrived_at`) e l'elenco nell'anteprima
-  (`arriving` in `ListoneDiff`), che sono due cose diverse e nessuna è una
+  (`entering` in `ListoneDiff`), che sono due cose diverse e nessuna è una
   tabella.
 - **Il terzo chiamante di `creditsOf` in `PlansView`**, §7 punto 4.
 - **`closedAt` dentro `snapshotRepair`.** Ucciderebbe la riproducibilità

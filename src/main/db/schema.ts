@@ -121,9 +121,11 @@ export const player = sqliteTable(
     //
     // It is deliberately absent from the `columns` object the two importers
     // build, because that object is *both* the values to insert and the `set` of
-    // the onConflictDoUpdate: writing it there would restamp every row of the
-    // season on every reimport, and "who is new" would become "everybody". It is
-    // the same mechanism that resets `delisted_at`, read from the other side.
+    // the onConflictDoUpdate: writing it there would restamp every row the
+    // incoming listone carries on every reimport (and, across two reimports of
+    // different folders, every row of the season), and "who is new" would become
+    // "everybody". It is the same mechanism that resets `delisted_at`, read from
+    // the other side.
     arrivedAt: integer('arrived_at').notNull().default(0),
   },
   (t) => [

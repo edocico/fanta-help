@@ -40,9 +40,26 @@ esito si "libxcrypt-compat installato" \
 esito si "wine installato" \
   "Windows SI costruisce da qui; se torna no, NSIS muore con «wine is required»" \
   "$(ha wine)"
-esito si "libfuse.so.2 disponibile (pacchetto fuse-libs)" \
+# Qui c'era `ldconfig -p | grep -q`, e rispondeva «no» con fuse-libs installato
+# **circa otto volte su dieci** — 82 su 100, misurate il 12 settembre 2026 — e
+# non sempre: e' una corsa, non un comportamento fisso. La differenza e' tutta
+# qui, ed e' il motivo per cui il difetto e' sopravvissuto a lungo: `grep -q`
+# esce al primo combaciamento, `ldconfig` sta scrivendo 158KB — la riga di
+# libfuse comincia al byte 91425, cioe' oltre il buffer da 64KB della pipe — e
+# muore di SIGPIPE, quindi sotto `pipefail` la pipeline vale 141 mentre grep ha
+# trovato (PIPESTATUS=[141 0]). Chi lo prova **una volta sola** ha circa una
+# probabilita' su sei di vedere «si» e di archiviarlo come un falso allarme.
+# E' il caso peggiore: non tace, parla, e la falsita' che stampa conferma la
+# nota scaduta che questo script esiste per smentire. La toppa ovvia —
+# catturare in una variabile e poi `printf ... | grep -q` — non serve a niente:
+# la pipe c'e' ancora, e li' il falso «no» e' il 100%, cioe' peggio. Si chiede
+# al pacchetto, come la sonda di `libxcrypt-compat` qui sopra (quella di `wine`
+# e' un `command -v` e chiede al PATH) e come il CLAUDE.md prescrive per le note
+# d'ambiente. Restando sulla libreria vanno bene solo le forme senza pipe
+# (`<<<"$out"`, `case`, `[[ == ]]`) o un `grep` senza `-q`, che legge tutto.
+esito si "fuse-libs installato (fornisce libfuse.so.2)" \
   "le AppImage partono native e impostano APPIMAGE; senza serve --appimage-extract-and-run, e allora il download di un aggiornamento viene rifiutato" \
-  "$(ldconfig -p 2>/dev/null | grep -q 'libfuse\.so\.2' && echo si || echo no)"
+  "$(rpmha fuse-libs)"
 
 echo
 echo "== strumenti =="

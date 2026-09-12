@@ -3277,8 +3277,9 @@ function check(db: DatabaseSync): void {
     console.log(`  arrivi (arrived_at > 0): ${arrivals}`)
     if (arrivals === 0) {
       console.log(
-        "  ZERO. Se il listone di gennaio è stato importato, è il difetto del §4: `arrivedAt` messo\n" +
-          '  nei soli `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.',
+        '  ZERO. Se il listone di gennaio è stato importato, due cause possibili: la colonna non è\n' +
+          '  ancora scritta da nessuna parte, oppure è il difetto del §4 — `arrivedAt` messo nei soli\n' +
+          '  `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.',
       )
     }
   }
@@ -3572,8 +3573,9 @@ Deve dire `555 righe, 524 vive, 31 fuori`, `arrivi (arrived_at > 0): 24`, `in ro
 E qui c'è la prova che vale più di tutte le altre, perché nessun test può farla. **`aggiunti` è zero**: su questo listone i «nuovi» sono **tutti** rientrati. Quindi se `arrivedAt` è stato messo nei soli `values` dell'upsert — la forma che sembra giusta e che il §4 della spec smonta — i rientrati prendono il ramo del `DO UPDATE`, conservano lo `0` della migrazione, e `--check` stampa **`arrivi: 0`** mentre l'anteprima ne ha appena elencati ventiquattro. Lo script lo dice a voce:
 
 ```
-  ZERO. Se il listone di gennaio è stato importato, è il difetto del §4: `arrivedAt` messo
-  nei soli `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.
+  ZERO. Se il listone di gennaio è stato importato, due cause possibili: la colonna non è
+  ancora scritta da nessuna parte, oppure è il difetto del §4 — `arrivedAt` messo nei soli
+  `values` lascia fuori i rientrati, e su questo listone i rientrati sono tutti.
 ```
 
 Il verso opposto, «su due reimport di fila», è il secondo import: rifallo scegliendo `fanta-help-dati/Quotazioni_Fantacalcio_Stagione_2026_27.xlsx` (quello da 531) e `--check` deve dire **55** arrivi — i 24 di prima più i 31 che rientrano adesso — e **non** 555. Cinquecentocinquantacinque vorrebbe dire che `arrivedAt` è finito dentro l'oggetto `columns`, che è insieme i valori da inserire **e** il `set` dell'`onConflictDoUpdate`: «chi è nuovo a gennaio» sarebbe diventato «tutti».
@@ -4533,11 +4535,14 @@ export function getWindow(on: Reader, leagueId: number): RepairWindow | null {
 /**
  * Quanti svincoli, e quanti crediti sono tornati indietro.
  *
- * Una `select` sola per due numeri che quattro chiamanti chiedono insieme: le
- * due guardie di questo file, la conferma del gesto 7 e l'intestazione della
- * schermata degli svincoli. La somma passa da `sql` invece che da `sum()` di
- * Drizzle perché quest'ultima risponde una **stringa**, e il numero che esce di
- * qui finisce dentro una frase che conta.
+ * Una `select` sola per due numeri che tre chiamanti chiedono insieme, tutti in
+ * questo file: le due guardie (`updateWindow`, `cancelWindow`) e la chiusura
+ * degli svincoli (`closeReleases`), che logga il totale invece di ricalcolarlo.
+ * La lavagna degli svincoli e la schermata che stampa i totali non la chiamano:
+ * sommano da sole le righe che hanno già letto, e leggono i totali dal
+ * contratto — è il Task 6 a farlo, non questo file. La somma passa da `sql`
+ * invece che da `sum()` di Drizzle perché quest'ultima risponde una
+ * **stringa**, e il numero che esce di qui finisce dentro una frase che conta.
  *
  * `sum()` su zero righe risponde `NULL`, non `0`: il `?? 0` è per l'unico caso
  * in cui questa funzione viene chiamata di sicuro, cioè il primo.
@@ -7248,11 +7253,35 @@ describe('la quarta chiave, la riparazione di gennaio', () => {
     expect(canonicalize(alrovescio)).toBe(canonicalize(conSvincoli))
   })
 
-  /** `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica. */
+  /**
+   * `sort` muta, e il chiamante ci scrive dentro il file che poi pubblica.
+   *
+   * Un array **locale** e mai passato per `canonicalize` prima d'ora — non
+   * `[...releases]`. `releases` condivide per riferimento lo stesso array che
+   * `conSvincoli` porta in giro, e il primo test di questo blocco
+   * («nessuna finestra, finestra vuota e finestra con svincoli sono tre
+   * stringhe diverse») lo dà già in pasto a `canonicalize`: sotto la mutazione
+   * che toglie la copia in `byUuid`, quella sola chiamata riordina `releases`
+   * **in place e per sempre**, prima ancora che questo test parta. Una copia
+   * presa a quel punto (`[...releases]`) erediterebbe l'ordine già corretto e
+   * il secondo `sort` sarebbe un no-op silenzioso — provato rieseguendo la
+   * mutazione 5 con `[...releases]`: sopravvive, perché l'unico test a cadere
+   * resta il gemello sugli acquisti qui sopra, che con `purchases` non ha
+   * questo problema perché nessun altro test lo passa per `canonicalize` prima
+   * di riordinarlo da sé con `.reverse()`.
+   *
+   * Il rimedio è ricostruire i due svincoli per `uuid`, non copiare l'array: i
+   * *valori* dei campi restano giusti qualunque sia l'ordine in cui il resto
+   * della suite ha già rimescolato `releases`, e l'array che ne risulta è
+   * nuovo di zecca — nessun altro test lo ha mai toccato.
+   */
   it('non riordina l’array degli svincoli che gli passi', () => {
-    const comeErano = [...releases]
-    canonicalize(conSvincoli)
-    expect(releases).toEqual(comeErano)
+    const politano = { ...releases.find((r) => r.uuid === 'f2a8')! }
+    const zaccagni = { ...releases.find((r) => r.uuid === 'e9c4')! }
+    const suoi = [politano, zaccagni] // al rovescio rispetto all'uuid, come il fissato
+    const comeErano = [...suoi]
+    canonicalize({ ...content, repair: { ...finestraVuota, releases: suoi } })
+    expect(suoi).toEqual(comeErano)
   })
 
   /**
@@ -9015,11 +9044,14 @@ grep -B 16 "export type PlanTotals" src/shared/domain.ts | grep -c "creditsOf\|2
 grep -B 16 "export type PlanTotals" src/shared/domain.ts
 ```
 
-Esito atteso: il primo comando dice **4** — le quattro righe di commento che nominano `creditsOf`, il
-290%, `PlansView.tsx:246` e la griglia da venticinque caselle — e il secondo te le fa leggere, che
-è la metà che conta: trovare qualcosa non prova che sia la cosa cercata. Su `main` a `24fc400` lì
-c’è una riga sola, `/** What the bar of document 2 §4.7 shows above a plan. */`, e il primo comando
-direbbe **0**.
+Esito atteso: il primo comando dice **5** — le cinque righe di commento che nominano `creditsOf`, il
+290%, `PlansView.tsx:246` e la griglia da venticinque caselle. Quattro nomi su cinque righe, non su
+quattro: `creditsOf` e `twenty-five` stanno ognuno su due righe, e una le porta tutte e due, quindi
+`grep -c`, che conta le righe, ne dà cinque dove le occorrenze sono sei — misurato il 12 settembre
+2026 sul docblock qui sotto, con GNU grep 3.12 e con la `grep` del tool, che rispondono uguale. Il
+secondo comando te le fa leggere, che è la metà che conta: trovare qualcosa non prova che sia la
+cosa cercata. Su `main` a `24fc400` lì c’è una riga sola, `/** What the bar of document 2 §4.7
+shows above a plan. */`, e il primo comando direbbe **0**.
 
 Se dice 0, il Task 1 non ha scritto quel docblock: **allora scrivilo tu**, sopra
 `export type PlanTotals` e al posto di quella riga sola, perché è il punto 4 del §7 e nessun altro
@@ -9042,7 +9074,7 @@ task lo rivendica:
  */
 ```
 
-Se invece dice 4, **non toccare niente**: c’è già, ed è là che va. Due docblock che dicono la stessa
+Se invece dice 5, **non toccare niente**: c’è già, ed è là che va. Due docblock che dicono la stessa
 cosa in due punti dello stesso file sono peggio di nessuno.
 
 Poi la parte che tocca a questo task in ogni caso: quel docblock asserisce **290%**, e nessuno l’ha
@@ -10002,15 +10034,17 @@ Poi i quattro codici, in fondo a `errorMessages`, subito **prima** del `} as con
    * l'unica azione possibile — reimportare il listone — è di due schermate e di
    * un mese fa.
    */
-  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: a gennaio non si compra.',
+  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: durante la riparazione non si compra.',
   /**
    * Invariante 25: dentro la finestra gli acquisti non si cancellano.
    *
    * Due rami e non tre, come `DATASET_LOCKED` qui sopra, e per la stessa
    * ragione: dicono due cose diverse a chi ha in mano due gesti diversi. In
    * `release` la strada c'è ed è un'altra — si svincola, e il rimborso segue la
-   * politica che la lega ha deciso; in `bidding` la strada non c'è ancora e
-   * bisogna aspettare la fine della riparazione.
+   * politica che la lega ha deciso; in `bidding` questo codice rifiuta solo la
+   * cancellazione — non si cancella mai un acquisto dentro la finestra —
+   * mentre correggerlo si può: subito per un acquisto nato nella finestra, a
+   * riparazione chiusa per uno di agosto (`PURCHASE_FROM_BEFORE_REPAIR`).
    *
    * Il terzo valore di `RepairPhase` non ha un ramo perché non arriva mai qui:
    * `editablePhase` solleva questo codice solo mentre la finestra è aperta, e
@@ -10021,7 +10055,7 @@ Poi i quattro codici, in fondo a `errorMessages`, subito **prima** del `} as con
   PURCHASE_LOCKED_BY_REPAIR: (p: { phase: RepairPhase }) =>
     p.phase === 'release'
       ? 'Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando.'
-      : 'Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione.',
+      : 'Durante la riparazione un acquisto non si cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a riparazione chiusa.',
   /**
    * L'altra metà dell'invariante 25, e sono due codici e non uno perché parlano
    * di due cose diverse: quello sopra del **gesto**, questo dell'**acquisto**.
@@ -10193,11 +10227,11 @@ Poi le tre letture, in fondo alla sezione `/* ---- reading */`, subito dopo `ros
  * Una finestra `done` risponde `null`, e non è una scorciatoia: per questo file
  * una riparazione chiusa **non è una finestra**. L'annata è tornata una revisione
  * normale, il minimo è di nuovo quello dell'annata, cancellare e correggere si
- * può di nuovo, e le invarianti di merito tornano avvisi. Le cinque domande che
- * questo file pone a una finestra hanno tutte la stessa risposta su una `done`, e
- * scrivere `phase !== 'done'` in cinque posti sarebbe una regola sola scritta
- * cinque volte: si cambia in quattro, e il quinto continua a rifiutare per un
- * mese senza che niente fallisca.
+ * può di nuovo, e le invarianti di merito tornano avvisi. Le domande che questo
+ * file pone a una finestra hanno tutte la stessa risposta su una `done`, e
+ * scrivere `phase !== 'done'` in ogni posto che la legge sarebbe una regola sola
+ * scritta più volte: si cambia in uno di meno, e quello dimenticato continua a
+ * rifiutare per un mese senza che niente fallisca.
  *
  * Chi ha bisogno della riga vera, `done` compresa — lo snapshot, l'export, la
  * schermata della riparazione — chiama `windowOf` di `repair.ts`, che è quello
@@ -10670,9 +10704,10 @@ arrivano da soli, e ogni lettore che non li usa continua a compilare.
    * Gli svincoli della finestra aperta, con la squadra che li ha fatti.
    *
    * Il join su `fanta_team` serve due volte: porta il nome, e tiene la lettura
-   * dentro questa annata. Sono al più venticinque righe per squadra e la
-   * schermata le ricalcola a ogni mutazione come tutto il resto di questa
-   * risposta — è la stessa scelta che il docblock qui sopra fa per le rose.
+   * dentro questa annata. Una riga per acquisto svincolato, quindi al più
+   * quanti slot ha la rosa, e la schermata le ricalcola a ogni mutazione come
+   * tutto il resto di questa risposta — è la stessa scelta che il docblock qui
+   * sopra fa per le rose.
    */
   const released =
     win === null
@@ -11278,7 +11313,7 @@ cerca la stringa invece di contare.)*
 - Da `@shared/domain`: `type RepairPhase`, cioè `'release' | 'bidding' | 'done'`.
 - Da `@shared/errors`: `raise`, già importata qui, e il codice `NOTHING_TO_UNDO_IN_REPAIR` — che questo task scrive se nessun altro l'ha ancora scritto (Passo 1 e 2).
 - Dal contratto: `'repair.get'`, in `{ leagueId: number }`, out `RepairWindow | null`. È l'unico canale `repair.*` che questo task chiama.
-- Da `@/lib/keys`: `isMod(e: { ctrlKey: boolean; metaKey: boolean }): boolean`. **Non** `isTypingTarget` — il Passo 9 dice perché.
+- Da `@/lib/keys`: `isMod(e: { ctrlKey: boolean; metaKey: boolean }): boolean` e `isTypingTarget(target: EventTarget | null): boolean`, quest'ultima solo dentro `hasTypedText` — il Passo 9 dice perché.
 
 *Produces*
 
@@ -11895,7 +11930,27 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 e, subito dopo l'import di `@/lib/ipc` (riga 4), la riga nuova:
 
 ```tsx
-import { isMod } from '@/lib/keys'
+import { isMod, isTypingTarget } from '@/lib/keys'
+```
+
+Poi, a livello di modulo — subito dopo il docblock del file e prima di
+`export default function ReviewView` — la funzione che il tasto interroga, e che
+è l'unica a chiamare `isTypingTarget`:
+
+```tsx
+/**
+ * Se il bersaglio del tasto è un campo, e quel campo ha del testo dentro.
+ *
+ * `isTypingTarget` dice solo *che tipo* di elemento è: un `input` appena
+ * svuotato lo soddisfa uguale a uno pieno, e qui la differenza è proprio quella
+ * che conta (decisione dell'utente, giro 1 del Task 10). Il bersaglio può non
+ * essere un campo affatto — `value` non esiste su ogni `EventTarget` — e un
+ * bersaglio senza non conta come «campo con testo», non lancia.
+ */
+function hasTypedText(target: EventTarget | null): boolean {
+  if (!isTypingTarget(target) || !(target instanceof HTMLElement)) return false
+  return 'value' in target && typeof target.value === 'string' && target.value.length > 0
+}
 ```
 
 Poi, dentro `Table`, accanto alle altre due query (dopo il blocco
@@ -11962,26 +12017,27 @@ prima del docblock che comincia con «Se ci sono anomalie…»), aggiungi:
   }, [absorb, state.league.id])
 
   /**
-   * Il primo ascoltatore di tastiera della revisione, e l'unico.
+   * L'unico ascoltatore di tastiera che questo file registra; `Ctrl/Cmd+K` e
+   * `/` li ascolta `AssignPanel`, montato qui sotto, e `?` il riferimento della
+   * shell — tutti tasti diversi da Z.
    *
-   * **Senza la guardia di `isTypingTarget`, come nell'asta.** In revisione ogni
-   * cella è un campo, quindi la tentazione è di lasciare l'annulla nativo del
-   * testo a chi sta scrivendo — e sarebbe il modo di ottenere un tasto che
-   * risponde col silenzio proprio dove serve: dopo un acquisto il pannello
-   * rimette il fuoco nella ricerca, che è un `input`, e `Ctrl/Cmd+Z` non farebbe
-   * più niente esattamente nell'istante in cui uno lo preme. Il campo prezzo
-   * della riga ha già la sua uscita — `Esc` rimette la cifra del database — e la
-   * ricerca si svuota da sola: nessuno dei due ha bisogno dell'annulla del
-   * browser.
+   * **La guardia è sul contenuto del campo, non sul tipo di campo.** Quando il
+   * fuoco è in un campo che contiene del testo, il tasto non tocca gli
+   * acquisti: resta l'annulla del testo del browser, perché toglierlo di sotto
+   * a chi sta scrivendo sarebbe peggio del tasto che tace. Quando il campo è
+   * vuoto — il caso per cui l'annulla degli acquisti serve davvero: dopo un
+   * acquisto il pannello rimette il fuoco nella ricerca, appena svuotata — il
+   * tasto funziona come su qualunque altro punto dello schermo.
    *
-   * Registrato solo in fase `bidding`, quindi durante gli svincoli il tasto non
-   * esiste e non intercetta niente. Fuori dalla finestra la revisione resta senza
-   * scorciatoie, com'era.
+   * Registrato solo in fase `bidding`, quindi durante gli svincoli questo
+   * listener non c'è: `AssignPanel` e il riferimento della shell restano con le
+   * proprie scorciatoie, indipendenti da questa fase.
    */
   useEffect(() => {
     if (!bidding) return
     function onKey(e: KeyboardEvent): void {
       if (!isMod(e) || e.key.toLowerCase() !== 'z') return
+      if (hasTypedText(e.target)) return
       e.preventDefault()
       void undo()
     }
@@ -12005,9 +12061,10 @@ progettata con la logica opposta»:
 ```tsx
  * **Una sola scorciatoia, e solo a gennaio.** «Niente scorciatoie» resta la
  * regola della revisione, ma dentro l'asta di riparazione la revisione compra, e
- * lì `Ctrl/Cmd+Z` è la promessa del §6 — l'invariante 35. Registrata sotto,
- * legata alla fase `bidding` della finestra: fuori da quella fase questa
- * schermata non ascolta nessun tasto.
+ * lì `Ctrl/Cmd+Z` è la promessa del §6 — l'invariante 35. È l'unico ascoltatore
+ * di tastiera che **questo file** registra, legato alla fase `bidding` della
+ * finestra: `Ctrl/Cmd+K` e `/` li ascolta `AssignPanel`, montato qui sotto, e
+ * `?` il riferimento della shell — tutti tasti diversi da Z.
 ```
 
 Una frase che dichiara una completezza va corretta il giorno che smette di essere
@@ -12027,9 +12084,11 @@ In `src/renderer/src/features/review/Row.tsx`, sostituisci il commento delle rig
           L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
           `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
           all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
-          della tabella non ha un annulla nemmeno lì, e le righe di settembre
-          non si eliminano affatto — `purchase.delete` è chiuso finché la
-          riparazione è aperta. */}
+          della tabella non ha un annulla nemmeno lì, e nessuna riga si elimina
+          dal menu finché la riparazione è aperta — di gennaio come di agosto:
+          `purchase.delete` rifiuta con `PURCHASE_LOCKED_BY_REPAIR` qualunque
+          sia la sua fase. Per una riga di gennaio l'unica via che resta è
+          `Ctrl/Cmd+Z`, e solo dall'ultima. */}
 ```
 
 - [ ] **Passo 12: il documento 2, e la lista chiusa guardata dai due lati**
@@ -12747,6 +12806,7 @@ sola e viene usato due volte.
         // by the loop below, because this branch never touches him.
         .values({ ...columns, arrivedAt: now })
         .onConflictDoUpdate({
+          target: [player.seasonId, player.sourceId],
           // `birth_date`, `birth_year`, `full_name`, `penalty_taker` and the
           // external ids are absent from this file, not empty in it. Listing only
           // what the listone carries is what keeps an XLSX import from erasing
@@ -12803,8 +12863,8 @@ unica di `player`:
 ```ts
     // The other half of `arrived_at`: `writeSeason` stamped whoever the insert
     // branch created, and whoever was marked and is back took the `DO UPDATE`
-    // branch instead and kept the date he had. `entering` in the preview and
-    // these rows are the same set.
+    // branch instead and kept the date he had. `entering` in the preview is
+    // the union of those inserted rows and these — not these rows alone.
     for (const back of diff.restoring) {
       tx.update(player)
         .set({ arrivedAt: now })
@@ -12913,7 +12973,12 @@ export default function Comparison({ diff }: { diff: Diff | null }): JSX.Element
 
       {diff.leaving.length > 0 && (
         <p className="mt-3 text-base text-fg-muted">
-          Non saranno più nel listone: {diff.leaving.map((p) => p.name).join(', ')}
+          {/* Agrees with `delisted`, the total who left, not `leaving.length`,
+              the printed slice: below MAX_NAMES_SHOWN the two coincide and the
+              branch never shows on screen, but the subject of the sentence is
+              the whole population, not just the names before "e altri N". */}
+          Non {diff.delisted === 1 ? 'sarà' : 'saranno'} più nel listone:{' '}
+          {diff.leaving.map((p) => p.name).join(', ')}
           {/* The singular branch: with 41 leaving and MAX_NAMES_SHOWN at 40 the
               rest is exactly one, and "e altri 1" is the defect that has come
               out of three different codes in three tasks in a row in this
@@ -12927,7 +12992,11 @@ export default function Comparison({ diff }: { diff: Diff | null }): JSX.Element
         <p className="mt-3 text-base text-fg-muted">
           {/* "nel listone precedente" and not "ad agosto": the app does not know
               what month it is, and never names one. */}
-          Non c’erano nel listone precedente: {diff.entering.map((p) => p.name).join(', ')}
+          {/* Agrees with `arrived`, the total who entered, not
+              `entering.length`, the printed slice — same reason as the
+              `leaving` paragraph above. */}
+          Non {diff.arrived === 1 ? 'c’era' : 'c’erano'} nel listone precedente:{' '}
+          {diff.entering.map((p) => p.name).join(', ')}
           {hiddenEntering === 1 && ', e un altro'}
           {hiddenEntering > 1 && `, e altri ${hiddenEntering}`}.
         </p>
@@ -17865,10 +17934,12 @@ senza nominare la finestra, il task dell'annulla non è passato: fermati e dillo
           L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
           `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
           all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
-          della tabella non ha un annulla nemmeno lì, e le righe di settembre
-          non si eliminano affatto — `purchase.delete` è chiuso finché la
-          riparazione è aperta, e qui sotto il menu porta la frase al posto del
-          bottone. */}
+          della tabella non ha un annulla nemmeno lì, e nessuna riga si elimina
+          dal menu finché la riparazione è aperta — di gennaio come di agosto:
+          `purchase.delete` rifiuta con `PURCHASE_LOCKED_BY_REPAIR` qualunque
+          sia la sua fase, e qui sotto il menu porta la frase al posto del
+          bottone. Per una riga di gennaio l'unica via che resta è
+          `Ctrl/Cmd+Z`, e solo dall'ultima. */}
 ```
 
 - [ ] **Passo 15: `Ctrl/Cmd+Z` c'è già — si verifica, non si riscrive**
@@ -18536,8 +18607,8 @@ Le righe nuove dei casi limite del §7, in coda alla tabella:
 | Svincolare a svincoli chiusi | Bloccata | "Gli svincoli sono chiusi: adesso si compra." |
 | Comprare mentre gli svincoli sono aperti | Bloccato, e il pannello non c'è affatto | "Gli svincoli sono ancora aperti: chiudili prima di comprare." |
 | Riprendersi il proprio svincolato sotto la cifra pagata | Bloccata | "Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra" |
-| Comprare chi non è più in Serie A | Bloccato, e non compare nemmeno nei risultati | "Non è più in Serie A: a gennaio non si compra." |
-| Togliere un acquisto durante la riparazione | Bloccato, con la via che esiste | in `release`: "Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando." · in `bidding`: "Gli svincoli sono chiusi. Le correzioni agli acquisti aspettano la fine della riparazione." |
+| Comprare chi non è più in Serie A | Bloccato, e non compare nemmeno nei risultati | "Non è più in Serie A: durante la riparazione non si compra." |
+| Togliere un acquisto durante la riparazione | Bloccato, con la via che esiste | in `release`: "Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando." · in `bidding`: "Durante la riparazione un acquisto non si cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a riparazione chiusa." |
 | Correggere un acquisto di settembre durante la riparazione | Bloccata | "Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa." |
 | Cristallizzare a riparazione aperta | Bloccata, e il bottone è spento con la ragione accanto | "Chiudi la riparazione prima di cristallizzare la versione 2." |
 | Import del listone con un'altra annata della stessa stagione in riparazione | Bloccato, e nomina una lega che può non essere quella | "Fanta fotta è in revisione su questa stagione. Aggiorna il listone quando il resoconto è cristallizzato." |

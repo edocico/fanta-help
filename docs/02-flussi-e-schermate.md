@@ -474,7 +474,7 @@ Tre `Invio` e il nome del giocatore. Nel caso migliore, quando la squadra di tur
 | `Ctrl/Cmd+P` | Modo proiezione | asta |
 | `?` | Riferimento: scorciatoie e sigle | ovunque |
 
-`?` apre un pannello a due sezioni: tutte le scorciatoie, e tutte le sigle dell'interfaccia con il significato per esteso. Le scorciatoie servono una volta sola, la prima sera, ma quella sera servono. Le sigle servono a chiunque non conosca a memoria la differenza tra `Pv` e `MV`, che è quasi tutti.
+`?` apre un pannello a più sezioni: le scorciatoie, tutte le sigle dell'interfaccia con il significato per esteso, i ruoli Classic e Mantra, e i codici delle squadre quando i dati li portano. Le scorciatoie servono una volta sola, la prima sera, ma quella sera servono. Le sigle servono a chiunque non conosca a memoria la differenza tra `Pv` e `MV`, che è quasi tutti.
 
 ---
 
