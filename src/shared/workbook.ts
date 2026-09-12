@@ -58,13 +58,9 @@ export function sheetName(raw: string, taken: readonly string[]): string {
  * Le due parole della ragione congelata, spec della fase 10 §10.
  *
  * `still_in_serie_a` è «svincolato» e non «resta in Serie A»: nel foglio la
- * colonna si chiama «motivo» e le due voci devono essere due motivi, non due
- * stati. A schermo il commutatore dice le altre due parole perché lì la domanda
- * è opposta — si sta scegliendo, non leggendo.
- *
- * Sta qui e non in `domain.ts` perché è l'unico posto che le stampa; il giorno
- * che la schermata degli svincoli ne vuole una tabella condivisa, questo mucchio
- * la consuma invece di raddoppiarla.
+ * colonna si chiama «motivo», e le due voci devono essere due motivi, non due
+ * stati. Chi legge il file sta leggendo cosa è successo, non scegliendo cosa
+ * fare.
  */
 const REASON_LABEL: Readonly<Record<ReleaseReason, string>> = {
   still_in_serie_a: 'svincolato',

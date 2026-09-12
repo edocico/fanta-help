@@ -165,7 +165,7 @@ async function readSnapshotFile(filePath: string): Promise<SnapshotFile> {
  * Lo stesso vale per gli uuid: `purchase.uuid` e `player_release.uuid` sono
  * UNIQUE su tutto il database, e un file con due acquisti o due svincoli con lo
  * stesso uuid è altrettanto rotto. Ma **il controllo qui è solo dentro il
- * file**, come già per i nomi e gli ordini delle squadre qui sopra: un uuid che
+ * file**, come già per gli uuid delle squadre qui sopra: un uuid che
  * collide con un'altra lega del database resta fuori da questa funzione, e va
  * detto qui perché senza dichiararlo il prossimo lettore la crederebbe
  * completa.
@@ -346,7 +346,12 @@ function inspect(
    * listone di adesso rifiuterebbe un file corretto — che è il difetto opposto,
    * e più difficile da vedere, di quello che il ciclo sopra previene.
    */
+  const purchasedKeys = new Set(file.purchases.map((p) => p.playerIdentityKey))
   for (const released of file.repair?.releases ?? []) {
+    // Con la decisione 3 un riacquisto sta in tutte e due le liste con la
+    // stessa chiave: il ciclo degli acquisti qui sopra l'ha già contato una
+    // volta, se manca, e ricontarlo qui direbbe «2 giocatori» per uno solo.
+    if (purchasedKeys.has(released.playerIdentityKey)) continue
     if (!ids.has(released.playerIdentityKey)) missing.push(released.playerName)
   }
 
@@ -685,17 +690,18 @@ export async function previewSnapshot(
  * l'unica rete sotto è quella.
  *
  * **La cancellazione tocca più di quello che questo file scrive.** La cascata
- * porta via squadre, acquisti, obiettivi, piani e snapshot — e, da questa fase,
- * la finestra di riparazione con i suoi svincoli, che cascatano su
- * `repair_window.league_id` e poi su `player_release.window_id`. È il motivo
- * per cui gli uuid degli svincoli del file non collidono col `UNIQUE` globale:
- * la lega omonima muore in questa stessa transazione. — e da quando esiste
+ * porta via squadre, acquisti, obiettivi, piani e snapshot — e da quando esiste
  * la lega pluriennale anche il `series_id` dell'annata e ogni riga di
  * `team_lineage` che tocchi una sua squadra, in entrata *o* in uscita, perché
  * `ON DELETE cascade` sta su tutti e due i lati. Quelle due cose il file non le
- * porta: non sono nel formato, e il formato non cambia. Si leggono qui prima
- * della cancellazione, per uuid, e si riscrivono dopo l'inserimento — quelle
- * che ancora reggono. Le altre l'anteprima le ha già contate.
+ * porta: non sono nel formato. Si leggono qui prima della cancellazione, per
+ * uuid, e si riscrivono dopo l'inserimento — quelle che ancora reggono. Le altre
+ * l'anteprima le ha già contate.
+ *
+ * La stessa cascata porta via la finestra di riparazione e i suoi svincoli, per
+ * `repair_window.league_id` e poi per `player_release.window_id`: per questo gli
+ * uuid degli svincoli del file non collidono con quelli della lega sostituita,
+ * che muore in questa stessa transazione.
  */
 export async function importSnapshot(
   input: Input<'snapshot.import'>,

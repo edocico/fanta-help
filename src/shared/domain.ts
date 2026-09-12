@@ -2386,19 +2386,24 @@ export type SeriesRowKey = {
  * release — and wrong one import later: a rebuy renumbered to 3 sorts before
  * its release frozen at 7, and the cell names whoever had the player in August.
  *
- * Two facts hold the answer up. Inside one annata a player has at most one
+ * Three facts hold the answer up. Inside one annata a player has at most one
  * release row (`idx_release_player`, and `idx_repair_league` allows one window
- * per league) and at most one live purchase (`idx_purchase_player`). And the
- * comparator that comes to mind first — "same player: release first; otherwise
- * by sequence" — is **not an order**: it mixes two keys, closes cycles, and
- * V8's sort gives three different results for the six permutations of the
- * same three rows (the CLAUDE.md trap on comparators).
+ * per league) and at most one live purchase (`idx_purchase_player`); and a
+ * release deletes the purchase it frees, while undoing a release deletes the
+ * release. So a live purchase next to a release of the same player in the same
+ * annata was written after that release. And the comparator that comes to mind
+ * first — "same player: release first; otherwise by sequence" — is **not an
+ * order**: it mixes two keys, closes cycles, and V8's sort gives three
+ * different results for the six permutations of the same three rows (the
+ * CLAUDE.md trap on comparators).
  *
  * So the key is lexicographic on attributes computed per row, which is an
  * order by construction: season descending, then an **epoch**, then sequence.
  * The epoch is 1 for a live purchase whose annata also holds a release of the
- * same player — by the two facts above that purchase can only be the rebuy —
- * and 0 for every other row. Inside the epochs the auction order is untouched.
+ * same player — by the three facts above that purchase came after the
+ * release: the January rebuy, or an assignment made in review once the window
+ * is closed — and 0 for every other row. Inside the epochs the auction order
+ * is untouched.
  * The epoch looks at `(season, player)` and not at the player alone: a release
  * from last year does not turn this year's ordinary purchase into a rebuy.
  *
