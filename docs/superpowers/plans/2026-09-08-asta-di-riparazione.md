@@ -1149,10 +1149,11 @@ In `src/shared/errors.ts`, subito dopo `BELOW_MIN_BID` (`:228`) e prima di `LEAG
   // di riusare `BELOW_MIN_BID`.
   //
   // `credits()` come tutti gli altri, anche se il ramo a uno qui non si raggiunge:
-  // il minimo è almeno 1 — `z.number().int().min(1)` in `contracts.ts:1084` e
-  // `:1103`, e il CHECK `repair_window_min_bid` per la finestra — e il pavimento
-  // del riacquisto nasce solo **sopra** il minimo, quindi `n` è almeno 2. Non è
-  // un ramo in più: è la funzione di casa chiamata dove si contano crediti.
+  // il minimo è almeno 1 — il `min(1)` di `minBid`, in `repairWindow` e
+  // nell'input di `repair.open`, in `contracts.ts` — e il CHECK
+  // `repair_window_min_bid` per la finestra — e il pavimento del riacquisto
+  // nasce solo **sopra** il minimo, quindi `n` è almeno 2. Non è un ramo in
+  // più: è la funzione di casa chiamata dove si contano crediti.
   BELOW_REPURCHASE_FLOOR: (p: { team: string; n: number }) =>
     `${p.team} lo aveva pagato ${credits(p.n)}: per riprenderlo serve la stessa cifra`,
 ```
