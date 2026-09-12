@@ -70,7 +70,12 @@ export default function Comparison({ diff }: { diff: Diff | null }): JSX.Element
 
       {diff.leaving.length > 0 && (
         <p className="mt-3 text-base text-fg-muted">
-          Non saranno più nel listone: {diff.leaving.map((p) => p.name).join(', ')}
+          {/* Agrees with `delisted`, the total who left, not `leaving.length`,
+              the printed slice: below MAX_NAMES_SHOWN the two coincide and the
+              branch never shows on screen, but the subject of the sentence is
+              the whole population, not just the names before "e altri N". */}
+          Non {diff.delisted === 1 ? 'sarà' : 'saranno'} più nel listone:{' '}
+          {diff.leaving.map((p) => p.name).join(', ')}
           {/* The singular branch: with 41 leaving and MAX_NAMES_SHOWN at 40 the
               rest is exactly one, and "e altri 1" is the defect that has come
               out of three different codes in three tasks in a row in this
@@ -84,7 +89,11 @@ export default function Comparison({ diff }: { diff: Diff | null }): JSX.Element
         <p className="mt-3 text-base text-fg-muted">
           {/* "nel listone precedente" and not "ad agosto": the app does not know
               what month it is, and never names one. */}
-          Non c’erano nel listone precedente: {diff.entering.map((p) => p.name).join(', ')}
+          {/* Agrees with `arrived`, the total who entered, not
+              `entering.length`, the printed slice — same reason as the
+              `leaving` paragraph above. */}
+          Non {diff.arrived === 1 ? 'c’era' : 'c’erano'} nel listone precedente:{' '}
+          {diff.entering.map((p) => p.name).join(', ')}
           {hiddenEntering === 1 && ', e un altro'}
           {hiddenEntering > 1 && `, e altri ${hiddenEntering}`}.
         </p>

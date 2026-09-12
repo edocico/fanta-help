@@ -1626,9 +1626,10 @@ export function listoneDiff(
   const arriving = new Set(incoming.map((r) => r.sourceId))
 
   let updated = 0
-  // Projected and not pushed whole: the incoming rows are `Quotazione`s with
-  // fifteen fields in them, and these lists travel to a contract and to a
-  // screen that want a name. `leaving` projects for the same reason.
+  // Projected and not pushed whole: the incoming rows are `Quotazione`s
+  // (eleven fields) or dataset players (eighteen) — `listoneDiff` takes
+  // both — and either way these lists travel to a contract and to a screen
+  // that want a name. `leaving` projects for the same reason.
   const added: ListoneIncoming[] = []
   const restoring: ListoneIncoming[] = []
   for (const row of incoming) {

@@ -2137,11 +2137,12 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('porta solo il nome e l’Id, non la riga del listone', () => {
-    // Le righe in arrivo sono `Quotazione`, con quindici campi dentro: prezzi,
-    // ruoli Mantra, squadra. `entering` finisce in un contratto e su uno
-    // schermo che vuole dei nomi, quindi si proietta invece di inoltrare la
-    // riga — come `leaving` fa già. `toEqual` fallisce su una chiave in più,
-    // che è il punto di questa prova.
+    // Le righe in arrivo sono `Quotazione` (undici campi) o giocatori del
+    // dataset (diciotto) — `listoneDiff` riceve entrambi i tipi. In tutti e
+    // due i casi `entering` finisce in un contratto e su uno schermo che
+    // vogliono un nome, quindi si proietta invece di inoltrare la riga —
+    // come `leaving` fa già. `toEqual` fallisce su una chiave in più, che è
+    // il punto di questa prova.
     const quotazione = {
       sourceId: 9,
       name: 'Bonny',

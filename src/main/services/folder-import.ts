@@ -511,8 +511,8 @@ export async function importFolder(
 
     // The other half of `arrived_at`: `writeSeason` stamped whoever the insert
     // branch created, and whoever was marked and is back took the `DO UPDATE`
-    // branch instead and kept the date he had. `entering` in the preview and
-    // these rows are the same set.
+    // branch instead and kept the date he had. `entering` in the preview is
+    // the union of those inserted rows and these — not these rows alone.
     for (const back of diff.restoring) {
       tx.update(player)
         .set({ arrivedAt: now })

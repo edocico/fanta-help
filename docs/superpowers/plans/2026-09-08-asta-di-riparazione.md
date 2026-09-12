@@ -12500,7 +12500,7 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('porta solo il nome e l’Id, non la riga del listone', () => {
-    // Le righe in arrivo sono `Quotazione`, con quindici campi dentro: prezzi,
+    // Le righe in arrivo sono `Quotazione` (undici campi) o giocatori del dataset (diciotto), con dentro: prezzi,
     // ruoli Mantra, squadra. `entering` finisce in un contratto e su uno
     // schermo che vuole dei nomi, quindi si proietta invece di inoltrare la
     // riga — come `leaving` fa già. `toEqual` fallisce su una chiave in più,
@@ -12602,7 +12602,7 @@ export function listoneDiff(
 
   let updated = 0
   // Projected and not pushed whole: the incoming rows are `Quotazione`s with
-  // fifteen fields in them, and these lists travel to a contract and to a
+  // eleven fields (or dataset players, with eighteen), and these lists travel to a contract and to a
   // screen that want a name. `leaving` projects for the same reason.
   const added: ListoneIncoming[] = []
   const restoring: ListoneIncoming[] = []
