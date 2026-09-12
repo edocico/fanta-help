@@ -28,7 +28,11 @@ command=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')
 
 # `git commit` anywhere in the line, including behind an `&&`, which is how it is
 # usually written.
-printf '%s' "$command" | grep -q 'git[[:space:]]\+commit' || exit 0
+# `<<<` e non una pipe: vedi il commento di `has()` in boundaries.sh — `grep -q`
+# in fondo a una pipe sotto `pipefail` risponde «no» quando ha trovato, se il
+# produttore supera il buffer da 64KB. Qui il comando raramente e' cosi' lungo,
+# ma la forma sbagliata non si tiene solo perche' oggi non scotta.
+grep -q 'git[[:space:]]\+commit' <<<"$command" || exit 0
 
 root=${CLAUDE_PROJECT_DIR:-$PWD}
 cd "$root" 2>/dev/null || exit 0
