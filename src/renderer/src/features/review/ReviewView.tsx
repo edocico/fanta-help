@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { call, IpcError } from '@/lib/ipc'
-import { isMod } from '@/lib/keys'
+import { isMod, isTypingTarget } from '@/lib/keys'
 import Abbr from '@/components/Abbr'
 import {
   DataTable,
@@ -38,9 +38,10 @@ import Row, { type Line, type Patch } from './Row'
  *
  * **Una sola scorciatoia, e solo a gennaio.** «Niente scorciatoie» resta la
  * regola della revisione, ma dentro l'asta di riparazione la revisione compra, e
- * lì `Ctrl/Cmd+Z` è la promessa del §6 — l'invariante 35. Registrata sotto,
- * legata alla fase `bidding` della finestra: fuori da quella fase questa
- * schermata non ascolta nessun tasto.
+ * lì `Ctrl/Cmd+Z` è la promessa del §6 — l'invariante 35. È l'unico ascoltatore
+ * di tastiera che **questo file** registra, legato alla fase `bidding` della
+ * finestra: `Ctrl/Cmd+K` e `/` li ascolta `AssignPanel`, montato qui sotto, e
+ * `?` il riferimento della shell — tutti tasti diversi da Z.
  *
  * Una query sola, come l'asta: `auction.state` porta le rose, i crediti e gli
  * slot, e ogni scrittura risponde con lo stato intero, che va nella cache al
@@ -51,6 +52,21 @@ import Row, { type Line, type Patch } from './Row'
  * mette in cima è già costata tempo altrove. La vista Giocatori ne ha
  * cinquecentoventiquattro e un altro motivo per averlo.
  */
+
+/**
+ * Se il bersaglio del tasto è un campo, e quel campo ha del testo dentro.
+ *
+ * `isTypingTarget` dice solo *che tipo* di elemento è: un `input` appena
+ * svuotato lo soddisfa uguale a uno pieno, e qui la differenza è proprio quella
+ * che conta (decisione dell'utente, giro 1 del Task 10). Il bersaglio può non
+ * essere un campo affatto — `value` non esiste su ogni `EventTarget` — e un
+ * bersaglio senza non conta come «campo con testo», non lancia.
+ */
+function hasTypedText(target: EventTarget | null): boolean {
+  if (!isTypingTarget(target) || !(target instanceof HTMLElement)) return false
+  return 'value' in target && typeof target.value === 'string' && target.value.length > 0
+}
+
 export default function ReviewView(): JSX.Element {
   const params = useParams()
   const id = window.Number(params.id)
@@ -297,7 +313,7 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
    * La stessa chiamata dell'asta, con la stessa promessa del §6 — «in qualsiasi
    * momento» — e un confine in più che il servizio fa rispettare da solo: toglie
    * l'ultimo acquisto **nato dentro la finestra**, e quando non ce n'è nessuno
-   * lo dice invece di mangiarsi l'ultima riga di settembre.
+   * lo dice invece di mangiarsi l'ultima riga di agosto.
    */
   const undo = useCallback(async (): Promise<void> => {
     setRefusal(null)
@@ -310,26 +326,27 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
   }, [absorb, state.league.id])
 
   /**
-   * Il primo ascoltatore di tastiera della revisione, e l'unico.
+   * L'unico ascoltatore di tastiera che questo file registra; `Ctrl/Cmd+K` e
+   * `/` li ascolta `AssignPanel`, montato qui sotto, e `?` il riferimento della
+   * shell — tutti tasti diversi da Z.
    *
-   * **Senza la guardia di `isTypingTarget`, come nell'asta.** In revisione ogni
-   * cella è un campo, quindi la tentazione è di lasciare l'annulla nativo del
-   * testo a chi sta scrivendo — e sarebbe il modo di ottenere un tasto che
-   * risponde col silenzio proprio dove serve: dopo un acquisto il pannello
-   * rimette il fuoco nella ricerca, che è un `input`, e `Ctrl/Cmd+Z` non farebbe
-   * più niente esattamente nell'istante in cui uno lo preme. Il campo prezzo
-   * della riga ha già la sua uscita — `Esc` rimette la cifra del database — e la
-   * ricerca si svuota da sola: nessuno dei due ha bisogno dell'annulla del
-   * browser.
+   * **La guardia è sul contenuto del campo, non sul tipo di campo.** Quando il
+   * fuoco è in un campo che contiene del testo, il tasto non tocca gli
+   * acquisti: resta l'annulla del testo del browser, perché toglierlo di sotto
+   * a chi sta scrivendo sarebbe peggio del tasto che tace. Quando il campo è
+   * vuoto — il caso per cui l'annulla degli acquisti serve davvero: dopo un
+   * acquisto il pannello rimette il fuoco nella ricerca, appena svuotata — il
+   * tasto funziona come su qualunque altro punto dello schermo.
    *
-   * Registrato solo in fase `bidding`, quindi durante gli svincoli il tasto non
-   * esiste e non intercetta niente. Fuori dalla finestra la revisione resta senza
-   * scorciatoie, com'era.
+   * Registrato solo in fase `bidding`, quindi durante gli svincoli questo
+   * listener non c'è: `AssignPanel` e il riferimento della shell restano con le
+   * proprie scorciatoie, indipendenti da questa fase.
    */
   useEffect(() => {
     if (!bidding) return
     function onKey(e: KeyboardEvent): void {
       if (!isMod(e) || e.key.toLowerCase() !== 'z') return
+      if (hasTypedText(e.target)) return
       e.preventDefault()
       void undo()
     }

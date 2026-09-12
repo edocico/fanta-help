@@ -379,8 +379,10 @@ export const errorMessages = {
   PLAN_ITEM_MISSING: () => 'Questa casella non è più nel piano.',
 
   /* l'asta — T13, invarianti 8 e 13 */
-  // Assegnare, annullare e passare il turno hanno tutti lo stesso presupposto.
-  // Ci si arriva solo con un'interfaccia rimasta indietro rispetto al database.
+  // Passare il turno è l'unico gesto che presuppone ancora un'asta aperta,
+  // dalla Fase 10: assegnare accetta review da T16, annullare accetta review
+  // con la finestra in bidding dall'invariante 35. Ci si arriva solo con
+  // un'interfaccia rimasta indietro rispetto al database.
   AUCTION_NOT_OPEN: () => 'L’asta non è aperta.',
   AUCTION_ALREADY_OPEN: () => 'L’asta è già stata aperta.',
   // L'altra metà dell'invariante 8. Il wizard non può produrre una rosa di soli

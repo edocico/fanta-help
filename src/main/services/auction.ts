@@ -502,8 +502,9 @@ function requireOpenAuction(row: LeagueRow): void {
  *
  * Il valore di ritorno è la finestra e non un `boolean`, perché chi chiama ha
  * bisogno della **stessa** riga per due cose che devono essere d'accordo: il
- * confine della sequenza e la decisione sul turno. Rileggerla due volte è il modo
- * in cui le due metà finirebbero per rispondere a due finestre diverse.
+ * confine della sequenza e la scelta del codice di rifiuto quando non c'è
+ * niente da annullare. Rileggerla due volte è il modo in cui le due metà
+ * finirebbero per rispondere a due finestre diverse.
  *
  * Una lega in `review` senza finestra, o con la finestra ancora agli svincoli,
  * risponde `AUCTION_NOT_OPEN`, cioè la stessa frase di oggi — «L'asta non è
@@ -779,7 +780,7 @@ export function assign(input: Input<'auction.assign'>, db: Db, actorUuid: string
      *
      * `max(sequence) + 1` da solo si rompe in riparazione, e si rompe in
      * silenzio: uno svincolo **cancella** la riga `purchase`, e se quella riga
-     * era l'ultima dell'asta di settembre il massimo scende sotto
+     * era l'ultima dell'asta di agosto il massimo scende sotto
      * `base_sequence`. Il primo acquisto di gennaio rinascerebbe con un numero
      * già usato, l'invariante 35 non lo vedrebbe, e `Ctrl/Cmd+Z` direbbe che non
      * c'è niente da annullare sopra la riga appena scritta.
@@ -882,9 +883,10 @@ function stepTurn(on: Writer, leagueId: number, current: number | null, step: 1 
  * cosa giusta quasi sempre e quella sbagliata il giorno che i due orologi non
  * concordano; la sequenza è un numero che questa lega si è dato da sé.
  *
- * Le tre differenze fra i due annulli sono tutte qui sotto, e nessuna è un caso
- * particolare del ramo dell'asta: il filtro, il turno che nella finestra non c'è,
- * e la parola che finisce nel registro.
+ * Le quattro differenze fra i due annulli sono tutte qui sotto, e nessuna è un
+ * caso particolare del ramo dell'asta: il filtro, il codice di rifiuto quando
+ * non c'è niente da annullare, il turno che nella finestra non c'è, e la
+ * parola che finisce nel registro.
  */
 export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): AuctionState {
   return db.transaction((tx) => {
@@ -902,7 +904,7 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
       .from(purchase)
       // Dentro la finestra l'ultimo acquisto è l'ultimo **di gennaio**. Senza il
       // `gt`, il primo `Ctrl/Cmd+Z` dopo aver comprato niente si mangerebbe
-      // l'ultima riga dell'asta di settembre — un acquisto che nessuno stava
+      // l'ultima riga dell'asta di agosto — un acquisto che nessuno stava
       // annullando, senza una riga di svincolo che lo ricordi e senza i crediti
       // che uno svincolo avrebbe restituito a metà.
       .where(
@@ -927,12 +929,13 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
     tx.delete(purchase).where(eq(purchase.id, last.id)).run()
 
     // `row.status === 'auction'` e non `win === null`, che qui darebbe lo stesso
-    // risultato: è la condizione che `assign` scrive già trenta righe più su
-    // (`phase === 'auction'`), e le due devono restare leggibili come la stessa
-    // frase. Nella finestra il turno non si muove **in nessuno dei due versi**:
-    // un acquisto di gennaio non l'ha fatto avanzare, quindi non c'è niente da
-    // riportare indietro, e farlo comunque sposterebbe `current_turn_team_id`,
-    // che è l'unico turno che quella colonna ricorda — quello di settembre.
+    // risultato: è la stessa condizione `phase === 'auction'` che `assign`
+    // legge dal ritorno di `editablePhase`, e le due devono restare leggibili
+    // come la stessa frase. Nella finestra il turno non si muove **in nessuno
+    // dei due versi**: un acquisto di gennaio non l'ha fatto avanzare, quindi
+    // non c'è niente da riportare indietro, e farlo comunque sposterebbe
+    // `current_turn_team_id`, che è l'unico turno che quella colonna ricorda —
+    // quello di agosto.
     if (row.status === 'auction' && row.auctionFormat === 'draft') {
       stepTurn(tx, input.leagueId, row.currentTurnTeamId, -1)
     }

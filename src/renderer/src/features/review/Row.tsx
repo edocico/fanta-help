@@ -285,9 +285,11 @@ export default function Row({
           L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
           `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
           all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
-          della tabella non ha un annulla nemmeno lì, e le righe di settembre
-          non si eliminano affatto — `purchase.delete` è chiuso finché la
-          riparazione è aperta. */}
+          della tabella non ha un annulla nemmeno lì, e nessuna riga si elimina
+          dal menu finché la riparazione è aperta — di gennaio come di agosto:
+          `purchase.delete` rifiuta con `PURCHASE_LOCKED_BY_REPAIR` qualunque
+          sia la sua fase. Per una riga di gennaio l'unica via che resta è
+          `Ctrl/Cmd+Z`, e solo dall'ultima. */}
       <DataTableCell numeric className="relative">
         <button
           className="px-1 text-fg-muted hover:text-fg"
