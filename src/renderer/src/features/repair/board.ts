@@ -18,10 +18,11 @@ import type { ReleasableRow, ReleaseBoard, RepairWindow } from '@shared/types'
  * The policy in force for one reason.
  *
  * The two are independent settings of the window — answer 6 of the spec, and §4
- * keeps them in two separate columns on purpose — so this function is the only
- * place that chooses between them. Written inline twice, the second one sooner
- * or later reads the other reason's column, and the wrong number is plausible:
- * it is a refund either way.
+ * keeps them in two separate columns on purpose — so on this side of the
+ * boundary this function is the only place that chooses between them; the main
+ * process has its twin, `policyFor` in `services/repair.ts`. Written inline
+ * twice, the second one sooner or later reads the other reason's column, and
+ * the wrong number is plausible: it is a refund either way.
  */
 export function policyOf(repair: RepairWindow, reason: ReleaseReason): RefundPolicy {
   return reason === 'gone_from_serie_a' ? repair.refundGoneFromSerieA : repair.refundStillInSerieA
@@ -67,7 +68,8 @@ export type ReleaseSummary = {
    * releases (invariant 27), and with zero releases no purchase has been taken
    * away. Said here because outside that condition the name would lie — and the
    * report screen, which mounts the same panel to *open* the window, passes the
-   * season's own highest price from the snapshot instead.
+   * highest price of the version on screen — the latest, unless the selector says
+   * otherwise — from the snapshot instead.
    */
   topPricePaid: number | null
 }

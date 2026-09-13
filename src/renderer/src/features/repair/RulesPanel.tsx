@@ -59,7 +59,7 @@ export default function RulesPanel({
   purpose: RulesPurpose
   /** Where the three fields start: the season's minimum when opening, the window's when updating. */
   initial: RepairRules
-  /** The highest price paid, for the example. Null on a season with no purchases. */
+  /** The highest price paid, for the example. Null when the source has no purchases. */
   topPricePaid: number | null
   busy: boolean
   onSubmit: (next: RepairRules) => void

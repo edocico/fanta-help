@@ -20,8 +20,8 @@ import type { LeagueDetail } from '@shared/types'
  * only through `statusLabel`, which also demands the repair phase.
  *
  * It had three independent readers — the home, the league summary and the
- * out-of-listone panel in the settings — and this phase adds three values none
- * of those three could work out on its own. Left open, the normal way to get it
+ * out-of-listone panel in the settings — and this phase adds three values that
+ * `status` alone does not carry. Left open, the normal way to get it
  * wrong would have been to update the one being looked at: the other two would
  * have said "in revisione" on a season under repair, which is true and useless.
  * Closed, that way does not exist — the typechecker names the three sites itself.

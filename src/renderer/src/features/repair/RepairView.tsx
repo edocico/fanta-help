@@ -16,7 +16,8 @@ import TeamReleases from './TeamReleases'
  *
  * It lives inside the review: the repair window is not a sixth league state, it
  * is a child row with three phases of its own, and the season stays in `review`
- * for its whole duration.
+ * until the report that follows the repair is crystallised; after that it is
+ * `closed`, and the window stays, in `done`.
  *
  * **The board renders in all three phases, with gestures only in `release`.** In
  * `bidding` and in `done` the releases already made are the only place to read
@@ -165,8 +166,9 @@ function Screen({
     queryClient.setQueryData(['repair.get', leagueId], next.window)
     // A release deletes a purchase and changes credits and slots: whoever reads
     // `auction.state` — the review, the assignment panel, the board — is looking
-    // at a roster that no longer exists. `league.list` too, because the sidebar
-    // and `statusLabel` read the phase off it.
+    // at a roster that no longer exists. `league.list` too: a release and its
+    // undo bump `league.updatedAt`, which orders `league.list` and so the
+    // sidebar selector. The phase does not change here.
     void queryClient.invalidateQueries({ queryKey: ['auction.state', leagueId] })
     void queryClient.invalidateQueries({ queryKey: ['auction.history', leagueId] })
     void queryClient.invalidateQueries({ queryKey: ['league.list'] })
@@ -231,6 +233,8 @@ function Screen({
       // patched by hand.
       await queryClient.invalidateQueries({ queryKey: ['repair.board', repair.id] })
       void queryClient.invalidateQueries({ queryKey: ['auction.state', leagueId] })
+      // `updateWindow` bumps `league.updatedAt` too, like a release.
+      void queryClient.invalidateQueries({ queryKey: ['league.list'] })
       setRulesOpen(false)
     } catch (e) {
       setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
