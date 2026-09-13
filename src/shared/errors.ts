@@ -216,6 +216,35 @@ export function releases(n: number): string {
   return n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : `${n} svincoli`
 }
 
+/**
+ * «1 credito recuperato» / «512 crediti recuperati».
+ *
+ * Non `credits(n)` con la parola accanto: «1 credito recuperati» è lo stesso
+ * difetto che il CLAUDE.md racconta per «1 versione cristallizzate» — il ramo
+ * singolare c'era per il sostantivo e la concordanza stava scritta fuori. Qui il
+ * participio sta dentro il ramo, quindi concorda per costruzione.
+ *
+ * Nessun ramo per lo zero, e non è una dimenticanza: zero cade nel ramo plurale
+ * e «0 crediti recuperati» è italiano corretto. Lo zero è raggiungibile, ed è la
+ * prima cosa che si legge: l'intestazione della schermata dice «nessuno svincolo
+ * · 0 crediti recuperati» prima del primo svincolo. E dopo, lo svincolo di un
+ * acquisto da 0 — ammesso in revisione — recupera 0. Quindi la frase deve
+ * reggerlo, non evitarlo. È la differenza con `releases`, che il ramo dello zero
+ * ce l'ha perché lì «nessuno svincolo» è **un'altra frase** e non questo
+ * sostantivo con un numero diverso davanti.
+ *
+ * **Una stringa e non una `Figure`**, e questo è il posto dove dirlo: la cifra
+ * ambra dei recuperati non può portare un sostantivo animato accanto, perché
+ * `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e
+ * plurale si scelgono sul valore d'arrivo — un recupero che passa da 0 a 1
+ * leggerebbe «0 credito» per metà dell'animazione. Dove serve l'ambra si mette
+ * l'etichetta prima della cifra e si toglie il sostantivo («recuperati 24»);
+ * dove serve la frase si usa questa, che non anima niente.
+ */
+export function creditsBack(n: number): string {
+  return n === 1 ? '1 credito recuperato' : `${n} crediti recuperati`
+}
+
 export const errorMessages = {
   /* infrastructure — never carry parameters, always carry `details` */
   BAD_INPUT: () => 'Richiesta non valida',
@@ -1145,6 +1174,87 @@ export const notices = {
    */
   PAIRING_FIRST_YEAR: () =>
     'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
+  /**
+   * La riga sotto le tre domande del dialogo che apre la riparazione, spec §6
+   * gesto 3: «Il bottone dice cosa succede».
+   *
+   * **Non è la frase della spec parola per parola, ed è una correzione voluta.**
+   * La spec scrive «Il resoconto attuale resta la versione 1. A gennaio ne farai
+   * una seconda.», che è vero sull'annata che la spec aveva in mente — una sola
+   * versione cristallizzata — e falso su qualunque annata già riaperta e
+   * ricristallizzata, che di versioni ne ha almeno due. Il caso non è di scuola:
+   * «Riapri per modifiche» e «Cristallizza» sono due bottoni che si premono in
+   * fila — «Riapri per modifiche» nel resoconto, «Cristallizza il resoconto» in
+   * fondo alla revisione — e farlo è il modo normale di correggere una svista.
+   * Una frase che nomina una versione sbagliata proprio mentre promette quale
+   * numero avrà la prossima è peggio di una frase generica, quindi il numero lo
+   * porta chi lo sa.
+   *
+   * **E non nomina il mese.** «A gennaio ne farai…» è un'affermazione di tempo, e
+   * l'app non conosce il mese: è la decisione dell'utente che ha già tolto «a
+   * gennaio» da `PLAYER_GONE_FROM_SERIE_A`. Il mese resta solo nel nome del
+   * gesto, «Apri la riparazione di gennaio».
+   *
+   * Nessun ramo di concordanza: «la versione N» ha la stessa forma per ogni N ≥ 1,
+   * e N ≥ 1 è garantito perché il bottone che apre questo dialogo esiste solo
+   * dove una versione cristallizzata c'è (invariante **22**, `REPAIR_NEEDS_SNAPSHOT`
+   * — la 31 è la severità, un'altra cosa).
+   */
+  REPAIR_OPENING: (p: { version: number }) =>
+    `Il resoconto attuale resta la versione ${p.version}. Dopo la riparazione ne cristallizzerai un’altra, la ${p.version + 1}.`,
+  /**
+   * Lo stato vuoto della schermata degli svincoli, spec §6 gesto 5.
+   *
+   * **Due varianti, e la condizione che le sceglie non è quella che sembra.** La
+   * frase parla della *proposta del listone* — nessun giocatore in rosa è fuori
+   * dal listone — mentre il ramo si sceglie sul *numero di svincoli già fatti*,
+   * che è un'altra cosa e varia per conto suo: si può avere zero proposte e tre
+   * svincoli a mano, o tre proposte e zero svincoli. Le due condizioni sono
+   * indipendenti, e la seconda decide solo se il consiglio in coda si può ancora
+   * seguire.
+   *
+   * **Il consiglio sta solo dove è eseguibile, cioè a zero svincoli.** Dal primo
+   * svincolo la finestra non si annulla più (invariante 24) e «Annulla la
+   * riparazione» è già sparito dalla schermata, quindi resta la constatazione e
+   * basta. Ed è vera nei due modi in cui ci si arriva: sulla strada normale,
+   * quando si sono svincolati tutti i giocatori che il listone proponeva, e con
+   * svincoli fatti a mano su un listone che non ne proponeva nessuno. Un
+   * avvertimento su un import mancato, lì, parlerebbe proprio quando il listone
+   * c'era.
+   *
+   * **La variante a zero svincoli vale per intero solo aperta da `closed`**, e
+   * solo se nessun'altra annata della stessa stagione è in asta o in revisione:
+   * `frozenBy` filtra per stagione, e una riparazione aperta altrove tiene la sua
+   * annata in `review`. Aperta da `review`, annullare rimette l'annata in `review`
+   * e l'import resta rifiutato (spec §6 gesto 3). In tutti e due i casi il
+   * consiglio è corto di un passo, e il passo lo dice il rifiuto successivo:
+   * `DATASET_LOCKED` nomina la lega che blocca, e nel ramo `review` chiede di
+   * cristallizzare prima.
+   *
+   * Non è un ramo di concordanza e non va «semplificato» in uno: non c'è nessuna
+   * parola che concordi con `released`, e la cifra non compare nella frase.
+   */
+  NO_LISTONE_PROPOSALS: (p: { released: number }) =>
+    p.released === 0
+      ? 'Nessun giocatore in rosa è fuori dal listone. Se il listone nuovo non è ancora importato, annulla la riparazione, importalo e riaprila.'
+      : 'Nessun giocatore in rosa è fuori dal listone.',
+  /**
+   * La conferma del gesto 7, «Chiudi gli svincoli».
+   *
+   * Composta da **due frammenti che contano da soli**, come `REPLACING_LEAGUE`,
+   * perché i due numeri variano indipendentemente: ventun svincoli possono
+   * recuperare un credito solo, e un solo svincolo cinquecento. Un ramo singolare
+   * scritto sulla coppia direbbe la cosa giusta per metà della frase.
+   *
+   * Il ramo a zero è una frase intera e non un frammento a zero, perché cambia
+   * anche la domanda: senza nessuno svincolo non c'è niente da riassumere, e la
+   * cosa da chiedere è se aprire lo stesso — che è legittimo, perché in asta ci
+   * sono anche chi era rimasto invenduto e chi è nuovo nel listone di gennaio.
+   */
+  CLOSING_RELEASES: (p: { n: number; refunded: number }) =>
+    p.n === 0
+      ? 'Nessuno svincolo. Apro lo stesso l’asta di riparazione?'
+      : `${releases(p.n)}, ${creditsBack(p.refunded)}. Dopo si compra e basta.`,
 } as const
 
 function capitalize(sentence: string): string {
