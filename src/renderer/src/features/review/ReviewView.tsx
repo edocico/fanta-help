@@ -475,7 +475,7 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
    *
    * Sei chiavi, nominate, invece di un `invalidateQueries()` nudo: quello rifarebbe
    * anche `player.list` e `series.priceHistory` per una risposta che non è
-   * cambiata. `crystallise` qui sotto lo fa perché **naviga via**; questa vista
+   * cambiata. `crystallise` qui sopra lo fa perché **naviga via**; questa vista
    * resta dov'è.
    *
    * `auction.state` porta la finestra, la severità e il minimo, e li cambia tutti
@@ -487,8 +487,9 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
    * lo stato su cui la schermata degli svincoli sceglie la frase a riparazione
    * chiusa; `auction.history` perché `repair.close` scrive una riga di registro —
    * oggi nessuna schermata raggiungibile da una revisione la mostra, e la chiave
-   * c'è per la stessa ragione per cui c'è in `absorb`. La cache è `staleTime: Infinity`: una
-   * chiave dimenticata qui resta vecchia finché qualcos'altro non la tocca.
+   * c'è per la stessa ragione per cui c'è in `absorb`. La cache è
+   * `staleTime: Infinity`: una chiave dimenticata qui resta vecchia finché
+   * qualcos'altro non la tocca.
    */
   async function closeRepair(windowId: number): Promise<void> {
     setRefusal(null)

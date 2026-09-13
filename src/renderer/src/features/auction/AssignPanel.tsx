@@ -591,7 +591,17 @@ export default function AssignPanel({
           {/* Il conteggio **non** è una `Figure`: il numero sta dentro
               `freePlayers`, che sceglie il sostantivo sul valore, e spezzarlo per
               avvolgere la cifra rimetterebbe la concordanza fuori dal frammento. */}
-          <span className="text-base text-fg-muted">· {freePlayers(free)}</span>
+          {/* Solo con la lista caricata. `ReviewView` passa una lista vuota
+              finché `player.list` non risponde — a ogni ricarica della
+              revisione — e quando fallisce: il conto direbbe «0 giocatori
+              liberi», che secondo `freePlayers` vorrebbe dire rose ed esclusi
+              che coprono la stagione intera. Una stagione con una riparazione
+              non ha mai il listone vuoto — la finestra nasce da un resoconto
+              che ha dei giocatori — quindi qui una lista vuota vuol dire «non
+              ancora caricata»; l'errore lo dice già `playersError`, più sotto. */}
+          {players.length > 0 && (
+            <span className="text-base text-fg-muted">· {freePlayers(free)}</span>
+          )}
           {/*
             I tre campi che il task del bruciato ha messo su ogni `auctionTeam`,
             e questa è la riga che li legge — l'unica dell'applicazione. Senza un
