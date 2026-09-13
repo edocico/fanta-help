@@ -5,7 +5,7 @@ import { call, IpcError } from '@/lib/ipc'
 import { groupHome, type HomeGroup } from '@shared/domain'
 import { errorMessages, leagueYears, teams } from '@shared/errors'
 import type { LeagueSeries, LeagueSummary } from '@shared/types'
-import { FORMAT_LABELS, MODE_LABELS, STATUS_LABELS } from './labels'
+import { FORMAT_LABELS, MODE_LABELS, statusLabel } from './labels'
 import { useImportSession } from './ImportSession'
 import { AnnataMenu, SeriesMenu } from './SeriesActions'
 
@@ -255,7 +255,9 @@ function Row({
         <span className="ml-auto flex items-center gap-3">
           {league.status === 'auction' && <Progress league={league} />}
           <span className="w-32 text-right text-base text-fg-muted">
-            {STATUS_LABELS[league.status]}
+            {/* The home row carries the phase already: `league.list` has it,
+                and `league.get` has it for the league summary. */}
+            {statusLabel(league.status, league.repairPhase)}
           </span>
         </span>
       </Link>
