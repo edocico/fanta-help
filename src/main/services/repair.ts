@@ -851,10 +851,12 @@ export function releasePlayer(
  * held the highest one in the table and nothing was inserted since (measured
  * with node:sqlite on that column: deleting id 2 of 3 and inserting again gives
  * 4, deleting id 3 of 3 gives 3). No foreign key points at `purchase.id` and the
- * snapshot names purchases by uuid, but a `purchaseId` still held by a screen
- * opened before the release no longer names this row: `purchase.update`,
- * `purchase.delete` and `repair.release` look it up and refuse with
- * `PURCHASE_MISSING` when nothing has it.
+ * snapshot names purchases by uuid. A `purchaseId` still held by a screen
+ * opened before the release is not a name for this row any more: after the undo
+ * it may name this row, another purchase written since, or nothing. When it
+ * names nothing, `purchase.update` and `repair.release` refuse with
+ * `PURCHASE_MISSING`; `purchase.delete` refuses before looking, with
+ * `PURCHASE_LOCKED_BY_REPAIR`, while the window is open.
  *
  * Only in phase `release`. In `bidding` somebody may have bought him already, and
  * "put it back" would be a question with two right answers.

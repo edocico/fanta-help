@@ -4931,10 +4931,11 @@ E le sei registrazioni subito dopo `'snapshot.import'` (riga 298), prima di
   /* --------------------------------------- l'asta di riparazione, Fase 10 */
   // Come per le leghe pluriennali: qui non c'è nessuna logica, le invarianti 21,
   // 22, 23, 24 e 27 stanno dentro le sei funzioni — regola 2. `repair.ts` legge
-  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`: è la
-  // condizione perché questo file resti caricabile da `coverage.test.ts` sotto
-  // Node puro, e `boundaries.sh` non ha nessun ramo per `src/main/services/*`
-  // che la faccia rispettare mentre scrivi.
+  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Nessuno
+  // lo fa rispettare: `coverage.test.ts` resta verde anche con l'import, salvo
+  // codice eseguito al caricamento del modulo (vedi il commento in cima al
+  // file), e `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La via
+  // resta la porta iniettata in `HandlerContext`.
   'repair.open': (input, ctx) => openWindow(input, ctx.db, ctx.instance.uuid),
   'repair.get': (input, ctx) => getWindow(ctx.db, input.leagueId),
   'repair.update': (input, ctx) => updateWindow(input, ctx.db, ctx.instance.uuid),
@@ -4952,10 +4953,11 @@ nessuno, ne rimette in piedi uno. `coverage.test.ts` era rosso dal Passo 4 e ade
 verde: i sei canali e i sei handler coincidono nei due versi, e dichiararne uno senza
 registrarlo fa fallire il primo `it`, il contrario il secondo.
 
-Se il totale è **più basso** di N, un file di test non compila e Vitest l'ha buttato via:
-è il caso in cui `repair.ts` tira dentro qualcosa che sotto Node non si carica. Il sospetto
-numero uno è un `import { Db }` al posto di `import type { Db }`, che porta con sé
-`better-sqlite3` e lo fa morire con `NODE_MODULE_VERSION mismatch`.
+Se il totale è **più basso** di N, un file di test non compila e Vitest l'ha buttato via,
+e non è un import di `electron` o di `better-sqlite3` tirato dentro da `repair.ts`: misurato
+alla revisione di fine fase, un `import { Db }` al posto di `import type { Db }`, e perfino
+un import di `electron`, lasciano `coverage.test.ts` verde, 11 su 11. Lo fa cadere solo
+codice eseguito al caricamento del modulo, come un `app.getName()` al primo livello.
 
 ---
 
@@ -5940,7 +5942,7 @@ l'ha trovata**; gli altri due sono di questo task e non esistono.
  * either, with `noFallthroughCasesInSwitch` on: `raise` is annotated `: never`,
  * so the compiler knows those two clauses do not reach their end.
  */
-export function requireReleasePhase(win: RepairWindow): void {
+function requireReleasePhase(win: RepairWindow): void {
   switch (win.phase) {
     case 'release':
       return
@@ -6207,16 +6209,22 @@ export function releasePlayer(
      * a transaction it would reach the renderer as UNKNOWN — and the name of the
      * team that already let him go, which is the information that settles the
      * question, would be lost. Same shape and same reason as `PLAYER_ALREADY_OWNED`
-     * at `auction.ts:427-441`.
+     * in `assign` (`auction.ts`).
      *
-     * How both rows can exist at once, which is the only way to get here: a
-     * released player has no purchase, but nothing yet stops `auction.assign`
-     * from giving him to somebody in `review` — invariant 25 closes that from
-     * `editablePhase` in a later task, and even then the window lives inside
-     * `review`. So the player comes back on a roster, the release row of this
-     * window is still there, and releasing him a second time would ask the index
-     * to refuse. Two clicks on the same row are *not* the case: the first one
-     * deletes the purchase, so the second gets `PURCHASE_MISSING` above.
+     * Unreachable today, and kept on purpose. Getting here needs a purchase of a
+     * player whose release row in this window still stands, and the two only
+     * coexist once the releases are closed — in `bidding`, when the repair
+     * auction buys him back, or after the window is `done` — and in both phases
+     * `requireReleasePhase` above has already refused. In `release` nothing puts
+     * him back on a roster: `auction.ts` refuses buying with
+     * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`) and correcting with
+     * `PURCHASE_FROM_BEFORE_REPAIR` (`requirePurchaseFromWindow`), because no
+     * purchase can have been born in a window whose auction has not opened, and
+     * the undo below deletes the release row in the same transaction that puts
+     * the purchase back. It stays as the twin of `idx_release_player` so that a
+     * path added later is refused with the team's name instead of reaching the
+     * renderer as UNKNOWN. Two clicks on the same row are *not* the case: the
+     * first one deletes the purchase, so the second gets `PURCHASE_MISSING` above.
      */
     const already = tx
       .select({ team: fantaTeam.name })
@@ -6295,10 +6303,24 @@ export function releasePlayer(
  * version 1 of the crystallised report, which names purchases by uuid. A purchase
  * put back with a fresh one would be a new purchase that happens to look like the
  * old one — the same player, the same price, and no way to say they are the same
- * row. `created_at` comes back as `bought_at` for the same reason, and so does
- * `updated_at`: after an undo the row must be indistinguishable from the row
- * before the release, and `updated_at` is the only column that would betray a
- * release-and-undo cycle that changed nothing.
+ * row.
+ *
+ * What comes back, exactly: the uuid, the team, the player, the price, the
+ * sequence, the slot role frozen on the release, and `created_at` as `bought_at`.
+ * Two things do not. `updated_at` is written as `bought_at` too, so the date of
+ * a review correction made before the window is lost — nothing reads
+ * `purchase.updated_at` today. And the `id` is whatever the insert gets: the
+ * column is an `INTEGER PRIMARY KEY` without AUTOINCREMENT, so SQLite hands out
+ * the highest rowid plus one, which is the old id only if the released purchase
+ * held the highest one in the table and nothing was inserted since (measured
+ * with node:sqlite on that column: deleting id 2 of 3 and inserting again gives
+ * 4, deleting id 3 of 3 gives 3). No foreign key points at `purchase.id` and the
+ * snapshot names purchases by uuid. A `purchaseId` still held by a screen
+ * opened before the release is not a name for this row any more: after the undo
+ * it may name this row, another purchase written since, or nothing. When it
+ * names nothing, `purchase.update` and `repair.release` refuse with
+ * `PURCHASE_MISSING`; `purchase.delete` refuses before looking, with
+ * `PURCHASE_LOCKED_BY_REPAIR`, while the window is open.
  *
  * Only in phase `release`. In `bidding` somebody may have bought him already, and
  * "put it back" would be a question with two right answers.
@@ -6322,13 +6344,18 @@ export function undoRelease(
     /**
      * Invariant 1, on the way back in.
      *
-     * The twin of `idx_purchase_player`, and it is *not* unreachable today: the
-     * window lives inside `review`, and until `editablePhase` learns to read the
-     * window — invariant 25, a later task — `auction.assign` still accepts
-     * purchases in `review`. So a player released this evening can be assigned to
-     * another team from the revision screen, and undoing the release would then
-     * ask for a second owner. Without this the unique index would refuse from
-     * inside the transaction and the renderer would read UNKNOWN.
+     * The twin of `idx_purchase_player`, and unreachable today. Apart from the
+     * insert just below, a purchase of a player whose release row still stands
+     * can only be written once the releases are closed — in `bidding`, when the
+     * repair auction buys him back, or after the window is `done` — and in both
+     * phases `requireReleasePhase` above has already refused. In `release`
+     * `auction.ts` refuses buying with
+     * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`) and correcting with
+     * `PURCHASE_FROM_BEFORE_REPAIR` (`requirePurchaseFromWindow`), as
+     * `cancelWindow` already explains. It stays so that a path added later, one
+     * that gives him a second owner while the release can still be undone, is
+     * refused with that owner's name: without it the unique index would refuse
+     * from inside the transaction and the renderer would read UNKNOWN.
      */
     const owned = tx
       .select({ price: purchase.price, team: fantaTeam.name })

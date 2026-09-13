@@ -103,8 +103,9 @@ export type HandlerContext = {
   /**
    * The two things a service needs and may not do for itself, both supplied from
    * index.ts. They arrive as functions for the same reason `instance` does: their
-   * implementations use `electron` and `app.getPath`, and one runtime import of
-   * either in this file would kill coverage.test.ts under Node.
+   * implementations use `electron` and `app.getPath`, which this file does not
+   * import. Not because coverage.test.ts would catch it — the comment above this
+   * type says it would not — but because the context is the way in.
    */
   backup: () => Promise<string>
   emit: <T extends EventTopic>(topic: T, payload: EventPayload<T>) => void

@@ -49,7 +49,8 @@ export default function TeamReleases({
   return (
     <li className="border-b border-line pb-2">
       <header className="flex flex-wrap items-baseline gap-x-3 border-b border-line px-3 py-1.5">
-        {/* The team colour bar, as on the auction board: `aria-hidden` because
+        {/* The team colour, as a short mark beside the name (the auction board
+            draws it as a full-width bar): `aria-hidden` because
             the name is written next to it, and colour alone is never information
             (document 7 §12). `?? 'var(--color-line)'` because `color` is
             nullable on the contract and a null there is a type error, not a

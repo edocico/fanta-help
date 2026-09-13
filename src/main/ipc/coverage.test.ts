@@ -5,10 +5,12 @@ import { handlers } from './handlers'
 
 /**
  * The test T4 exists to produce. It imports handlers.ts and never register.ts,
- * which is why handlers.ts must not reach `electron`: Vitest runs on plain Node,
- * and better-sqlite3 is compiled for Electron's ABI.
+ * because Vitest runs on plain Node: register.ts imports `electron`, and
+ * better-sqlite3 is compiled for Electron's ABI.
  *
- * If this file ever needs a mock or a setup step, something imported electron.
+ * It does not guard that boundary, though. An `electron` import in handlers.ts,
+ * or one of `db/client`, leaves this test green; it fails only on code that runs
+ * at module load. The comment above `HandlerContext` has the measurement.
  */
 
 const declared = Object.keys(contracts).sort()
