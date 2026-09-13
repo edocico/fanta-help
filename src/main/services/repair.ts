@@ -502,7 +502,7 @@ function windowFor(on: Reader, windowId: number): RepairWindow {
  * (CLAUDE.md, "Un cancello che nessuno chiede"). Simplifying the `return` away
  * compiles clean and fails lint.
  */
-export function requireReleasePhase(win: RepairWindow): void {
+function requireReleasePhase(win: RepairWindow): void {
   switch (win.phase) {
     case 'release':
       return

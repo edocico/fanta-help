@@ -273,7 +273,20 @@ function Table({ state }: { state: AuctionState }): JSX.Element {
   // d'asta: il pannello qui sotto legge lo stesso store.
   useEffect(() => openDraft(state.league.id), [openDraft, state.league.id])
 
-  const index = useMemo(() => haystack(players.data?.players ?? []), [players.data])
+  /**
+   * L'indice della ricerca «Sostituisci il giocatore» di ogni riga, filtrato
+   * come quello del pannello (`buyable` in `AssignPanel.tsx`): dentro una
+   * riparazione chi non è più in Serie A non compare, perché il servizio lo
+   * rifiuterebbe (`requireBuyableInWindow`) e offrirlo qui vorrebbe dire
+   * proporre ciò che poi si respinge. Fuori da una riparazione, e a finestra
+   * `done`, `repairContext` è `null` e l'indice è il listone intero.
+   */
+  const index = useMemo(() => {
+    const rows = players.data?.players ?? []
+    return haystack(
+      repairContext === null ? rows : rows.filter((p) => !repairContext.outOfSerieA.has(p.id)),
+    )
+  }, [players.data, repairContext])
 
   /**
    * «Tabella unica di tutti gli acquisti»: le rose delle squadre, riaperte in
