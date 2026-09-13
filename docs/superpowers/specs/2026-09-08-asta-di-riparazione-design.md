@@ -62,7 +62,7 @@ ne dichiarava uno, la prima ricognizione tre, i giudici sei. Sono elencati uno
 per uno al §7.
 
 **Un giocatore appartiene a una squadra sola, per sempre.**
-`uniqueIndex('idx_purchase_player').on(t.leagueId, t.playerId)` (`schema.ts:411`,
+`uniqueIndex('idx_purchase_player').on(t.leagueId, t.playerId)` (in `schema.ts`,
 DDL `drizzle/0000_initial_schema.sql:216`), con sopra la ragione scritta: *«Undo
 deletes the row for real. A soft delete would break this index and the cancelled
 player could never be bought again.»* La stessa invariante è difesa **una seconda
@@ -98,10 +98,12 @@ contrario.
 
 **`delisted_at` non regge come memoria.** È un `integer` nullable senza default,
 check, indice né campo «perché» (`schema.ts:117`, commento `// gone from a later
-listone`), e si **azzera da solo** a ogni reimport: `delistedAt: null` sta dentro
-l'oggetto `columns` che è **insieme i valori da inserire e il `set`
-dell'`onConflictDoUpdate`**, in **due** file — `listone-import.ts:345-375` e
-`dataset-import.ts:381`. E non è un precedente da riusare in un punto solo:
+listone`), e torna a `null` **da solo** quando il giocatore ricompare in un listone
+importato dopo: `delistedAt: null` sta dentro l'oggetto `columns` che è **insieme i
+valori da inserire e il `set` dell'`onConflictDoUpdate`**, in **due** file —
+`columns` in `importListone` e in `writeSeason`. Un reimport che non lo contiene lo
+lascia marcato con la data di prima, perché il ciclo che marca chi esce salta chi è
+già marcato. E non è un precedente da riusare in un punto solo:
 decide in cinque punti su tre strati (`handlers.ts:174`, `delisted.ts:26/45`,
 `dataset-import.ts:694`, `domain.ts:1486/1491`) più `PlansView.tsx:551` nel
 renderer.
@@ -185,7 +187,7 @@ Tutte dell'utente, l'8 settembre 2026, in tre giri di domande.
 |---|---|---|
 | 1 | Quanto è «asta» la riparazione? | **Prima svincoli in blocco, poi asta vera** — e in asta ci sono le tre popolazioni del §0 |
 | 2 | Quante riparazioni per annata? | **Una sola, a gennaio** |
-| 3 | Chi dichiara «non c'è più in Serie A»? | **Il listone propone, l'utente conferma**, e la ragione confermata si congela |
+| 3 | Chi dichiara «non c’è più in Serie A»? | **Il listone propone, l'utente conferma**, e la ragione confermata si congela |
 | 4 | Come si arrotonda «metà»? | **Al più vicino**: metà di 47 è 24, di 45 è 23 |
 | 5 | Chi svincola può ricomprarsi lo stesso giocatore? | **Sì, ma paga la cifra intera**; chiunque altro paga il minimo della finestra |
 | 6 | Quali valori prendono le due percentuali? | **Solo tutto o metà**, due impostazioni indipendenti |
@@ -548,8 +550,9 @@ ragione scelta; su ogni riga la ragione è un commutatore a due voci che si
 oppongono, con le parole del dialogo: **«resta in Serie A» / «non è più in Serie
 A»**. Confermare comprende dire di no.
 L'intestazione di squadra mette **l'etichetta prima della cifra**, come fa già
-`ReportView.tsx:301-304` per lo stesso motivo: così nessuna parola deve concordare
-con un numero. «Gambe Grosse · svincolati 3 · recuperati 24 · in mano 62», e i tre
+quella del resoconto in `ReportView` per lo stesso motivo: così nessuna parola deve
+concordare con un numero. Il nome, e accanto «svincolati 3 · recuperati 24 · in mano 62»,
+e i tre
 rami mostrano gli **stessi** campi, con lo zero scritto: «svincolati 0 ·
 recuperati 0 · in mano 62».
 In cima, finché non c'è nessuno svincolo, «Cambia le regole» riapre il dialogo del
@@ -578,7 +581,7 @@ da **due frammenti che contano da soli**, come già fanno `credits()`,
 indipendentemente: `${releases(n)}, ${creditsBack(r)}. Dopo si compra e basta.` —
 `releases` dà «1 svincolo» / «21 svincoli», `creditsBack` dà «1 credito
 recuperato» / «512 crediti recuperati». Il ramo a zero resta una frase intera,
-perché cambia anche la domanda: «Nessuno svincolo. Apro lo stesso l'asta di
+perché cambia anche la domanda: «Nessuno svincolo. Apro lo stesso l’asta di
 riparazione?» — legittimo, perché le popolazioni (b) e (c) esistono anche se
 nessuno ha liberato nessuno.
 
@@ -1008,7 +1011,7 @@ aggiungerla (§15).
 | **Il silenzio di un `grep`** | Cercare «svincol», «rimbors», «riacquist» sotto `src/` dà zero **perché il codice è in inglese**. Le tre righe che nominano il confine sono `DataSection.tsx:44`, `:249` e `contracts.ts:975` (sul ramo; su `main` è `:826`) |
 | **Un numero misurato scritto senza il posto da cui viene** | `main` e `fase9` danno risposte diverse alla stessa domanda: canali, codici d'errore, numero di migrazione, **e il numero di invarianti del documento 1** (17 contro 20). Ogni numero qui dice su quale ramo è contato — e una citazione si riapre con `git show <ramo>:<file>`, **non** con l'editor sul checkout, che è su `main`. La prima stesura di questa spec ci è cascata su sette citazioni |
 | **Un harness eseguito in un verso solo** | L'invariante 34 va provata **togliendo** la union e guardando il 47 sparire dalla colonna 2026-27. Col verso giusto i numeri sono corretti anche col codice rotto |
-| **Copy che sa contare fino a uno** | «1 credito recuperato» / «0 crediti», «1 svincolato», «C'è già 1 svincolo». E la cifra ambra dei recuperati non porta un sostantivo animato accanto: `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e plurale si scelgono sul valore d'arrivo |
+| **Copy che sa contare fino a uno** | «1 credito recuperato» / «0 crediti», «1 svincolato», «C’è già 1 svincolo». E la cifra ambra dei recuperati non porta un sostantivo animato accanto: `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e plurale si scelgono sul valore d'arrivo |
 | **Una scorciatoia aggiunta in un posto solo** | Se la riparazione ne vuole una: tabella `docs/02 §6` **e** `SHORTCUTS` in `Reference.tsx`. Il conto è 14 contro 13, e la differenza è **voluta e commentata** (`Reference.tsx:263-278`): non è un debito da chiudere. Vale invece per `STATUS_LABELS`, che di lettori ne ha tre (§6 gesto 4) |
 | **Stato con un lettore solo** | Il rovescio di quello che sembra: `callRound` in riparazione non tacerebbe, **parlerebbe** — misurato, un solo svincolo apre un buco e il giro riparte. Ma `CallOrder` non è montato in `review`, quindi oggi non c'è niente da spegnere (§6 gesto 8) |
 | **Un CHECK che lega due colonne** | `repair_window_phase_times` è immediato e non differibile: fase e timbro devono viaggiare nello stesso `UPDATE`, o la transazione muore a metà |

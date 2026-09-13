@@ -347,7 +347,7 @@ Poi, **in fondo al file**, dopo l'ultimo `describe`:
  * I valori d'oro sono quelli della risposta 4 dell'utente: 47 → 24, 45 → 23, 1 → 1, 0 → 0. I primi
  * due sono quelli che l'utente ha nominato per decidere l'arrotondamento, e sono dispari apposta:
  * su un prezzo pari le tre funzioni di arrotondamento coincidono e non provano niente. Lo 0 non è
- * inventato — `purchase_price` è `>= 0` (`schema.ts:407`, DDL riga 211) e la spec §8 ricorda che la
+ * inventato — `purchase_price` è `>= 0` (in `schema.ts`, DDL riga 211) e la spec §8 ricorda che la
  * revisione ammette un acquisto a zero — ma va detto per intero: **oggi nessuna riga vale 0**, e
  * questo è un caso legale mai visto, non un caso misurato.
  */
@@ -547,10 +547,11 @@ export type RefundPolicy = (typeof REFUND_POLICIES)[number]
  * it.
  *
  * The listone proposes and the user confirms (answer 3), and the confirmation is
- * what survives: `player.delisted_at` is reset to `null` by the next import —
- * it sits inside the `columns` object that is both the values and the
- * `onConflictDoUpdate` set — so a reason re-read from there in March would
- * quietly become the opposite of what was decided in January.
+ * what survives: `player.delisted_at` moves with every later listone — set when
+ * the player drops out of one, and back to `null` only when one carries him
+ * again, which is what sitting inside the `columns` object, both the values and
+ * the `onConflictDoUpdate` set, does — so a reason re-read from there in March
+ * could quietly become the opposite of what was decided in January.
  */
 export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const
 export type ReleaseReason = (typeof RELEASE_REASONS)[number]
@@ -574,7 +575,7 @@ export type RepairPhase = (typeof REPAIR_PHASES)[number]
  *
  * `Math.ceil` would answer the same on every input this function can be given,
  * and that is not an accident waiting to be fixed. `price_paid` is `>= 0`
- * (`purchase_price` in `schema.ts:407`), the only fraction `x / 2` can carry is
+ * (`purchase_price` in `schema.ts`), the only fraction `x / 2` can carry is
  * exactly .5, and JavaScript rounds .5 away from zero — so over the whole domain
  * the two are the same function (checked over 0..100000: zero disagreements).
  * `Math.round` is what is written because "al più vicino" is the sentence of
@@ -1924,9 +1925,11 @@ export const repairWindow = sqliteTable(
  * back in March would claim it freed a slot it never freed.
  *
  * `reason` is the user's confirmation and is never re-read from the listone.
- * `player.delisted_at` resets itself on the next import — it sits inside the
- * `columns` object that is both the insert and the `set` of the upsert — so it
- * cannot be the memory of anything.
+ * `player.delisted_at` moves with every later listone: it is set when the player
+ * drops out, and back to `null` only when a listone carries him again — it sits
+ * inside the `columns` object that is both the insert and the `set` of the
+ * upsert, and that object only touches the rows of the file — so it cannot be
+ * the memory of anything.
  *
  * `player_release_refund` is a net and not the rule. The rule is `refundOf`; a
  * refusal arriving from here would reach the renderer as UNKNOWN.
@@ -5587,8 +5590,9 @@ fase, il listone di gennaio — succedono due cose:
 
 1. **`role_classic` viene riscritto** con quello del listone nuovo. Un difensore diventato
    centrocampista a gennaio è un caso normale, non un errore.
-2. **`delisted_at` torna a `null`** per tutti. Misurato nella spec §4: un reimport identico
-   della 2026-27 riporta a `null` tutti e ventiquattro i delistati.
+2. **`delisted_at` torna a `null`** per chi il listone nuovo contiene di nuovo. Misurato nella
+   spec §4: il listone di gennaio riporta a `null` i ventiquattro delistati che contiene di
+   nuovo, mentre chi un reimport non contiene resta marcato con la data di prima.
 
 E la stessa forma vive in un secondo file: `src/main/services/dataset-import.ts`, dove
 `carried` (riga 346) porta `roleClassic` alla 353 e `delistedAt: null` alla 362, e l'upsert
@@ -5757,10 +5761,11 @@ const releasableRow = z.object({
  * One release already made: the frozen row, not a join back to the player.
  *
  * `slotRole` and `reason` come from `player_release` and never from `player`,
- * and that is the whole point of the table — the January listone rewrites
- * `role_classic` and clears `delisted_at` on every reimport
- * (`listone-import.ts:345-375`). `pricePaid` has nowhere else left to come from:
- * the purchase row was deleted.
+ * and that is the whole point of the table — a later listone rewrites
+ * `role_classic` of every player it carries, and `delisted_at` moves with it:
+ * set when the player drops out, back to `null` only if he comes back, through
+ * the `columns` of the upsert in `importListone`. `pricePaid` has nowhere else
+ * left to come from: the purchase row was deleted.
  *
  * `playerName` is the one field read live, because a name is what a person
  * recognises and `player.name` is not rewritten into something else — the upsert
@@ -5782,9 +5787,10 @@ const releasedRow = z.object({
  * One team on the release board: what it can still let go, what it has let go,
  * and the three numbers its header prints.
  *
- * The header of §6 gesture 5 is "Gambe Grosse · svincolati 3 · recuperati 24 · in
- * mano 62", with the label before the figure so no word has to agree with a
- * number, and with the zeroes spelled out rather than the row disappearing.
+ * The header of §6 gesture 5 is the team name and, beside it, "svincolati 3 ·
+ * recuperati 24 · in mano 62", with the label before the figure so no word has
+ * to agree with a number, and with the zeroes spelled out rather than the row
+ * disappearing.
  * `releasedCount` is `released.length` and travels anyway, beside `refunded` and
  * `credits`, which the renderer could not compute at all: `credits` needs the
  * league budget, and the budget is not on this board.
@@ -6145,9 +6151,11 @@ Sotto `releaseBoard`:
  * The same argument the undo of T13 already makes.
  *
  * Six columns are copied rather than left to be read back later, and the reason is
- * not caution: the January listone rewrites `player.role_classic` and clears
- * `player.delisted_at` on every reimport (`listone-import.ts:345-375`,
- * `dataset-import.ts:379-381`), and the purchase itself will not exist to be read.
+ * not caution: every later listone rewrites `player.role_classic` of the players
+ * it carries and moves `player.delisted_at` — set when a player drops out, back
+ * to `null` only when one carries him again, through the `columns` of the upsert
+ * in `importListone` and in `writeSeason` — and the purchase itself will not
+ * exist to be read.
  * What is frozen is what the undo needs to be an *exact* inverse — uuid,
  * sequence, price, date — plus the two facts that would drift: the slot role and
  * the confirmed reason.
@@ -6822,7 +6830,7 @@ tollera una mezza cancellazione, e il giocatore deve poter essere
 ricomprato. Quindi prezzo, ruolo di slot, sequenza, uuid, data d'acquisto
 e ragione confermata si congelano dentro player_release nella stessa
 transazione. Non e' prudenza: l'upsert del listone riscrive role_classic
-e riazzera delisted_at a ogni reimport di gennaio, e senza l'uuid
+e rimette a null il delisted_at di chi rientra a gennaio, e senza l'uuid
 l'acquisto rimesso da un annullamento non combacerebbe piu' con la
 versione 1 dello snapshot.
 
@@ -7448,8 +7456,9 @@ di `export const snapshotContent`), inserisci i due schemi:
  * acquisto è stato annullato — sono contenuto, non un timbro: nominano una riga
  * che dal database è sparita, e senza di loro l'annullamento di uno svincolo non
  * potrebbe più essere l'inverso esatto dell'acquisto che ha cancellato.
- * `reason` perché è la conferma dell'utente, e `player.delisted_at` si azzera al
- * prossimo import del listone, quindi non è la memoria di niente.
+ * `reason` perché è la conferma dell'utente, e `player.delisted_at` si muove coi
+ * listoni successivi — si accende quando il giocatore esce, torna a `null` solo
+ * se rientra — quindi non è la memoria di niente.
  *
  * Il nome del giocatore è denormalizzato come negli acquisti, e per lo stesso
  * motivo del §7: il file deve restare leggibile da chi lo apre senza avere il
@@ -16747,8 +16756,9 @@ function Released({
       <span className="min-w-0 flex-1 truncate">{row.playerName}</span>
       {/*
         The **confirmed** reason, the one frozen into the release row, never
-        re-read from the listone: `delisted_at` is cleared on the next import,
-        this is not. Spec §4. And only one of the two reasons carries a mark,
+        re-read from the listone: `delisted_at` moves with every later listone
+        — set when the player drops out, back to null only if he comes back —
+        and this does not. Spec §4. And only one of the two reasons carries a mark,
         spec §10: `still_in_serie_a` is "svincolato (nessun marchio)". Nothing is
         lost — the row already reads as released: `recuperati` instead of
         `recupera`, no toggle, `Annulla` instead of `Svincola`.
@@ -19875,7 +19885,7 @@ aggiorna, e questa riga dice che è una scelta e non una svista della spec.
 ```markdown
 **RepairWindow** — l'asta di riparazione di gennaio, come riga figlia dell'annata: la fase in cui si trova, da quale stato è stata aperta, la puntata minima della riparazione e le due politiche di rimborso. Ce n'è **al più una per annata** (invariante 21), e la sua riga **non sparisce** quando la riparazione finisce: la fase diventa `done` e resta lì, che è ciò che rende il resoconto di gennaio rileggibile. Non è un sesto valore di `league.status`: la finestra vive dentro `review`, che è già scrivibile, e allargare il CHECK di quella colonna avrebbe voluto dire un rebuild di tabella — misurato, `DROP TABLE league` con sette tabelle svuotate in cascata e `migrate: ok` in uscita.
 
-**PlayerRelease** — uno svincolo, con **congelato dentro** tutto quello che serve a disfarlo: uuid, sequenza, prezzo, data d'acquisto, ruolo di slot e la ragione confermata. Non è una `purchase` con una data di fine: la riga `purchase` viene cancellata per davvero, perché l'indice unico su `(league_id, player_id)` è quello che rende il riacquisto possibile. È anche il motivo per cui i sei campi sono copiati e non riletti: `player.role_classic` lo riscrive il listone di gennaio, `player.delisted_at` si azzera al reimport successivo, e uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da quello che si è liberato.
+**PlayerRelease** — uno svincolo, con **congelato dentro** tutto quello che serve a disfarlo: uuid, sequenza, prezzo, data d'acquisto, ruolo di slot e la ragione confermata. Non è una `purchase` con una data di fine: la riga `purchase` viene cancellata per davvero, perché l'indice unico su `(league_id, player_id)` è quello che rende il riacquisto possibile. È anche il motivo per cui i sei campi sono copiati e non riletti: `player.role_classic` lo riscrive il listone di gennaio, `player.delisted_at` torna a `null` quando il giocatore ricompare in un listone importato dopo — un reimport che non lo contiene lo lascia marcato con la data di prima —, e uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da quello che si è liberato.
 ```
 
 E alla voce `**Player**`, in coda allo stesso capoverso esistente, e non come capoverso a sé:
@@ -20236,7 +20246,7 @@ Erano cinque punti del codice, scritti il 5 settembre 2026 con le loro citazioni
 | Ostacolo | Come è andata |
 |---|---|
 | Un giocatore non può essere comprato due volte | **Vero, e va bene così.** `idx_purchase_player` resta, e lo svincolo cancella la riga `purchase` per davvero — che è la ragione che il documento 1 scrive fin dal primo giorno: «Un soft delete romperebbe l'indice unico su `(league_id, player_id)` e il giocatore annullato non sarebbe più riacquistabile.» Il problema non era il vincolo, era l'**ordine** delle due scritture |
-| `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **si azzera da solo** a ogni reimport, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
+| `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **torna a `null` da solo** quando il giocatore ricompare in un listone importato dopo, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file; un reimport che non lo contiene lo lascia marcato con la data di prima. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
 | I crediti residui non sono una colonna | **Vero, e il conto era toccato in sei punti, non in uno** — tre scrivono la sottrazione, uno la scala a rate, e due ne consumano il risultato senza sottrarre. **Chiuso** dai Task 1 e 8: la sottrazione ha una sola implementazione, `creditsOf`, e in `src/main/` non compare più. |
 | L'invariante 16 congela le regole | **Smontato**, ed era già scritta la via d'uscita: le regole della riparazione stanno sulla **finestra** e non su `league`, quindi l'invariante resta vera parola per parola. `min_bid` della finestra non è `league.min_bid`, che viaggia dentro lo snapshot e non può cambiare senza rendere illegali gli acquisti di agosto |
 | Il precedente di `delisted` che decide | **Smontato, e non era il punto.** Il divieto che quel precedente sembrava anticipare — «nessuno può comprare un delistato» — **non esisteva affatto**: misurato, un giocatore marcato è stato comprato il giorno dopo, e due commenti del confine dichiaravano il contrario. Va scritto da zero, ed è l'invariante 29 |

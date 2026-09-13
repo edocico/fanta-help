@@ -95,7 +95,7 @@ export const assign = db.transaction((input: AssignInput) => {
 
 ## 4. Cosa si testa
 
-Tre file sono il nucleo: sotto questi non si scende. Non sono però tutta la suite — misurati il 12 settembre 2026 i file di test sono **19**: il §6 include anche `tools/**`, la tabella del §7 ne assegna altri tre (`search.test.ts`, `glossary.test.ts`, `utils.test.ts`), e il resto è cresciuto un task alla volta accanto al file che prova. Il totale delle prove invece non è una specifica: cresce a ogni task e dipende dall'albero — lo stesso giorno erano 464 su `main` e 521 nel ramo della fase 10.
+Tre file sono il nucleo: sotto questi non si scende. Non sono però tutta la suite: il §6 include anche `tools/**`, la tabella del §7 ne assegna altri tre (`search.test.ts`, `glossary.test.ts`, `utils.test.ts`), e il resto è cresciuto un task alla volta accanto al file che prova. Come il numero dei file, il totale delle prove non è una specifica: cresce a ogni task e dipende dall'albero — il 12 settembre 2026 erano 464 su `main` e 521 nel ramo della fase 10.
 
 ### `src/shared/domain/invariants.test.ts`
 
