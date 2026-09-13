@@ -356,11 +356,27 @@ export const handlers: HandlerMap = {
         fvmClassic: player.fvmClassic,
         penaltyTaker: player.penaltyTaker,
         delistedAt: player.delistedAt,
+        arrivedAt: player.arrivedAt,
       })
       .from(player)
       .innerJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
       .where(eq(player.seasonId, input.seasonId))
       .all()
+
+    /**
+     * The season's minimum, not a hand-written zero.
+     *
+     * "Arrived" is relative to the listone that founded the season. Rows that
+     * existed before migration 0005 carry 0; every import stamps `now` on the
+     * rows it inserts and on the ones it restores (a separate loop in each of
+     * the three import services), so a season founded after the migration
+     * starts from its first import's instant, and comparing with zero would
+     * call every player new.
+     *
+     * `Infinity` on a season with no rows reaches nobody: the `map` below runs
+     * over the same empty array.
+     */
+    const arrivedFloor = rows.reduce((min, r) => (r.arrivedAt < min ? r.arrivedAt : min), Infinity)
 
     /**
      * Every season of history, in one query, grouped by identity here.
@@ -433,6 +449,7 @@ export const handlers: HandlerMap = {
         fvmClassic: row.fvmClassic,
         penaltyTaker: row.penaltyTaker === 1,
         delisted: row.delistedAt !== null,
+        arrived: row.arrivedAt > arrivedFloor,
         stats: history.get(row.identityKey) ?? {},
       })),
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE, type ViolationCode } from './domain'
 import {
   errorMessages,
+  freePlayers,
   notices,
   openAnnate,
   pairings,
@@ -502,5 +503,15 @@ describe('SNAPSHOT_UNKNOWN_TEAM', () => {
     const frase = errorMessages.SNAPSHOT_UNKNOWN_TEAM({ what: 'release' })
     expect(frase).toContain('uno svincolo')
     expect(frase).not.toContain('acquisto')
+  })
+})
+
+describe('freePlayers', () => {
+  it('conta fino a uno', () => {
+    expect(freePlayers(1)).toBe('1 giocatore libero')
+  })
+
+  it('e oltre', () => {
+    expect(freePlayers(34)).toBe('34 giocatori liberi')
   })
 })

@@ -52,7 +52,12 @@ export function useCountUp(value: number, ms: number = COUNT_MS): number {
     let frame = 0
 
     function step(now: number): void {
-      const t = Math.min(1, (now - began) / ms)
+      // Clamped at zero too, not only at one: a frame's timestamp is when that
+      // frame began, and it can come before `began`, which is read inside the
+      // effect. Unclamped, the first frame lands on the wrong side of the start
+      // — 353 on the way from 357 to 474, and 480 on the way back, measured on
+      // the repair report while switching between two cached versions.
+      const t = Math.max(0, Math.min(1, (now - began) / ms))
       setShown(Math.round(start + (value - start) * t))
       if (t < 1) frame = requestAnimationFrame(step)
     }

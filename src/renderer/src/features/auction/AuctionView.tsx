@@ -477,6 +477,11 @@ function Live({ state }: { state: AuctionState }): JSX.Element {
               focusToken={focusToken}
               onEdit={clearRefusal}
               onAssign={assign}
+              /* Never here: the repair window lives in `review` (spec §3), and
+                 this view is mounted on `/lega/:id/asta`. Explicit rather than a
+                 default, because a default would let a mount site that forgets
+                 it compile — the same reason `pastPrices` is required. */
+              repair={null}
             />
             <FreeTargets targets={state.targetsFree} />
           </div>

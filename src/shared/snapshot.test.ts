@@ -753,4 +753,25 @@ describe('i numeri del resoconto, documento 2 §4.11', () => {
     expect(r.teams.reduce((n, t) => n + t.sunk, 0)).toBe(22)
     expect(r.teams.reduce((n, t) => n + t.released, 0)).toBe(2)
   })
+
+  it('senza riparazione non nomina nessuno: la domanda non è stata posta', () => {
+    expect(snapshotReport(content).topRefunded).toBe(null)
+  })
+
+  it('con una finestra e zero svincoli nemmeno, e non è lo stesso stato di prima', () => {
+    // Il gesto 7 dichiara legittima una riparazione in cui nessuno ha svincolato
+    // nessuno: la finestra c'è, porta il suo minimo e le sue due politiche, e
+    // «Real Fanta 0» sarebbe una risposta finta a una domanda senza risposta.
+    expect(snapshotReport(conFinestraVuota).topRefunded).toBe(null)
+  })
+
+  it('nomina chi ha recuperato di più, con la cifra recuperata', () => {
+    // I due svincoli del fissato hanno rimborsi **diversi** — 28 a `bb02`,
+    // 23 ad `aa01` — quindi uno scambio fra le due squadre si vede. Con due
+    // cifre uguali questa prova sarebbe passata anche col codice che nomina
+    // l'altra.
+    const top = snapshotReport(conSvincoli).topRefunded
+    expect(top?.name).toBe('Bomber Team')
+    expect(top?.refunded).toBe(28)
+  })
 })

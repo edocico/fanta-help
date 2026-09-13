@@ -370,6 +370,15 @@ export type SnapshotReport = {
   topPurchase: SnapshotPurchase | null
   topAttack: TeamReport | null
   richest: TeamReport | null
+  /**
+   * Chi ha recuperato più crediti svincolando, e `null` senza una riparazione.
+   *
+   * La quarta statistica del §4.11, e l'unica delle quattro che non esiste su
+   * ogni resoconto: un'annata senza finestra non ha svincoli, quindi la domanda
+   * non ha una risposta e «Real Fanta 0» ne sarebbe una finta — lo stesso
+   * argomento con cui `topAttack` tace quando nessuno ha comprato un attaccante.
+   */
+  topRefunded: TeamReport | null
 }
 
 const ROLES: readonly ClassicRole[] = ['P', 'D', 'C', 'A']
@@ -468,6 +477,7 @@ export function snapshotReport(content: SnapshotContent): SnapshotReport {
     [...teams].sort((a, b) => pick(b) - pick(a))[0] ?? null
 
   const topAttack = best((t) => t.byRole.A.spent)
+  const topRefunded = best((t) => t.refunded)
   return {
     teams,
     topPurchase,
@@ -475,5 +485,10 @@ export function snapshotReport(content: SnapshotContent): SnapshotReport {
     // «Real Fanta, 0 crediti» ne sarebbe una finta.
     topAttack: topAttack && topAttack.byRole.A.spent > 0 ? topAttack : null,
     richest: best((t) => t.left),
+    // A zero è null, e i due modi di arrivarci si equivalgono: nessuna finestra,
+    // oppure una finestra in cui nessuno ha svincolato — che il §6 gesto 7
+    // dichiara legittima. In tutti e due i casi non c'è nessuno da nominare, e
+    // sono i due casi che le due prove qui accanto tengono distinti.
+    topRefunded: topRefunded && topRefunded.refunded > 0 ? topRefunded : null,
   }
 }

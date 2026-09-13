@@ -6,6 +6,7 @@ import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
 import { shortHash, when } from '@/lib/format'
 import RulesPanel, { type RepairRules } from '@/features/repair/RulesPanel'
+import { REASON_LABELS } from '@/features/repair/labels'
 import { CLASSIC_ROLES, ROLE_LABELS } from '@shared/domain'
 import { errorMessages } from '@shared/errors'
 import { snapshotReport, type SnapshotFile } from '@shared/snapshot'
@@ -18,10 +19,6 @@ import type { SnapshotDetail, SnapshotSummary } from '@shared/types'
  * una vista. Le rose qui dentro sono quelle di quel momento, con i prezzi di
  * quel momento, anche se nel frattempo la lega è stata riaperta e cambiata —
  * ed è il motivo per cui la barra in cima dice quale versione stai guardando.
- *
- * I due bottoni di export del §4.11 non ci sono: sono T18. Un bottone che non
- * fa niente manda a cercare il guasto dalla parte sbagliata, ed è lo stesso
- * motivo per cui il «Cristallizza» non era in T16.
  */
 export default function ReportView(): JSX.Element {
   const params = useParams()
@@ -237,6 +234,20 @@ function Report({
     return map
   }, [file])
 
+  /**
+   * Gli svincoli della riparazione, per squadra.
+   *
+   * Come `byTeam` qui sopra e per la stessa ragione: il file li porta in una
+   * lista sola, e la schermata li mostra sotto la rosa di chi li ha fatti.
+   */
+  const releasedByTeam = useMemo(() => {
+    const map = new Map<string, NonNullable<SnapshotFile['repair']>['releases']>()
+    for (const r of file.repair?.releases ?? []) {
+      map.set(r.teamUuid, [...(map.get(r.teamUuid) ?? []), r])
+    }
+    return map
+  }, [file])
+
   const [saved, setSaved] = useState<string | null>(null)
 
   /**
@@ -353,6 +364,18 @@ function Report({
             name={report.richest?.name ?? null}
             figure={report.richest?.left ?? null}
           />
+          {/* Solo quando c'è, e i due modi di non esserci sono entrambi
+              legittimi: nessuna riparazione, o una in cui nessuno ha svincolato
+              (§6 gesto 7). Un'etichetta con «nessuno» sotto direbbe che la
+              statistica c'è ed è vuota, mentre qui la domanda non è stata
+              nemmeno posta. */}
+          {report.topRefunded !== null && (
+            <Stat
+              label="più crediti recuperati"
+              name={report.topRefunded.name}
+              figure={report.topRefunded.refunded}
+            />
+          )}
         </ul>
 
         <ul className="flex flex-col gap-3">
@@ -368,6 +391,15 @@ function Report({
                   «crediti», che nella frase non c'è: una squadra con un solo
                   acquisto da un credito — la fine di ogni asta — leggeva «1
                   spesi». È l'ordine che usa già la board delle rose.
+
+                  Con una riparazione i numeri sono tre — «spesi 415 · bruciati
+                  23 · in mano 62» — e sommano al budget (la prova su
+                  `conSvincoli` in `snapshot.test.ts`): il **rimborso non è un
+                  addendo**, è la parte della spesa che si annulla, e sta sotto,
+                  nel blocco degli svincoli. «bruciati» compare in ogni squadra
+                  di un resoconto con `repair`, anche a zero; un resoconto senza
+                  riparazione tiene i suoi due numeri esattamente com'erano,
+                  perché la condizione è `file.repair` e non `hasRepair`.
                 */}
                 {/*
                   `money` conta al nuovo valore in 200ms, e in un resoconto in
@@ -384,7 +416,14 @@ function Report({
                   sullo schermo c'era un «prima», e lì non c'era.
                 */}
                 <span className="ml-auto text-base text-fg-muted">
-                  spesi <Figure value={team.spent} kind="money" /> · in mano{' '}
+                  spesi <Figure value={team.spent} kind="money" />
+                  {file.repair !== undefined && (
+                    <>
+                      {' · bruciati '}
+                      <Figure value={team.sunk} kind="money" />
+                    </>
+                  )}
+                  {' · in mano '}
                   <Figure value={team.left} kind="money" />
                 </span>
               </header>
@@ -409,6 +448,19 @@ function Report({
                 {CLASSIC_ROLES.map((role) => (
                   <li key={role}>
                     {ROLE_LABELS[role]} <Figure value={team.byRole[role].spent} kind="money" />
+                    {/* Solo dove uno svincolo ha bruciato qualcosa: con la
+                        politica «tutto», o su un prezzo di 1 a «metà», il reparto
+                        resta com'era, e il totale della squadra, sopra, lo scrive
+                        comunque. `byRole[r].sunk` esiste perché P+D+C+A di
+                        `spent` continui a sommare `spent` (§7 punto 3 della
+                        spec): senza un lettore sarebbe un campo dichiarato e mai
+                        usato. */}
+                    {team.byRole[role].sunk > 0 && (
+                      <>
+                        {' · bruciati '}
+                        <Figure value={team.byRole[role].sunk} kind="money" />
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -434,6 +486,36 @@ function Report({
                   <li className="py-0.5 text-base text-fg-muted">Nessun acquisto.</li>
                 )}
               </ul>
+
+              {(releasedByTeam.get(team.uuid) ?? []).length > 0 && (
+                <div className="border-t border-line px-3 py-1">
+                  <h3 className="label pb-0.5 text-micro text-fg-muted">
+                    svincolati nella riparazione
+                  </h3>
+                  <ul>
+                    {(releasedByTeam.get(team.uuid) ?? []).map((r) => (
+                      <li key={r.uuid} className="flex items-baseline gap-2 py-0.5 text-base">
+                        <span className="w-4 shrink-0 text-fg-muted">{r.slotRole}</span>
+                        <span className="min-w-0 flex-1 truncate">{r.playerName}</span>
+                        {/* Il marchio è `REASON_LABELS.gone_from_serie_a`, e
+                            l'altra ragione non ne porta nessuno: §10 della spec,
+                            dove `still_in_serie_a` si legge «svincolato» e basta
+                            — che è già quello che dice l'intestazione del
+                            blocco. */}
+                        {r.reason === 'gone_from_serie_a' && (
+                          <span className="label shrink-0 text-micro text-fg-muted">
+                            {REASON_LABELS.gone_from_serie_a}
+                          </span>
+                        )}
+                        <span className="shrink-0 text-fg-muted">
+                          pagato <Figure value={r.pricePaid} kind="money" /> · recuperati{' '}
+                          <Figure value={r.refund} kind="money" />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -572,8 +654,9 @@ function Stat({
           <span className="text-fg-muted">nessuno</span>
         ) : (
           <>
-            {/* Tutte e tre le statistiche sono crediti — un prezzo, una spesa,
-                un residuo — quindi `money`, e l'ambra la mette il componente. */}
+            {/* Tutte le statistiche sono crediti — un prezzo, una spesa, un
+                residuo e, dopo una riparazione, un rimborso — quindi `money`, e
+                l'ambra la mette il componente. */}
             {name} <Figure value={figure} kind="money" />
           </>
         )}

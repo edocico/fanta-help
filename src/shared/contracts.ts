@@ -127,6 +127,23 @@ const playerRow = z.object({
   /** Gone from the listone but still in the database — invariant 10. */
   delisted: z.boolean(),
   /**
+   * Came in with a later listone than the one that founded the season: the
+   * population (c) of spec §0, which the repair auction can buy without anyone
+   * having released it — when nobody owns it. It does not look at rosters: a
+   * player who left a listone and came back is `arrived` too, and may be on a
+   * team.
+   *
+   * "Later than the founding listone", not "absent from the previous one": the
+   * two agree while a season has two listoni, which is this league's normal
+   * case (August and January). A third import in between — a price update in
+   * October — leaves a player who entered then still marked in January, while
+   * `ARRIVED_AFTER` says he was not in the previous listone. The limit is
+   * written down rather than fixed, by the user's decision of 13 September 2026.
+   *
+   * False for everyone until a second listone of the season comes in.
+   */
+  arrived: z.boolean(),
+  /**
    * His whole history, keyed by season. Empty for a débutant, or for a player
    * the reconciliation could not hang a past on.
    *

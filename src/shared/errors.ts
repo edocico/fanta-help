@@ -245,6 +245,27 @@ export function creditsBack(n: number): string {
   return n === 1 ? '1 credito recuperato' : `${n} crediti recuperati`
 }
 
+/**
+ * Quanti giocatori l'asta di riparazione ha davanti, nella banda del §6 gesto 8.
+ *
+ * Qui accanto agli altri frammenti che contano, e non in linea nel pannello: è
+ * la sola definizione della popolazione comprabile che l'utente vede, e «1
+ * giocatori liberi» sotto un titolo che dice «riparazione» è la prima cosa che
+ * legge chi apre quella schermata.
+ *
+ * Nessun ramo per lo zero, e non per distrazione. Il conteggio parte da
+ * `player.list`, cioè da tutte le righe della stagione, delistati compresi —
+ * 555 per la 2026-27 nel database di sviluppo, 24 delistate, misurato il 13
+ * settembre 2026 — e toglie i posseduti e gli esclusi dell'invariante 29: sul
+ * fissato della riparazione, prima di ogni svincolo, ne restano 288. Uno zero
+ * vorrebbe dire rose ed esclusi che coprono la stagione intera; e se arrivasse,
+ * «0 giocatori liberi» è italiano corretto, mentre «1 giocatori liberi» non lo
+ * è — che è il ramo che questa funzione esiste per avere.
+ */
+export function freePlayers(n: number): string {
+  return n === 1 ? '1 giocatore libero' : `${n} giocatori liberi`
+}
+
 export const errorMessages = {
   /* infrastructure — never carry parameters, always carry `details` */
   BAD_INPUT: () => 'Richiesta non valida',
@@ -990,6 +1011,58 @@ export const notices = {
         : p.broken === 1
           ? `Si scioglie 1 appaiamento su ${p.total}: rifallo dopo l’import.`
           : `Si sciolgono ${p.broken} appaiamenti su ${p.total}: rifalli dopo l’import.`,
+  /**
+   * La provenienza di una riga dei risultati, durante l'asta di riparazione.
+   *
+   * La cifra è **informazione, non il pavimento**: il pavimento dipende dalla
+   * coppia (giocatore × squadra) — solo chi l'aveva paga la cifra intera, §2
+   * risposta 5 — e la squadra si sceglie dopo. Il pavimento compare da un'altra
+   * parte, come segnaposto del campo prezzo, quando la squadra c'è.
+   *
+   * Il numero è nudo come in `errorMessages.PLAYER_ALREADY_OWNED`, che `Results`
+   * stampa sotto la riga di un posseduto («Già a Bomber Team per 34»): con
+   * `credits()` le due righe dello stesso elenco direbbero la stessa cosa in due
+   * modi.
+   *
+   * Minuscola, perché è una didascalia sotto un nome e non una frase: la stessa
+   * scelta di `anomalyMessage`, che il pannello controlli scrive sotto il nome
+   * della squadra.
+   */
+  RELEASED_FROM: (p: { team: string; price: number }) =>
+    `svincolato da ${p.team} per ${p.price}`,
+  /**
+   * L'altra provenienza: la popolazione (c) del §0 della spec, chi è arrivato
+   * con un listone successivo a quello che ha fondato la stagione.
+   *
+   * Non «ad agosto» e non «nel listone di agosto»: il mese non è un dato che
+   * l'app abbia. La frase gemella è quella dell'anteprima d'import
+   * (`Comparison.tsx`, «Non c’era/c’erano nel listone precedente: …»), che
+   * concorda col totale degli arrivi; questa riguarda una riga sola, quella
+   * sotto cui è scritta, quindi non ha nessun numero con cui concordare.
+   *
+   * «Precedente» è vero finché la stagione ha due listoni, che è il caso
+   * normale della lega: con un terzo import in mezzo, chi è entrato con quello
+   * resta marcato anche dopo (`arrived` in `playerRow`). Il limite è scritto e
+   * non corretto, per decisione dell'utente del 13 settembre 2026.
+   *
+   * Chi era rimasto invenduto non porta niente, ed è il terzo caso.
+   */
+  ARRIVED_AFTER: () => 'non c’era nel listone precedente',
+  /**
+   * La conferma del gesto 9, «Chiudi la riparazione».
+   *
+   * Un fatto e una domanda, come `CLOSE_WITH_FREE_SLOTS`, e il fatto dice quello
+   * che si **guadagna** e non solo quello che si perde: da lì in poi si
+   * correggono anche gli acquisti di prima della riparazione, che la risposta 9
+   * aveva rimandato. È l'unica cosa che rende quel passo desiderabile, ed è la
+   * ragione per cui la frase non si limita a dire che non si torna indietro.
+   *
+   * Nessun numero: gli svincoli li ha già contati la conferma del gesto 7, e
+   * quanti acquisti abbia fatto la riparazione non cambia niente di questa
+   * decisione.
+   */
+  CLOSING_REPAIR: () =>
+    'La riparazione non si riapre, e da qui in poi si correggono anche gli acquisti di prima. Chiudere?',
   /** Il campo squadra prima che ci sia scritto qualcosa. */
   PICK_A_TEAM: () => 'Scegli la squadra: le prime lettere, o il suo numero.',
   /**
