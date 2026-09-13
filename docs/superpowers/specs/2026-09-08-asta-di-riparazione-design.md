@@ -509,8 +509,12 @@ tutto / metà. «Puntata minima della riparazione», precompilata col minimo
 dell'annata. Sotto ogni coppia, l'esempio **sul prezzo più alto pagato
 nell'annata**, così l'arrotondamento si vede sempre — su un fissato dove tutti i
 prezzi valgono 1, «metà di 1 fa 1» non mostra niente. Il bottone dice cosa
-succede: «Il resoconto attuale resta la versione 1. A gennaio ne farai una
-seconda.»
+succede: «Il resoconto attuale resta la versione 1. Dopo la riparazione ne
+cristallizzerai un’altra, la 2.» I due numeri li porta chi li sa, perché
+un'annata già riaperta e ricristallizzata di versioni ne ha almeno due; e la
+frase non nomina il mese, che l'app non conosce — la stessa decisione che l'ha
+tolto da `PLAYER_GONE_FROM_SERIE_A`; qui resta nel nome del gesto 2, «Apri la
+riparazione di gennaio».
 Conferma → `repair.open`, che nella stessa transazione porta `closed → review`
 **riusando la scrittura di `reopen`** e loggando anche `league.reopen` — due
 implementazioni della stessa transizione farebbero sparire dal registro la riga
@@ -551,11 +555,13 @@ servizio rifiuta comunque — `REPAIR_RULES_LOCKED` → «C’è già 1 svincolo
 non si cambiano più.» / «Ci sono già 3 svincoli: …».
 *Stato vuoto*, in due varianti perché le due condizioni sono indipendenti — la
 proposta del listone può essere vuota mentre degli svincoli a mano esistono già.
-Con zero svincoli: «Nessun giocatore in rosa è fuori dal listone. Se il listone di
-gennaio non è ancora importato, annulla la riparazione, importalo e riaprila.»
-Con almeno uno: «Nessun giocatore in rosa è fuori dal listone. Il listone di
-gennaio si importa prima di aprire la riparazione, e adesso la finestra non si
-annulla più.»
+Con zero svincoli: «Nessun giocatore in rosa è fuori dal listone. Se il listone
+nuovo non è ancora importato, annulla la riparazione, importalo e riaprila.»
+Con almeno uno, la sola prima frase: «Nessun giocatore in rosa è fuori dal
+listone.» Il consiglio sta solo dove si può seguire — dal primo svincolo la
+riparazione non si annulla più — e questa variante compare sulla strada normale,
+appena si svincolano tutti i giocatori che il listone proponeva: lì un
+avvertimento su un import mancato parlerebbe proprio quando il listone c'era.
 *Rifiuti*: `PLAYER_ALREADY_RELEASED` → «Gambe Grosse l’ha già svincolato.», col
 soggetto perché la lavagna mostra tutte le rose insieme ·
 `REPAIR_RELEASES_CLOSED` → «Gli svincoli sono chiusi: adesso si compra.»
