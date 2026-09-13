@@ -446,9 +446,9 @@ E' da qui che la conversazione del 5 settembre era partita, ed e' l'unica parte 
 
 ### I cinque ostacoli, come sono risultati
 
-Erano previsioni scritte il 5 settembre 2026, prima di aprire il codice. Verificate una per una durante la progettazione dell'8 settembre: **due si sono smontati, tre erano veri e più grandi di come erano scritti**, e ne sono usciti **tre che nell'elenco non c'erano** e che sono costati di più.
+Erano cinque punti del codice, scritti il 5 settembre 2026 con le loro citazioni — nel §7 di `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`, fra le sei cose lasciate aperte per le due fasi — e riverificati il 6 e poi l'8 settembre, dopo la Fase 9. La progettazione dell'8 settembre ne ha **smontati due**, ne ha trovati **tre veri e più grandi di come erano scritti**, e ne sono usciti **tre che nell'elenco non c'erano** e che sono costati di più.
 
-| Ostacolo previsto | Come è andata |
+| Ostacolo | Come è andata |
 |---|---|
 | Un giocatore non può essere comprato due volte | **Vero, e va bene così.** `idx_purchase_player` resta, e lo svincolo cancella la riga `purchase` per davvero — che è la ragione che il documento 1 scrive fin dal primo giorno: «Un soft delete romperebbe l'indice unico su `(league_id, player_id)` e il giocatore annullato non sarebbe più riacquistabile.» Il problema non era il vincolo, era l'**ordine** delle due scritture |
 | `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **si azzera da solo** a ogni reimport, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
