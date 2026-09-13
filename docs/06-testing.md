@@ -153,6 +153,18 @@ Il terzo punto è quello che è già stato sbagliato una volta: cancellare ruoli
 
 Se in futuro servissero test d'integrazione veri sul livello dati, la strada pulita è uno script separato eseguito sotto Electron, non Vitest. Va tenuto fuori dal ciclo veloce dei test, che deve restare istantaneo per essere usato.
 
+### Un servizio con una finestra e tre fasi
+
+`repair.ts` è il primo servizio con una **macchina a fasi su una riga figlia della lega**: il suo rifiuto dipende dalla fase della finestra oltre che dagli argomenti — la stessa `repair.release` riesce in fase `release` e risponde `REPAIR_RELEASES_CLOSED` in `bidding`. Cambia il modo di provarlo, in quattro punti.
+
+**Il fissato viene prima del gesto.** Non basta una lega: serve un'annata con una versione cristallizzata (o l'invariante 22 non lascia aprire niente), rose piene, e **prezzi a una, due e tre cifre, tutti diversi dentro ogni squadra** — con ogni prezzo a 1 l'arrotondamento di «metà» non è osservabile, e con ogni valore a zero non lo è la larghezza delle colonne; tutti diversi sull'intera lega non si può, col budget. È la trappola del fissato in cui ogni valore è zero, applicata due volte. Lo semina `npm run fixture:riparazione`, che scrive una copia di `userData` — con `--dest` in una cartella propria, perché il predefinito cancella quella che trova — e stampa la riga di lancio: `run.sh dev` non la vede, perché non prende `--user-data-dir`.
+
+**Ogni prova va eseguita nei due versi, e il verso che conta è quello rotto.** Un harness che stampa i numeri giusti li stamperebbe identici col codice rotto: l'invariante 34 si prova **togliendo** da `readSeriesPurchases` la seconda lettura, quella sugli svincoli, e guardando sparire il prezzo dell'annata, non guardandolo comparire.
+
+**Le fasi si attraversano una volta sola.** `release → bidding → done` va solo avanti, come `league.status`: un harness che porta la finestra in `bidding` per guardarla non la riporta indietro. Si lavora su una copia di `userData` — tutti e tre i file, `.db`, `-wal` e `-shm`, o `node:sqlite` risponde `database disk image is malformed` — e la copia va messa in `<dir> (dev)`, perché il main fa `app.setPath('userData', … + ' (dev)')`.
+
+**E `repair.ts` dichiara cosa legge da `ctx` prima di essere provato.** Un servizio chiamato con un contesto finto non fallisce dicendo «mi manca il contesto»: la funzione che non c'è lancia, il servizio converte l'eccezione nel proprio rifiuto, e il messaggio parla d'altro. `repair.ts` legge `ctx.db` e `ctx.instance.uuid`, e nient'altro.
+
 ---
 
 ## 6. Configurazione

@@ -112,7 +112,8 @@ Lega (le sezioni della barra laterale)
  ├─ Piani             (rose simulate)
  ├─ Asta              (schermo intero)
  ├─ Revisione         (a asta finita: correzione libera, poi cristallizzazione)
- └─ Resoconto         (a lega cristallizzata: sola lettura, export)
+ ├─ Resoconto         (a lega cristallizzata: sola lettura, export)
+ └─ Riparazione       (solo per un'annata che ne ha una, in ogni fase: svincoli, asta di riparazione, chiusa)
 
 Dalla scheda della lega, non dalla barra laterale — e solo da due annate in su:
  ├─ Appaiamento          /lega/:id/appaiamento
@@ -356,6 +357,8 @@ Le anomalie **non bloccano**: mentre sposti un giocatore da una squadra all'altr
 
 Cristallizzare produce lo snapshot, porta la lega in `closed` e apre il resoconto.
 
+**Durante la riparazione la tabella si irrigidisce, e in due modi diversi.** Nessuna riga si **toglie**, in nessuna delle due fasi: dentro la finestra un acquisto si toglie svincolando, non cancellando — se `purchase.delete` restasse aperto restituirebbe il 100% dei crediti senza lasciare traccia, cioè due clic per aggirare la politica «metà». E si **corregge** solo quello che è nato dentro la finestra: gli acquisti di agosto aspettano la fine della riparazione, perché correggerne uno mentre l'asta di gennaio è in corso sposterebbe i crediti che quella squadra sta spendendo. Giocatore, prezzo e squadra delle righe di prima sono spenti, e il menu `⋯` della riga dice perché, al posto di «Togli l’acquisto»: mentre gli svincoli sono aperti con due frasi, perché i campi sono spenti e perché la riga non si toglie; mentre si compra con una sola, che dice già che gli acquisti di prima si correggono a riparazione chiusa. **Il piede intanto porta un bottone in più**, «Chiudi la riparazione», e «Cristallizza il resoconto» resta spento finché non è stato premuto.
+
 ### 4.11 Resoconto
 
 La lega cristallizzata, in sola lettura.
@@ -365,6 +368,8 @@ In cima, una barra che dice quale versione stai guardando: `Versione 1 · 5 sett
 Il confronto tra due versioni non entra nella v1. Con un solo autore le versioni si susseguono, non si contraddicono, e l'elenco con data e impronta basta a capire quale sia l'ultima. Il confronto diventa utile quando arriveranno le versioni degli altri partecipanti, ed è per quel momento che il formato dello snapshot è già predisposto.
 
 Sotto: rose finali complete di prezzi, spesa per reparto per squadra, e i numeri che alla fine si guardano sempre. Giocatore più pagato, chi ha speso di più per l'attacco, chi ha chiuso con più crediti in mano.
+
+**Il resoconto di gennaio dice una cosa in più, e la dice in quattro posti.** Ogni squadra ha **tre** numeri invece di due — «spesi 415 · bruciati 23 · in mano 62» — e i tre sommano al budget: il bruciato è quello che lo svincolo si è mangiato, cioè la differenza fra quanto era stato pagato e quanto è tornato indietro. Accanto alla spesa di un reparto, dove uno svincolo ha bruciato qualcosa, compaiono i bruciati di quel reparto. I crediti **recuperati** non sono un quarto numero in fila: non sono un addendo del budget, sono la parte della spesa che si annulla, e stanno nel blocco «svincolati nella riparazione» sotto la rosa, accanto al nome, alla cifra pagata e al marchio di chi non è più in Serie A. In cima compare una quarta statistica che negli altri resoconti non esiste, «più crediti recuperati» — e non esiste nemmeno qui se nessuno ha svincolato nessuno, che il §4.15 dichiara legittimo. Un resoconto senza riparazione resta identico, anche quando è la versione 1 di un'annata riparata dopo.
 
 Due bottoni di export, **Scarica XLSX** e **Scarica JSON**, e uno secondario, **Riapri per modifiche**, che riporta in revisione avvisando che la prossima cristallizzazione creerà la versione successiva.
 
@@ -424,6 +429,28 @@ Due viste distinte, raggiunte dalla scheda della lega, e nessuna delle due esist
 Il terzo confronto non è una vista. **Il prezzo storico** — «in questa lega: 2026-27 → 120 a Gambe Grosse» — compare nel pannello d'asta e nel dettaglio giocatore, ed è il più utile dei tre perché è l'unico che parla *mentre* si sta facendo l'asta. Il quarto — rileggere le rose di un'annata passata — è già gratis: ogni annata chiusa si apre, e il §4.2 ci porta dalla riga della Home.
 
 **I confronti 2 e 3 risolvono un giocatore per `identity_key` attraversando le stagioni**, ed è la funzionalità, non un difetto: è il primo posto dell'app in cui l'attraversamento è voluto. Ovunque altrove una ricerca per chiave esterna deve filtrare anche per stagione.
+
+### 4.15 Riparazione di gennaio
+
+Una sola per annata, e **in due tempi**: prima tutti svincolano, poi si compra. Il confine fra i due è un gesto esplicito, «Chiudi gli svincoli», e non un momento che l'app deduce.
+
+Si apre dal resoconto, con «Apri la riparazione di gennaio», solo su un'annata che ha almeno una versione cristallizzata: la riparazione nasce **da** un resoconto, e alla fine ne produce un altro. Il bottone sta nel piede accanto a «Riapri per modifiche» — o, su un'annata già riaperta, accanto alla frase che lo dice — e quando la finestra esiste già al suo posto c'è «Vai alla riparazione». Il pannello fa tre domande — quanto torna indietro a chi resta in Serie A, quanto a chi non c'è più, e la puntata minima della riparazione — e sotto ogni coppia mostra l'esempio sul prezzo più alto della versione che si sta guardando («esempio · pagato 145 · recupera 73»), perché su un'asta dove tutti hanno pagato 1 «metà di 1 fa 1» non mostra niente.
+
+**Prima il listone.** Il listone di gennaio si importa **prima** di aprire qualunque finestra, e non è una preferenza d'ordine: l'invariante 17 blocca l'import quando una lega **di quella stagione** è in `auction` o in `review`, e aprire una finestra porta l'annata in `review`. Aperta la prima, l'import è chiuso per tutte le annate della stessa stagione.
+
+**Gli svincoli.** Ogni rosa, ogni riga col prezzo pagato e quanto tornerebbe indietro. Per la ragione proposta la cifra la calcola il main con la stessa `refundOf` che poi scriverà; per l'altra voce del commutatore la ricalcola lo schermo con la stessa funzione condivisa: in tutti e due i casi la cifra letta prima di confermare è quella che verrà scritta. Chi il listone di gennaio non ce l'ha più porta il marchio «non è più in Serie A» e nasce con quella ragione già scelta; su ogni riga la ragione è un commutatore a due voci che si oppongono, «resta in Serie A» e «non è più in Serie A», perché **confermare comprende dire di no**. L'intestazione di squadra mette l'etichetta prima della cifra, come il resoconto — il nome, e accanto «svincolati 3 · recuperati 24 · in mano 62» — e con zero svincoli mostra gli stessi campi con lo zero scritto. Una riga svincolata dice «pagato … · recuperati …», e il marchio lo porta solo chi non è più in Serie A. «Annulla» su una riga rimette l'acquisto com'era — stesso uuid, stesso prezzo, stessa sequenza — e vale solo finché gli svincoli sono aperti.
+
+Finché nessuno ha svincolato niente, «Cambia le regole» riapre il pannello — e lì l'esempio usa il prezzo più alto ancora in rosa — e «Annulla la riparazione» rimette l'annata dov'era. Al primo svincolo spariscono tutti e due, e il servizio rifiuta comunque.
+
+Chiusi gli svincoli la schermata resta, senza più gesti: mentre si compra dice «Gli svincoli sono chiusi: adesso si compra.» con «Vai all’asta di riparazione»; a riparazione chiusa dice dove sta l'annata — da cristallizzare o già cristallizzata — e manda alla revisione o al resoconto. La voce «Riparazione» della barra laterale resta anche a riparazione finita.
+
+**L'asta.** Non è una schermata nuova: è la revisione, con lo stesso pannello d'assegnazione e una banda in cima — `Riparazione di gennaio · minimo 1 · 34 giocatori liberi`. Quel conteggio è la sola definizione della popolazione comprabile che si veda, quindi la banda deve dire **quale** insieme conta: chiunque sia in Serie A a gennaio e non sia di nessuno — gli svincolati di stasera, chi era rimasto invenduto ad agosto, e chi è arrivato con un listone successivo. Non «svincolati più arrivi», che è un insieme più piccolo. Scelta una squadra, la banda aggiunge i suoi tre numeri — «Gambe Grosse: svincolati 1 · recuperati 16 · bruciati 15» — anche a zero, letti dallo stato d'asta e non ricalcolati: è la domanda che ci si fa mentre si assegna, con che soldi sta comprando quella squadra. Mentre gli svincoli sono aperti il pannello non c'è, e al suo posto c'è la frase «Gli svincoli sono ancora aperti: chiudili prima di comprare.».
+
+Ogni riga libera dei risultati porta la sua provenienza: «svincolato da Gambe Grosse per 47», «non c’era nel listone precedente», e niente per chi era rimasto invenduto; una riga posseduta porta invece «Già a …». «Precedente» vuol dire dopo il primo listone della stagione, e coincide finché la stagione ne ha due, che è il caso normale; con un terzo import in mezzo, chi è entrato con quello resta marcato. La cifra sulla riga è **informazione, non il pavimento**: il pavimento dipende dalla coppia — solo la squadra che l'aveva paga la cifra intera per riprenderselo — e compare come segnaposto del campo prezzo appena la squadra è scelta. Nel flusso del §5 — prezzo, poi squadra — il campo è già pieno quando la squadra arriva, e il segnaposto lo vede chi compila fuori ordine; chi scrive sotto il pavimento legge comunque il rifiuto. Chi non è in Serie A a gennaio non compare affatto, nemmeno se è ancora in una rosa.
+
+`Ctrl/Cmd+Z` funziona come dice il §5, e solo sugli acquisti nati nella finestra.
+
+**La chiusura.** «Chiudi la riparazione», nel piede della revisione e solo mentre si compra, riporta l'annata a essere una revisione normale — adesso si sistemano le sviste di agosto — e sblocca «Cristallizza il resoconto», che fino a quel momento è spento con accanto «La riparazione è ancora aperta: chiudila prima di cristallizzare.». Chiede conferma in due clic e non con una finestra in mezzo allo schermo, come «Chiudi gli svincoli»: le fasi vanno solo avanti. Da lì l'intestazione della revisione dice «riparazione chiusa».
 
 ---
 
@@ -525,8 +552,23 @@ Ogni riga è un comportamento da implementare, non un suggerimento.
 | Appaiamento a una squadra già antenata di un'altra | Bloccato | "Gambe Grosse discende già da questa squadra: disfa quell’appaiamento prima." |
 | Togliere un'annata dalla lega, con dei fili appesi | Permesso, con conferma che li conta | "L’annata 2026-27 esce da Fanta fotta e si sciolgono 3 appaiamenti fra le sue squadre e quelle delle altre annate. Continuare?" · al singolare "…e si scioglie 1 appaiamento fra le sue squadre e quelle delle altre annate. Continuare?" · a zero "L’annata 2026-27 esce da Fanta fotta. Non c’è niente da sciogliere: le sue squadre non sono appaiate.", senza conferma |
 | Cancellare una lega con più annate e dei fili appesi | Permesso, con conferma che li conta | "Fanta fotta sparisce come lega, le sue 2 annate restano separate e si sciolgono 3 appaiamenti fra le loro squadre. Continuare?" · al singolare "…e si scioglie 1 appaiamento fra le loro squadre. Continuare?" · a zero fili "…le sue 2 annate restano, separate.", senza conferma · a una sola annata dentro la frase non nomina appaiamenti, perché un filo ha due estremità in due annate della stessa lega e con una sola non ne può esistere |
+| Riparazione aperta su un'annata senza resoconto | Bloccata | "Cristallizza il resoconto prima di aprire la riparazione." |
+| Seconda riparazione sulla stessa annata | Bloccata | "Questa annata ha già avuto la sua riparazione." |
+| Annullare la riparazione con degli svincoli fatti | Bloccata | "Ci sono già 3 svincoli: la riparazione non si annulla più." · al singolare "C’è già 1 svincolo: …" |
+| Cambiare le regole dopo il primo svincolo | Bloccata | "C’è già 1 svincolo: le regole non si cambiano più." · al plurale "Ci sono già 3 svincoli: …" |
+| Un passo della riparazione ripetuto, o fatto nella fase sbagliata | Bloccato | "La riparazione è già andata avanti: questo passo non si rifà." |
+| Stesso giocatore svincolato due volte | Bloccata | "Gambe Grosse l’ha già svincolato." |
+| Svincolare a svincoli chiusi | Bloccata | "Gli svincoli sono chiusi: adesso si compra." |
+| Comprare mentre gli svincoli sono aperti | Bloccato, e il pannello non c'è affatto | "Gli svincoli sono ancora aperti: chiudili prima di comprare." |
+| Riprendersi il proprio svincolato sotto la cifra pagata | Bloccata | "Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra" |
+| Comprare chi non è più in Serie A | Bloccato, e non compare nemmeno nei risultati | "Non è più in Serie A: durante la riparazione non si compra." |
+| Togliere un acquisto durante la riparazione | Bloccato, con la via che esiste | in `release`: "Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando." · in `bidding`: "Durante la riparazione un acquisto non si cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a riparazione chiusa." |
+| Correggere un acquisto di agosto durante la riparazione | Bloccata, e prezzo e squadra sono spenti | "Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa." |
+| `Ctrl/Cmd+Z` nell'asta di riparazione senza acquisti nati lì | Bloccato | "Non c’è nessun acquisto della riparazione da annullare: quelli di prima si correggono a riparazione chiusa." |
+| Cristallizzare a riparazione aperta | Bloccata, e il bottone è spento con la ragione accanto | "La riparazione è ancora aperta: chiudila prima di cristallizzare." |
+| Import del listone con un'altra annata della stessa stagione in riparazione | Bloccato, e nomina una lega che può non essere quella | "Fanta fotta è in revisione su questa stagione. Aggiorna il listone quando il resoconto è cristallizzato." |
 
-Sull'ultima riga della tabella vale la pena essere espliciti: ogni acquisto è una transazione singola committata subito. Non esiste uno stato "in corso" da perdere, quindi non serve nessun salvataggio automatico e nessun recupero sessione.
+Sulla riga «App chiusa a metà asta» vale la pena essere espliciti: ogni acquisto è una transazione singola committata subito. Non esiste uno stato "in corso" da perdere, quindi non serve nessun salvataggio automatico e nessun recupero sessione.
 
 ---
 
@@ -548,6 +590,8 @@ Un'app usata una sera all'anno passa molto tempo vuota. Ogni schermata vuota dic
 | Confronto, spesa per reparto senza appaiamenti | "Nessuna squadra è appaiata. Appaia le squadre per vedere chi ha speso cosa da un anno all’altro." |
 | Confronto, nessun giocatore ricomprato | "Nessun giocatore è stato comprato in più di un’annata. Il confronto si riempie da sé man mano che le aste si ripetono." |
 | Confronto, annata fuori da una lega | "Questa annata non fa parte di nessuna lega." con un link «Apri l’annata» che torna alla sua scheda |
+| Svincoli, nessuno fuori dal listone e nessuno svincolo fatto | "Nessun giocatore in rosa è fuori dal listone. Se il listone nuovo non è ancora importato, annulla la riparazione, importalo e riaprila." |
+| Svincoli, nessuno fuori dal listone e almeno uno svincolo fatto | "Nessun giocatore in rosa è fuori dal listone." |
 
 Le due righe della lega non portano il numero perché ce l'ha già l'intestazione sopra di loro, che conta fino a uno e a zero: «nessuna annata», «1 annata», «3 annate». Ripeterlo nella riga sotto sarebbe una balbuzie. E la seconda delle due non è uno stato *vuoto* — un'annata c'è: è il secondo termine del confronto che manca, e sono due cose diverse da dire.
 

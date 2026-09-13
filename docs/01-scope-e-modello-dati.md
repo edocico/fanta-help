@@ -128,7 +128,7 @@ La corrispondenza si risolve **offline**, nello script che genera il dataset, e 
 
 **SerieATeam** — le 20 squadre. Entità separata perché serve filtrare per squadra.
 
-**Player** — il calciatore in una stagione: ruolo Classic, quotazioni, FVM, rigorista designato. Non contiene statistiche, che sono storiche e coprono più stagioni.
+**Player** — il calciatore in una stagione: ruolo Classic, quotazioni, FVM, rigorista designato. Non contiene statistiche, che sono storiche e coprono più stagioni. `arrived_at` è la data in cui la riga è entrata nel listone della stagione: `0` per le righe che c'erano prima della `0005`, il momento dell'import per chi entra dopo — compreso chi rientra dopo essere uscito, che un ciclo a parte ristampa in ognuno dei tre servizi d'import. «Nuovo» è chi ha una data **più alta del minimo della stagione**, non chi ha una data diversa da zero: una stagione nata dopo la migrazione parte tutta dall'istante del suo primo import. Vuol dire «entrato dopo il listone fondatore», che coincide con «non c'era nel listone precedente» finché la stagione ne ha due; con un terzo import in mezzo, chi è entrato con quello resta marcato. E **non sta nell'oggetto `columns`** di `listone-import.ts` e `dataset-import.ts`, che è insieme i valori da inserire e il `set` dell'upsert: messa lì si riscriverebbe a ogni reimport e «nuovo» diventerebbe «tutti».
 
 **PlayerMantraRole** — separata perché nel Mantra un giocatore ha da uno a tre ruoli (`Dc;Ds`, `E;W`, `T;A`). In una stringa non si potrebbe filtrare con un indice. `position` conserva l'ordine del listone, che indica la preferenza.
 
@@ -151,6 +151,10 @@ Nota su Mantra: la composizione della rosa resta governata dai ruoli Classic, ch
 **TeamLineage** — il filo fra una squadra e la stessa squadra dell'anno prima. È una tabella e non una colonna su `fanta_team`, perché l'invariante 13 vieta le scritture su `fanta_team` a lega cristallizzata e l'appaiamento si deve poter fare **anche ad asta finita**: con una tabella sua le due cose convivono e la 13 resta vera parola per parola. `carried_from_team_id` può puntare a una qualsiasi annata precedente della stessa lega, non solo a quella immediatamente prima — una squadra che si ritira e più tardi rientra si aggancia al suo ultimo anno.
 
 **Purchase** — chi ha comprato chi, a quanto, in che slot. `sequence` dà l'ordine per l'undo.
+
+**RepairWindow** — l'asta di riparazione di gennaio, come riga figlia dell'annata: la fase in cui si trova, da quale stato è stata aperta, la puntata minima della riparazione e le due politiche di rimborso. Ce n'è **al più una per annata** (invariante 21), e la sua riga **non sparisce** quando la riparazione finisce: la fase diventa `done` e resta lì, che è ciò che rende il resoconto di gennaio rileggibile. Non è un sesto valore di `league.status`: la finestra vive dentro `review`, che è già scrivibile, e allargare il CHECK di quella colonna avrebbe voluto dire un rebuild di tabella — misurato, `DROP TABLE league` con sette tabelle svuotate in cascata e `migrate: ok` in uscita.
+
+**PlayerRelease** — uno svincolo, con **congelato dentro** tutto quello che serve a disfarlo: uuid, sequenza, prezzo, data d'acquisto, ruolo di slot e la ragione confermata. Non è una `purchase` con una data di fine: la riga `purchase` viene cancellata per davvero, perché l'indice unico su `(league_id, player_id)` è quello che rende il riacquisto possibile. È anche il motivo per cui i sei campi sono copiati e non riletti: `player.role_classic` lo riscrive il listone di gennaio, `player.delisted_at` si azzera al reimport successivo, e uno svincolo riletto a marzo direbbe che si è liberato uno slot diverso da quello che si è liberato.
 
 **AuctionLog** — registro append-only. Serve alla cronologia. Non è la sorgente di verità: quella resta `purchase`.
 
@@ -247,6 +251,7 @@ CREATE TABLE player (
   penalty_taker        INTEGER NOT NULL DEFAULT 0,
   penalty_taker_source TEXT CHECK (penalty_taker_source IN ('derived','manual')),
   delisted_at          INTEGER,              -- sparito da un listone successivo
+  arrived_at           INTEGER NOT NULL DEFAULT 0,   -- data d'ingresso nel listone; 0 prima della 0005
   UNIQUE (season_id, source_id)
 );
 
@@ -438,6 +443,51 @@ CREATE UNIQUE INDEX idx_purchase_player ON purchase (league_id, player_id);
 CREATE INDEX idx_purchase_team          ON purchase (fanta_team_id);
 CREATE INDEX idx_purchase_sequence      ON purchase (league_id, sequence);
 
+CREATE TABLE repair_window (
+  id                       INTEGER PRIMARY KEY,
+  uuid                     TEXT NOT NULL UNIQUE,
+  league_id                INTEGER NOT NULL REFERENCES league(id) ON DELETE CASCADE,
+  phase                    TEXT NOT NULL DEFAULT 'release'
+                             CHECK (phase IN ('release','bidding','done')),
+  opened_from              TEXT NOT NULL CHECK (opened_from IN ('closed','review')),
+  base_version             INTEGER NOT NULL,
+  base_sequence            INTEGER NOT NULL,
+  min_bid                  INTEGER NOT NULL CHECK (min_bid >= 1),
+  refund_still_in_serie_a  TEXT NOT NULL CHECK (refund_still_in_serie_a IN ('all','half')),
+  refund_gone_from_serie_a TEXT NOT NULL CHECK (refund_gone_from_serie_a IN ('all','half')),
+  opened_at                INTEGER NOT NULL,
+  releases_closed_at       INTEGER,
+  closed_at                INTEGER,
+  CHECK (
+       (phase = 'release' AND releases_closed_at IS NULL     AND closed_at IS NULL)
+    OR (phase = 'bidding' AND releases_closed_at IS NOT NULL AND closed_at IS NULL)
+    OR (phase = 'done'    AND releases_closed_at IS NOT NULL AND closed_at IS NOT NULL)
+  )
+);
+
+-- un'annata ha al più una finestra: invariante 21
+CREATE UNIQUE INDEX idx_repair_league ON repair_window (league_id);
+
+CREATE TABLE player_release (
+  id            INTEGER PRIMARY KEY,
+  uuid          TEXT NOT NULL UNIQUE,
+  window_id     INTEGER NOT NULL REFERENCES repair_window(id) ON DELETE CASCADE,
+  fanta_team_id INTEGER NOT NULL REFERENCES fanta_team(id) ON DELETE CASCADE,
+  player_id     INTEGER NOT NULL REFERENCES player(id),
+  purchase_uuid TEXT NOT NULL,
+  price_paid    INTEGER NOT NULL CHECK (price_paid >= 0),
+  refund        INTEGER NOT NULL CHECK (refund >= 0 AND refund <= price_paid),
+  slot_role     TEXT NOT NULL CHECK (slot_role IN ('P','D','C','A')),
+  reason        TEXT NOT NULL CHECK (reason IN ('still_in_serie_a','gone_from_serie_a')),
+  sequence      INTEGER NOT NULL,
+  bought_at     INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+
+-- un giocatore si svincola al più una volta per finestra: invariante 26
+CREATE UNIQUE INDEX idx_release_player ON player_release (window_id, player_id);
+CREATE INDEX idx_release_team ON player_release (fanta_team_id);
+
 CREATE TABLE auction_log (
   id         INTEGER PRIMARY KEY,
   league_id  INTEGER NOT NULL REFERENCES league(id) ON DELETE CASCADE,
@@ -496,6 +546,8 @@ CREATE TABLE plan_item (
 
 **Quello che questo schema non può dire.** Che l'antenata di una squadra appartenga a un'annata *precedente della stessa lega*: sarebbe una sottoquery dentro un `CHECK`, e SQLite non le ammette. Lo impone il servizio, dentro la transazione — è l'invariante 19.
 
+**I primi due CHECK che legano due colonne della stessa riga.** Prima della `0005` ogni CHECK dello schema ne guardava una sola. L'ultimo di `repair_window` lega fase e timbri, e `player_release.refund <= price_paid` vieta di inventare crediti. Sono immediati e non differibili: fase e timbro devono viaggiare nello **stesso** `UPDATE`, o la transazione muore a metà. E il secondo è una rete, non la regola — la regola è `refundOf`, e un rifiuto che passasse dal CHECK arriverebbe al renderer come `UNKNOWN`.
+
 ### Due trappole nello schema
 
 **Il riordino delle squadre.** `UNIQUE (league_id, order_index)` è immediato in SQLite, non differibile. Scambiare due squadre con due `UPDATE` successivi fallisce sul primo. Il servizio deve riscrivere tutti gli indici in una transazione passando per valori temporanei negativi. Va scritto, altrimenti si "risolve" togliendo il vincolo.
@@ -528,8 +580,23 @@ Regole che il livello dati deve garantire, non l'interfaccia. Implementate nei s
 18. Una lega ha **al più un'annata per stagione**. *(indice unico `idx_series_season`)*
 19. **L'antenata di una squadra appartiene a un'annata precedente, della stessa lega.** Nulla nello schema può esprimerlo, quindi lo impone il servizio dentro la transazione — e va **rivalidata anche da `series.detach` e `series.delete`**, che possono renderla falsa a posteriori su righe già scritte, staccando dalla lega l'annata a cui i fili puntavano. I due gesti sciolgono i fili rimasti orfani nella stessa transazione, e li contano nella conferma.
 20. Una squadra ha al più **una** antenata *(chiave primaria di `team_lineage`)* ed è antenata di al più **una** squadra *(indice `idx_lineage_ancestor`)*.
+21. Un'annata ha **al più una finestra di riparazione**, e una finestra appartiene a un'annata sola. *(indice unico `idx_repair_league`, più la guardia gemella in `repair.open`)*
+22. La finestra si apre solo su un'annata con **almeno una versione cristallizzata**, e solo da `closed` o `review`; aprendola da `closed` la riporta in `review` nella stessa transazione, riusando la scrittura di `snapshot.reopen`.
+23. Le fasi vanno **solo avanti**: `release → bidding → done`. Lo dicono `REPAIR_TRANSITIONS` e `canRepairStep` in `domain.ts`, gemelle di `LEAGUE_TRANSITIONS`; la coerenza fra fase e timbri la ridice il CHECK, che però non vede la riga di prima.
+24. Una finestra **si annulla solo in fase `release` e con zero svincoli**, e allora rimette lo stato da cui era stata aperta. Funziona perché in `release` non si scrive nient'altro: con zero svincoli l'annata è identica all'istante dell'apertura.
+25. **In fase `release` non si compra e non si corregge. In fase `bidding` non si svincola**, `purchase.delete` resta rifiutato, e `purchase.update` vale solo su un acquisto nato dentro la finestra. Una finestra `done` non vieta niente.
+26. Uno svincolo cancella la riga `purchase` e ne **congela** prezzo, ruolo di slot, sequenza, uuid, data d'acquisto e ragione, in una transazione sola. Un giocatore si svincola al più una volta per finestra.
+27. **Il rimborso lo calcola il servizio** con la politica in vigore, non lo porta la richiesta, e non si ricalcola mai. Le due politiche e il minimo si cambiano solo finché non c'è nessuno svincolo **e** la fase è `release`.
+28. I crediti residui di una rosa hanno **una sola implementazione**, `creditsOf`, ed è `budget − spesi − bruciati`. `snapshotReport` scala il residuo un acquisto e uno svincolo per volta, e `planTotals` risponde a un'altra domanda: entrambi lo dicono in un commento accanto al conto.
+29. **Nella finestra si compra chi è in Serie A a gennaio e non è di nessuno.** «In Serie A» è la **ragione confermata** dove esiste, e `player.delisted_at IS NULL` altrove: la conferma vince in tutti e due i versi. La parte pura è `inSerieAInRepair` in `domain.ts`.
+30. Il pavimento del prezzo ha **una sola implementazione**, `bidBounds`, e dipende dalla **coppia** (giocatore × squadra): chi svincola paga la cifra intera per riprendersi il suo, chiunque altro il minimo della finestra.
+31. In fase `bidding` le invarianti di merito **tornano bloccanti**, e la severità la calcola il main una volta sola e la spedisce dentro `auction.state`.
+32. `snapshot.create` è **rifiutato finché la finestra non è `done`**.
+33. L'impronta di uno snapshot copre **anche gli svincoli**, e un'annata senza finestra produce l'impronta di prima **carattere per carattere**: la quarta chiave è omessa, non messa a `null`.
+34. Il prezzo pagato per un giocatore in un'annata **non si perde quando lo si svincola**: la storia dei prezzi legge acquisti **∪** svincoli.
+35. In fase `bidding` `auction.undo` è ammesso, e toglie **solo** l'ultimo acquisto nato dentro la finestra — cercato sulla `sequence` maggiore di `base_sequence`, non sul tempo. Fuori dalla finestra resta rifiutato com'è oggi.
 
-La 13 nomina tre tabelle e non ne sottintende altre: `target` e `plan` restano scrivibili anche a lega cristallizzata. Non è una svista — obiettivi e piani sono gli appunti di chi si preparava, non il risultato, e lo snapshot del §7 contiene soltanto `league`, `teams` e `purchases`, quindi modificarli non può contraddire nessun resoconto firmato.
+La 13 nomina tre tabelle e non ne sottintende altre: `target` e `plan` restano scrivibili anche a lega cristallizzata. Non è una svista — obiettivi e piani sono gli appunti di chi si preparava, non il risultato, e lo snapshot del §7 contiene soltanto `league`, `teams`, `purchases` e, dopo una riparazione, `repair`, quindi modificarli non può contraddire nessun resoconto firmato.
 
 **La 17 diceva di più di quello che intendeva, e per questo non funzionava.**
 Comprendeva `closed` e non filtrava per stagione, quindi dalla prima asta chiusa
@@ -545,6 +612,10 @@ non tocca. Restringerla non l'ha indebolita, l'ha riportata a ciò che dichiara.
 La 10 è quella che si dimentica sempre e che rompe il database a metà mercato. La 11 è quella che rende usabile la revisione: un'app che rifiuta la scrittura mentre stai correggendo un errore ti costringe a correggerlo altrove.
 
 **La 19 è l'unica delle tre che vive nel codice, ed è quindi l'unica che può tacere.** Il guardrail di casa la manderebbe tutta in `domain.ts`, ma il suo termine di paragone è una riga del database — a quale annata appartiene questa squadra. È spezzata in due: la parte pura, «date due annate con la loro lega e la loro stagione, questo aggancio è lecito?», è `canCarryFrom` in `src/shared/domain.ts` e si prova con Vitest; la lettura che la alimenta resta nel servizio e si prova con `/prova-servizio`, nei due versi. La 18 e la 20 sono indici, e un indice non è provabile da Vitest: si provano allo stesso modo, verificando che il servizio converta il `UNIQUE constraint failed` nel **proprio** rifiuto — uno che sfugge arriva al renderer come `UNKNOWN`.
+
+**La 29 è una correzione, non un'aggiunta.** Prima di lei l'unica cosa che decideva chi si può comprare era `delisted_at`, e su quello la conferma dell'utente avrebbe spostato i **crediti** e non la **disponibilità**. Il divieto che presupponeva non esisteva affatto: misurato il 5 settembre 2026 sul database di sviluppo, un giocatore marcato `delisted_at` è stato comprato il giorno dopo, perché `assign` non filtrava quella colonna da nessuna parte — mentre due commenti del confine dichiaravano il contrario.
+
+**La 28 e la 30 sono la stessa forma di regola, e per lo stesso motivo.** Sono aritmetica su crediti e slot, quindi funzioni pure in `domain.ts` provate con Vitest e chiamate dal servizio dentro la transazione. `bidBounds` la chiama anche il pannello, per spegnere il bottone; `creditsOf` no, perché il pannello legge i crediti che `auction.state` ha già calcolato. Il §8 della spec lo dice al negativo: senza il minimo della finestra spedito dentro `auction.state`, la board stamperebbe una puntata massima che il servizio rifiuta.
 
 ---
 
@@ -589,7 +660,7 @@ Il contratto che dovrà reggere la riconciliazione futura.
 ```json
 {
   "format": "fanta-help/league-snapshot",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "producedBy": {
     "instanceUuid": "9f2c…",
     "label": "PC di Edoardo",
@@ -631,11 +702,11 @@ Il contratto che dovrà reggere la riconciliazione futura.
 
 **Il nome del giocatore è denormalizzato apposta.** `playerIdentityKey` basterebbe per un'app con lo stesso dataset, ma il file deve restare leggibile da chi lo apre senza avere il listone, e reggere se il listone nel frattempo è cambiato.
 
-**`createdAt` è in millisecondi**, come ogni `created_at` e `updated_at` dello schema. L'unità va detta perché il file la congela: `formatVersion` non cambia per un'aggiunta, ma un lettore che la sbaglia di mille legge il 1970 e non se ne accorge, perché una data assurda in un campo che nessuno guarda non rompe niente. Un secondo formato di tempo solo qui sarebbe la conversione che si ricorda scrivendo e si dimentica leggendo.
+**`createdAt` è in millisecondi**, come ogni `created_at` e `updated_at` dello schema. L'unità va detta perché il file la congela: `formatVersion` non cambia per un'aggiunta — con l'eccezione di `repair`, detta sotto — ma un lettore che la sbaglia di mille legge il 1970 e non se ne accorge, perché una data assurda in un campo che nessuno guarda non rompe niente. Un secondo formato di tempo solo qui sarebbe la conversione che si ricorda scrivendo e si dimentica leggendo.
 
 **Niente id numerici, solo UUID.** Un id locale in un file di scambio sembra funzionare finché non si importa su una macchina dove quel numero è già occupato.
 
-**`contentHash` copre solo `league`, `teams` e `purchases`**, non i metadati di produzione. Così due istanze che hanno registrato la stessa asta producono lo stesso hash anche se firmato da persone diverse, e il confronto si riduce a un uguale o diverso.
+**`contentHash` copre `league`, `teams`, `purchases` e — da gennaio — `repair`**, non i metadati di produzione. La quarta chiave è **omessa** e non messa a `null` per un'annata senza riparazione, così un file di settembre produce l'impronta di prima carattere per carattere; una finestra con zero svincoli scrive invece `releases: []`, che è un'impronta diversa e un caso legittimo. `formatVersion` sale a **2** per questa aggiunta, contro la regola generale, e il motivo è che `snapshotFile` non è `.strict()`: senza il salto un'app vecchia accetterebbe un file di gennaio, ne butterebbe via `repair` in silenzio e gli riappiccicherebbe accanto l'impronta originale, che a quel punto non descrive più il suo contenuto. Così due istanze che hanno registrato la stessa asta producono lo stesso hash anche se firmato da persone diverse, e il confronto si riduce a un uguale o diverso.
 
 Nessuna firma crittografica in v1. Un hash dice se il contenuto è cambiato, non chi l'ha prodotto, e per un gruppo di amici basta.
 
