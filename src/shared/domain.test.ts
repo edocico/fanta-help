@@ -3075,7 +3075,7 @@ describe('orderSeriesRows', () => {
  * I valori d'oro sono quelli della risposta 4 dell'utente: 47 → 24, 45 → 23, 1 → 1, 0 → 0. I primi
  * due sono quelli che l'utente ha nominato per decidere l'arrotondamento, e sono dispari apposta:
  * su un prezzo pari le tre funzioni di arrotondamento coincidono e non provano niente. Lo 0 non è
- * inventato — `purchase_price` è `>= 0` (`schema.ts:407`, DDL riga 211) e la spec §8 ricorda che la
+ * inventato — `purchase_price` è `>= 0` (in `schema.ts`, DDL riga 211) e la spec §8 ricorda che la
  * revisione ammette un acquisto a zero — ma va detto per intero: **oggi nessuna riga vale 0**, e
  * questo è un caso legale mai visto, non un caso misurato.
  */

@@ -1055,10 +1055,11 @@ const releasableRow = z.object({
  * One release already made: the frozen row, not a join back to the player.
  *
  * `slotRole` and `reason` come from `player_release` and never from `player`,
- * and that is the whole point of the table — the January listone rewrites
- * `role_classic` and clears `delisted_at` on every reimport, in the upsert of
- * `importListone`. `pricePaid` has nowhere else left to come from: the purchase
- * row was deleted.
+ * and that is the whole point of the table — a later listone rewrites
+ * `role_classic` of every player it carries, and `delisted_at` moves with it:
+ * set when the player drops out, back to `null` only if he comes back, through
+ * the `columns` of the upsert in `importListone`. `pricePaid` has nowhere else
+ * left to come from: the purchase row was deleted.
  *
  * `playerName` is the one field read live, because a name is what a person
  * recognises and `player.name` is not rewritten into something else — the upsert
@@ -1080,9 +1081,10 @@ const releasedRow = z.object({
  * One team on the release board: what it can still let go, what it has let go,
  * and the three numbers its header prints.
  *
- * The header of §6 gesture 5 is "Gambe Grosse · svincolati 3 · recuperati 24 · in
- * mano 62", with the label before the figure so no word has to agree with a
- * number, and with the zeroes spelled out rather than the row disappearing.
+ * The header of §6 gesture 5 is the team name and, beside it, "svincolati 3 ·
+ * recuperati 24 · in mano 62", with the label before the figure so no word has
+ * to agree with a number, and with the zeroes spelled out rather than the row
+ * disappearing.
  * `releasedCount` is `released.length` and travels anyway, beside `refunded` and
  * `credits`, which the renderer could not compute at all: `credits` needs the
  * league budget, and the budget is not on this board.

@@ -79,9 +79,19 @@ import { player, playerMantraRole, playerSeasonStat, season, serieATeam } from '
  *
  * That constraint is the whole reason this file is separate from register.ts:
  * coverage.test.ts imports this map to compare it with the contracts, and Vitest
- * runs on plain Node. One `electron` import here — even a transitive one through
- * db/client — and the test dies with NODE_MODULE_VERSION mismatch. Everything
- * the handlers need arrives through the context instead.
+ * runs on plain Node. Everything the handlers need arrives through the context
+ * instead.
+ *
+ * Nothing enforces it, though. Measured on a copy of this file: a bare
+ * `import 'electron'` here, and an import of `../db/client` — which imports
+ * `electron` and better-sqlite3 — both leave coverage.test.ts green, 11 out of
+ * 11, because on Node `app` is just `undefined` and better-sqlite3 loads its
+ * native binary only at `new Database()`. The test dies only when something runs
+ * at module load: `app.getName()` at the top level fails with a `TypeError`
+ * about reading `getName`, which does not name the import. And
+ * `.claude/hooks/boundaries.sh` has no branch for `src/main/`. The context is
+ * the way in because it is the rule, not because a test would catch the other
+ * way.
  *
  * `Db` is imported as a type only, so it is erased and drags nothing in.
  */
@@ -223,8 +233,9 @@ export const handlers: HandlerMap = {
   /* ------------------------------------------------ la lega pluriennale */
   // Nessuna logica qui: le sei funzioni ricevono `db` e basta, e le invarianti
   // 18 e 19 stanno dentro di loro — regola 2. Il servizio non importa
-  // `electron`, che è la condizione perché questo file resti caricabile da
-  // `coverage.test.ts` sotto Node puro.
+  // `electron`, e nessuno lo fa rispettare: `coverage.test.ts` resta verde anche
+  // con l'import, e muore solo se qualcosa gira al caricamento del modulo (vedi
+  // il commento in cima al file). La via resta la porta in `HandlerContext`.
   'series.list': (_input, ctx) => listSeries(ctx.db),
   'series.create': (input, ctx) => createSeries(input, ctx.db),
   'series.rename': (input, ctx) => renameSeries(input, ctx.db),
@@ -313,10 +324,11 @@ export const handlers: HandlerMap = {
   /* --------------------------------------- l'asta di riparazione, Fase 10 */
   // Come per le leghe pluriennali: qui non c'è nessuna logica, le invarianti 21,
   // 22, 23, 24 e 27 stanno dentro le sei funzioni — regola 2. `repair.ts` legge
-  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`: è la
-  // condizione perché questo file resti caricabile da `coverage.test.ts` sotto
-  // Node puro, e `boundaries.sh` non ha nessun ramo per `src/main/services/*`
-  // che la faccia rispettare mentre scrivi.
+  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Nessuno
+  // lo fa rispettare: `coverage.test.ts` resta verde anche con l'import, salvo
+  // codice eseguito al caricamento del modulo (vedi il commento in cima al
+  // file), e `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La via
+  // resta la porta iniettata in `HandlerContext`.
   'repair.open': (input, ctx) => openWindow(input, ctx.db, ctx.instance.uuid),
   'repair.get': (input, ctx) => getWindow(ctx.db, input.leagueId),
   'repair.update': (input, ctx) => updateWindow(input, ctx.db, ctx.instance.uuid),

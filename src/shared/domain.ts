@@ -2444,10 +2444,11 @@ export type RefundPolicy = (typeof REFUND_POLICIES)[number]
  * it.
  *
  * The listone proposes and the user confirms (answer 3), and the confirmation is
- * what survives: `player.delisted_at` is reset to `null` by the next import —
- * it sits inside the `columns` object that is both the values and the
- * `onConflictDoUpdate` set — so a reason re-read from there in March would
- * quietly become the opposite of what was decided in January.
+ * what survives: `player.delisted_at` moves with every later listone — set when
+ * the player drops out of one, and back to `null` only when one carries him
+ * again, which is what sitting inside the `columns` object, both the values and
+ * the `onConflictDoUpdate` set, does — so a reason re-read from there in March
+ * could quietly become the opposite of what was decided in January.
  */
 export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const
 export type ReleaseReason = (typeof RELEASE_REASONS)[number]
@@ -2471,7 +2472,7 @@ export type RepairPhase = (typeof REPAIR_PHASES)[number]
  *
  * `Math.ceil` would answer the same on every input this function can be given,
  * and that is not an accident waiting to be fixed. `price_paid` is `>= 0`
- * (`purchase_price` in `schema.ts:407`), the only fraction `x / 2` can carry is
+ * (`purchase_price` in `schema.ts`), the only fraction `x / 2` can carry is
  * exactly .5, and JavaScript rounds .5 away from zero — so over the whole domain
  * the two are the same function (checked over 0..100000: zero disagreements).
  * `Math.round` is what is written because "al più vicino" is the sentence of

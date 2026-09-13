@@ -517,9 +517,11 @@ export const repairWindow = sqliteTable(
  * back in March would claim it freed a slot it never freed.
  *
  * `reason` is the user's confirmation and is never re-read from the listone.
- * `player.delisted_at` resets itself on the next import — it sits inside the
- * `columns` object that is both the insert and the `set` of the upsert — so it
- * cannot be the memory of anything.
+ * `player.delisted_at` moves with every later listone: it is set when the player
+ * drops out, and back to `null` only when a listone carries him again — it sits
+ * inside the `columns` object that is both the insert and the `set` of the
+ * upsert, and that object only touches the rows of the file — so it cannot be
+ * the memory of anything.
  *
  * `player_release_refund` is a net and not the rule. The rule is `refundOf`; a
  * refusal arriving from here would reach the renderer as UNKNOWN.

@@ -202,8 +202,9 @@ function Released({
       <span className="min-w-0 flex-1 truncate">{row.playerName}</span>
       {/*
         The **confirmed** reason, the one frozen into the release row, never
-        re-read from the listone: `delisted_at` is cleared on the next import,
-        this is not. Spec §4. And only one of the two reasons carries a mark,
+        re-read from the listone: `delisted_at` moves with every later listone
+        — set when the player drops out, back to null only if he comes back —
+        and this does not. Spec §4. And only one of the two reasons carries a mark,
         spec §10: `still_in_serie_a` is "svincolato (nessun marchio)". Nothing is
         lost — the row already reads as released: `recuperati` instead of
         `recupera`, no toggle, `Annulla` instead of `Svincola`.

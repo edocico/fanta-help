@@ -80,8 +80,9 @@ export const snapshotPurchase = z.object({
  * acquisto è stato annullato — sono contenuto, non un timbro: nominano una riga
  * che dal database è sparita, e senza di loro l'annullamento di uno svincolo non
  * potrebbe più essere l'inverso esatto dell'acquisto che ha cancellato.
- * `reason` perché è la conferma dell'utente, e `player.delisted_at` si azzera al
- * prossimo import del listone, quindi non è la memoria di niente.
+ * `reason` perché è la conferma dell'utente, e `player.delisted_at` si muove coi
+ * listoni successivi — si accende quando il giocatore esce, torna a `null` solo
+ * se rientra — quindi non è la memoria di niente.
  *
  * Il nome del giocatore è denormalizzato come negli acquisti, e per lo stesso
  * motivo del §7: il file deve restare leggibile da chi lo apre senza avere il
