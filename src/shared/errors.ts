@@ -1178,8 +1178,8 @@ export const notices = {
    * La riga sotto le tre domande del dialogo che apre la riparazione, spec §6
    * gesto 3: «Il bottone dice cosa succede».
    *
-   * **Non è la frase della spec parola per parola, ed è una correzione voluta.**
-   * La spec scrive «Il resoconto attuale resta la versione 1. A gennaio ne farai
+   * **Corregge la prima stesura della spec, che ora dice questa.** Quella
+   * scriveva «Il resoconto attuale resta la versione 1. A gennaio ne farai
    * una seconda.», che è vero sull'annata che la spec aveva in mente — una sola
    * versione cristallizzata — e falso su qualunque annata già riaperta e
    * ricristallizzata, che di versioni ne ha almeno due. Il caso non è di scuola:
