@@ -5476,10 +5476,11 @@ ragione vengono copiati nella riga di svincolo nella stessa transazione che canc
 
 **File:**
 - Modifica: `src/main/services/repair.ts` — in fondo al file che il Task 5 ha creato: le tre
-  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, e le funzioni private: la guardia
-  `requireReleasePhase`, due aiutanti (`policyFor`, `roleOrder`) e `windowFor`, se il Passo 1
-  la fa scrivere. Col `requireWindow` del Task 5, che torna `WindowRow`, la fa scrivere
-  sempre: nel codice eseguito le private sono quattro
+  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, e quattro funzioni private:
+  `windowFor`, che traduce nel DTO la `WindowRow` del `requireWindow` del Task 5, la guardia
+  `requireReleasePhase` e due aiutanti (`policyFor`, `roleOrder`). All'esecuzione del Task 6
+  (`de361a9`, `d97394d`) le private erano tre, perché `requireReleasePhase` era ancora
+  esportata: l'export l'ha tolto `44fcf39`, alla revisione di fine fase.
 - Modifica: `src/shared/contracts.ts` — la costante `RELEASE_REASON`, quattro schemi zod
   (`releasableRow`, `releasedRow`, `releaseBoardTeam`, `releaseBoard`) accanto a
   `repairWindow` del Task 5, e i tre canali in fondo al blocco della riparazione
@@ -5602,8 +5603,8 @@ Cosa cercare, e cosa fare:
 | Se nel file c'è… | Fai |
 |---|---|
 | `type Reader = Pick<Db, 'select'>` | riusalo, non ridichiararlo |
-| `export function requireWindow(on: Reader, windowId: number): RepairWindow` | **è il caso previsto**: tutto il codice sotto è scritto su `RepairWindow`, usala com'è |
-| `requireWindow` che torna la **riga grezza** (`typeof repairWindow.$inferSelect` o simile) | allora nel file c'è per forza anche `toWindow`, perché `repair.get` risponde col DTO: scrivi **una volta sola**, in cima al tuo blocco, `function windowFor(on: Reader, windowId: number): RepairWindow { return toWindow(requireWindow(on, windowId)) }` e chiama `windowFor` nei tre punti dove sotto scrivo `requireWindow`. Non riscrivere le firme sotto sulla riga grezza: `RepairWindow` porta gli stessi tredici campi già ristretti ai loro tipi, e la riga grezza no |
+| `export function requireWindow(on: Reader, windowId: number): WindowRow`, cioè la **riga grezza** (`typeof repairWindow.$inferSelect`) | **è il caso previsto**: il Task 5 la scrive così, nel suo Produce e nel blocco che la definisce. Allora nel file c'è per forza anche `toWindow`, perché `repair.get` risponde col DTO, e `windowFor`, che traduce una volta sola per i tre gesti, è già in cima al blocco dei privati del Passo 6: copiala com'è. Non riscrivere le firme sotto sulla riga grezza: `RepairWindow` porta gli stessi tredici campi già ristretti ai loro tipi, e la riga grezza no |
+| `export function requireWindow(on: Reader, windowId: number): RepairWindow` | non è il caso di questo piano: qualcuno l'ha cambiata dopo il Task 5. Allora `windowFor` è superflua: **non scriverla**, chiama `requireWindow` nei tre punti dove sotto scrivo `windowFor`, e nel docblock di `releaseBoard` scrivi «the one inside `requireWindow` included» |
 | `requireReleasePhase` già scritta | **non riscriverla**: verifica solo che rifiuti come dice il Passo 6 — `bidding` → `REPAIR_RELEASES_CLOSED`, `done` → `REPAIR_PHASE_CLOSED` — e salta quel blocco |
 | nessun `requireWindow` e nessun `toWindow` | il Task 5 non è atterrato: **fermati e dillo**. Metà di quello che scrivi qui non avrebbe su cosa poggiare |
 
@@ -5955,7 +5956,7 @@ export type ReleasedRow = ReleaseBoardTeam['released'][number]
 
 ---
 
-- [ ] **Passo 6: La guardia di fase, i due aiutanti, e `releaseBoard`**
+- [ ] **Passo 6: `windowFor`, la guardia di fase, i due aiutanti, e `releaseBoard`**
 
 In fondo a `src/main/services/repair.ts`. Prima gli import: **aggiungi a quelli che il Task 5
 ha già lasciato solo ciò che manca**, senza ridichiarare un import che c'è già — `noUnusedLocals`
@@ -5981,10 +5982,23 @@ import { fantaTeam, league, player, playerRelease, purchase } from '../db/schema
 import { log } from './log'
 ```
 
-Poi la guardia di fase e i due aiutanti privati. **Salta `requireReleasePhase` se il Passo 1
-l'ha trovata**; gli altri due sono di questo task e non esistono.
+Poi `windowFor`, la guardia di fase e i due aiutanti privati. **Salta `requireReleasePhase` se
+il Passo 1 l'ha trovata**; gli altri tre sono di questo task e non esistono, e `windowFor` si
+salta solo nel caso di ripiego della tabella del Passo 1.
 
 ```ts
+/* -------------------------------------------------------------- gli svincoli */
+
+/**
+ * `requireWindow` risponde la riga grezza, e la lavagna — come `repair.get` —
+ * risponde col DTO del confine: un solo punto di traduzione per i tre gesti
+ * sotto, invece di tre chiamate a `toWindow` che domani un campo nuovo potrebbe
+ * raggiungere in due punti e dimenticare nel terzo.
+ */
+function windowFor(on: Reader, windowId: number): RepairWindow {
+  return toWindow(requireWindow(on, windowId))
+}
+
 /**
  * Invariant 25 from the release side: you let players go while the releases are
  * open, and never after.
@@ -6069,7 +6083,7 @@ E infine la lettura:
  * included), one loop.
  */
 export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
-  const win = requireWindow(on, windowId)
+  const win = windowFor(on, windowId)
 
   const annata = on
     .select({ budget: league.budget })
@@ -6205,9 +6219,6 @@ vincolo vero però non è quello — un `enum` di Drizzle emette **zero** SQL �
 della migrazione `0005`, e l'assenza degli `as` dice che quei CHECK hanno già filtrato la
 riga.
 
-*(Se il Passo 1 ti ha fatto scrivere `windowFor`, la prima riga di `releaseBoard` è
-`const win = windowFor(on, windowId)`.)*
-
 ---
 
 - [ ] **Passo 7: `releasePlayer`, la transazione che cancella e congela**
@@ -6246,7 +6257,7 @@ export function releasePlayer(
   actorUuid: string,
 ): ReleaseBoard {
   return db.transaction((tx) => {
-    const win = requireWindow(tx, input.windowId)
+    const win = windowFor(tx, input.windowId)
     requireReleasePhase(win)
 
     /**
@@ -6419,7 +6430,7 @@ export function undoRelease(
       .get()
     if (!row) raise('RELEASE_MISSING')
 
-    const win = requireWindow(tx, row.windowId)
+    const win = windowFor(tx, row.windowId)
     requireReleasePhase(win)
 
     /**
