@@ -3725,9 +3725,10 @@ nella schermata che lo stampa, perché è il servizio a saperlo.
   `type Output` da `@shared/contracts` · `type Db` da `../db/client` (sempre
   `import type`: dice a chi legge che da `db/client.ts`, che importa `electron` e
   `better-sqlite3`, arriva solo un tipo. Non è lui a tenerli fuori: `Db` è solo un tipo, e
-  senza `verbatimModuleSyntax` nel `tsconfig` esbuild cancella anche un `import { Db }`. Un
-  import di valore vero li tirerebbe dentro, e non è `coverage.test.ts` a impedirlo mentre
-  scrivi: lo misura il Passo 9) ·
+  senza `verbatimModuleSyntax` nel `tsconfig` anche un `import { Db }` viene cancellato — sotto
+  Vitest da Oxc, della Vite 8 che Vitest si porta annidata, e non da esbuild. Un import di
+  valore vero li tirerebbe dentro, e non è `coverage.test.ts` a impedirlo mentre scrivi: lo
+  misura il Passo 9) ·
   `league`, `leagueSnapshot`, `purchase` da
   `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la
   coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43` · il
