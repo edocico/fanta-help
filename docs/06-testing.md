@@ -16,7 +16,7 @@ Nessuna dipendenza oltre a `vitest`. Niente jsdom, niente Testing Library, nient
 
 ## 2. La trappola da conoscere prima di iniziare
 
-`better-sqlite3` è un modulo nativo, e viene **ricompilato per l'ABI di Electron** da `electron-builder install-app-deps`. Vitest gira su **Node normale**, che ha un ABI diverso. Aprire il database in un test — il primo `new Database()`, anche attraverso `openDb()` — dà `NODE_MODULE_VERSION mismatch`. L'import da solo invece passa, perché `bindings` carica il `.node` solo alla prima istanza: il vincolo non scatta quando lo si viola, ma quando lo si usa.
+`better-sqlite3` è un modulo nativo, e viene **ricompilato per l'ABI di Electron** da `electron-builder install-app-deps`. Vitest gira su **Node normale**, che ha un ABI diverso. Aprire il database in un test — il primo `new Database()` — dà `NODE_MODULE_VERSION mismatch`. L'import da solo invece passa, perché `bindings` carica il `.node` solo alla prima istanza: il vincolo non scatta quando lo si viola, ma quando lo si usa.
 
 Le vie d'uscita ovvie sono tutte cattive:
 
