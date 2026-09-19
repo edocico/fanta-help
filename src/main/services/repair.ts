@@ -68,9 +68,10 @@ import {
  * **24** — si annulla solo in fase `release` e con zero svincoli, e allora
  * rimette lo stato di `opened_from`. Funziona perché in `release` sugli acquisti
  * scrivono solo gli svincoli e il loro annulla (le altre scritture le chiudono i
- * quattro codici che elenca `cancelWindow`): con zero svincoli rimasti le rose
- * sono identiche all'istante dell'apertura in tutto ciò che l'impronta legge,
- * quindi su acquisti e crediti il ritorno è esatto e non approssimato. Sul resto
+ * quattro codici che elenca `cancelWindow`, che dice anche perché l'import di una
+ * sessione non conta): con zero svincoli rimasti le rose sono identiche
+ * all'istante dell'apertura in tutto ciò che l'impronta legge, quindi su
+ * acquisti e crediti il ritorno è esatto e non approssimato. Sul resto
  * dell'annata no, e lo dice `cancelWindow`.
  *
  * **27**, metà — le due politiche e il minimo si cambiano solo finché non c'è
@@ -366,10 +367,15 @@ export function updateWindow(
  * rifiuta con `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un
  * acquisto nato prima della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
  * (`requirePurchaseFromWindow`), annullare l'ultimo rifiuta con
- * `AUCTION_NOT_OPEN` (`requireUndoable`). «In tutto ciò che l'impronta legge» e
- * non riga per riga: uno svincolo annullato rimette uuid, squadra, giocatore,
- * prezzo, ruolo di slot, sequenza e data, ma non `id` né `updated_at`, come dice
- * `undoRelease` — e l'acquisto dell'impronta non porta nessuno dei due.
+ * `AUCTION_NOT_OPEN` (`requireUndoable`). L'import di una sessione non è una
+ * scrittura dentro l'annata ma la sua sostituzione: cancella la lega, e la
+ * cascata di `repair_window.league_id` porta via anche la finestra, quindi dopo
+ * non c'è niente da annullare.
+ *
+ * «In tutto ciò che l'impronta legge» e non riga per riga: uno svincolo
+ * annullato rimette uuid, squadra, giocatore, prezzo, ruolo di slot, sequenza e
+ * data, ma non `id` né `updated_at`, come dice `undoRelease` — e l'acquisto
+ * dell'impronta non porta nessuno dei due.
  *
  * Il resto dell'annata non è chiuso, e l'annullamento non lo rimette:
  * `team.update` — nome, manager, colore, «è la mia» — e `league.update` sul nome
