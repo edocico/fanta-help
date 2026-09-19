@@ -67,10 +67,16 @@ jobs:
           cache: npm
 
       # `--ignore-scripts` salta il `postinstall` del progetto
-      # (`electron-builder install-app-deps`) e quello di `electron`: qui non
-      # servono, e non averli **è** il guardrail del CLAUDE.md. Se un giorno un
-      # test importasse `better-sqlite3` o `electron`, questo job fallirebbe —
-      # che è esattamente quello che deve succedere.
+      # (`electron-builder install-app-deps`), quello di `electron` e l'`install`
+      # di `better-sqlite3`: qui non servono, e non averli **è** il guardrail del
+      # CLAUDE.md. Se un giorno un test tirasse dentro `electron` — anche solo
+      # con un import, anche attraverso `handlers.ts` — questo job fallirebbe,
+      # perché senza `path.txt` il suo `require` lancia «Electron failed to
+      # install correctly»: che è esattamente quello che deve succedere, e in
+      # locale, a installazione piena, la stessa prova resta verde. Per
+      # `better-sqlite3` no: l'import passa anche qui, e fallirebbe solo un
+      # `new Database()`, che non trova nessun binario. Misurato su una copia
+      # installata così, il 19-9-2026.
       - name: Installa le dipendenze senza gli install script
         run: npm ci --ignore-scripts
 
@@ -97,8 +103,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # 311 test, 14 file, sotto il secondo. Girano su Node e non toccano il
-      # database: nessuno di loro può importare `better-sqlite3` o `electron`.
+      # Tutta la suite di Vitest, su Node e senza database: nessun test apre
+      # `better-sqlite3` e nessuno tira dentro `electron` (vedi l'installazione
+      # qui sopra). In locale, su Fedora, sta sotto il secondo: Duration fra
+      # 0,79 e 0,96 s, misurata il 19-9-2026 a `bc73245`.
       - name: Test
         run: npm test
 
