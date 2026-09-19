@@ -398,8 +398,10 @@ describe('i crediti della riparazione di gennaio, spec §7', () => {
     // `REFUND_POLICIES` non è un'etichetta interna: le stesse due stringhe stanno nei CHECK di
     // `repair_window` e negli `z.enum` dei contratti e dello snapshot. Rinominarne una qui e non
     // là passerebbe il typecheck e romperebbe la scrittura.
-    expect(REFUND_POLICIES).toEqual(['all', 'half'])
-    expect(RELEASE_REASONS).toEqual(['still_in_serie_a', 'gone_from_serie_a'])
+    const policies: readonly RefundPolicy[] = REFUND_POLICIES
+    const reasons: readonly ReleaseReason[] = RELEASE_REASONS
+    expect(policies).toEqual(['all', 'half'])
+    expect(reasons).toEqual(['still_in_serie_a', 'gone_from_serie_a'])
   })
 
   it('quello che lo svincolo brucia è la parte non tornata indietro', () => {
@@ -486,7 +488,8 @@ describe('le fasi della riparazione, invariante 23', () => {
   })
 
   it('non resta fermo dicendo di essersi mosso', () => {
-    for (const phase of REPAIR_PHASES) expect(canRepairStep(phase, phase)).toBe(false)
+    const phases: readonly RepairPhase[] = REPAIR_PHASES
+    for (const phase of phases) expect(canRepairStep(phase, phase)).toBe(false)
   })
 
   it('«chiusa» è un capolinea', () => {
@@ -1815,9 +1818,11 @@ commento che dice perché il default è `0` e perché non basta:
     //
     // It is deliberately absent from the `columns` object the two importers
     // build, because that object is *both* the values to insert and the `set` of
-    // the onConflictDoUpdate: writing it there would restamp every row of the
-    // season on every reimport, and "who is new" would become "everybody". It is
-    // the same mechanism that resets `delisted_at`, read from the other side.
+    // the onConflictDoUpdate: writing it there would restamp every row the
+    // incoming listone carries on every reimport (and, across two reimports of
+    // different folders, every row of the season), and "who is new" would become
+    // "everybody". It is the same mechanism that resets `delisted_at`, read from
+    // the other side.
     arrivedAt: integer('arrived_at').notNull().default(0),
 ```
 
@@ -3724,7 +3729,7 @@ nella schermata che lo stampa, perché è il servizio a saperlo.
   `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la
   coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43` · il
   ritorno `.returning({ … }).get()` dopo un insert, che è la forma di
-  `createLeague` (`league.ts:310-324`).
+  `createLeague` in `league.ts`, dove torna il solo id della lega.
 - *Produce, per i task successivi*:
   - In `src/main/services/repair.ts`:
     - `export type WindowRow = typeof repairWindow.$inferSelect` — **la riga grezza**, ed è
@@ -4235,8 +4240,8 @@ E i sei canali fra la graffa che chiude `'snapshot.import'` (riga 1511) e il com
    * `void` e non la finestra, che non esiste più. Chi ha chiamato ricarica
    * l'annata, che è l'unica cosa rimasta da guardare — e il suo stato può essere
    * cambiato, perché una finestra aperta da `closed` ce la riporta. Il precedente
-   * della firma è `snapshot.reopen` (`:1468`), che risponde `void` per la stessa
-   * ragione.
+   * della firma è `snapshot.reopen` in questo stesso file, che risponde `void`
+   * per la stessa ragione.
    */
   'repair.cancel': {
     input: z.object({ windowId: z.number().int() }),
@@ -4637,9 +4642,10 @@ export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: strin
         .where(eq(purchase.leagueId, input.leagueId))
         .get()?.n ?? 0
 
-    // `.returning()` e non una rilettura: è la forma di `createLeague`
-    // (`league.ts:310-324`), con tutte le colonne perché il chiamante vuole la
-    // finestra intera e non il suo id.
+    // `.returning()` e non una rilettura: è la forma di `createLeague` in
+    // `league.ts`, che la usa per il solo id dopo l'insert della lega. Qui con
+    // tutte le colonne, perché il chiamante vuole la finestra intera e non il
+    // suo id.
     const created = tx
       .insert(repairWindow)
       .values({
@@ -4691,6 +4697,15 @@ export function openWindow(input: Input<'repair.open'>, db: Db, actorUuid: strin
  * Arriva solo quello che cambia, e quello che non arriva resta com'era: il `??`
  * legge la riga vecchia invece di un default, o cambiare una politica sola
  * riporterebbe le altre due al valore di fabbrica.
+ *
+ * `rules` e `changed` non sono lo stesso oggetto **apposta**. `rules` è ciò che
+ * l'`UPDATE` scrive: sempre tutti e tre i campi, perché la riga deve restare
+ * coerente. `changed` è ciò che il registro racconta: solo i campi che sono
+ * arrivati in `input`, perché il commento di `contracts.ts` sopra
+ * `repair.update` lo dice per esteso — un canale che accetta l'oggetto intero
+ * «riscriverebbe anche quello che nessuno ha toccato, e la riga di registro
+ * direbbe che sono cambiate tre cose ogni volta». Passare `rules` al posto di
+ * `changed` sarebbe esattamente quel difetto.
  */
 export function updateWindow(
   input: Input<'repair.update'>,
@@ -4715,7 +4730,15 @@ export function updateWindow(
     tx.update(repairWindow).set(rules).where(eq(repairWindow.id, win.id)).run()
     tx.update(league).set({ updatedAt: now }).where(eq(league.id, win.leagueId)).run()
 
-    log(tx, win.leagueId, 'review', 'repair.update', rules, actorUuid)
+    const changed: Partial<typeof rules> = {}
+    if (input.minBid !== undefined) changed.minBid = input.minBid
+    if (input.refundStillInSerieA !== undefined) {
+      changed.refundStillInSerieA = input.refundStillInSerieA
+    }
+    if (input.refundGoneFromSerieA !== undefined) {
+      changed.refundGoneFromSerieA = input.refundGoneFromSerieA
+    }
+    log(tx, win.leagueId, 'review', 'repair.update', changed, actorUuid)
 
     return toWindow(requireWindow(tx, win.id))
   })
@@ -4731,6 +4754,14 @@ export function updateWindow(
  * dell'import — una finestra aperta da `closed` la riporta a `closed`, e da lì
  * il listone di gennaio si importa — mentre una aperta da `review` non lo apre:
  * l'annata torna in `review` e `DATASET_LOCKED` resta.
+ *
+ * «Non si scrive nient'altro» è vero perché in fase `release` le scritture sugli
+ * acquisti sono chiuse da tre codici, in `auction.ts`: cancellare rifiuta con
+ * `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare rifiuta con
+ * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un acquisto nato prima
+ * della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
+ * (`requirePurchaseFromWindow`). Con zero svincoli l'annata è quindi identica
+ * all'istante dell'apertura, e rimettere `opened_from` la riporta lì per davvero.
  *
  * Il registro dice `review` come fase anche quando lo stato che si sta
  * rimettendo è `closed`, e non è un errore: la fase è quella in cui il gesto è
@@ -5675,9 +5706,8 @@ al blocco della riparazione:
    * «È già svincolato.». È la stessa frase senza il soggetto, e il soggetto è
    * quello che chiude la questione: la lavagna mostra **tutte** le rose insieme,
    * quindi «chi» l'ha lasciato andare è l'unica cosa che chi legge non ha già
-   * sotto gli occhi. Il precedente è `PLAYER_ALREADY_OWNED` (`:203`), che per la
-   * stessa ragione nomina la squadra e il prezzo invece di dire «è già di
-   * qualcuno».
+   * sotto gli occhi. Il precedente è `PLAYER_ALREADY_OWNED`, che per la stessa
+   * ragione nomina la squadra e il prezzo invece di dire «è già di qualcuno».
    */
   PLAYER_ALREADY_RELEASED: (p: { team: string }) => `${p.team} l’ha già svincolato.`,
   /**
@@ -5693,8 +5723,8 @@ al blocco della riparazione:
    * Lo svincolo non c'è più: una lavagna rimasta aperta su una riga che nel
    * frattempo qualcun altro ha annullato, o due «Annulla» sulla stessa riga.
    *
-   * Come `PURCHASE_MISSING` (`:359`) e `REPAIR_MISSING`, constata e basta, e usa
-   * lo stesso verbo di tutta la famiglia: «non esiste più». `repair.undoRelease`
+   * Come `PURCHASE_MISSING` e `REPAIR_MISSING`, constata e basta, e usa lo
+   * stesso verbo di tutta la famiglia: «non esiste più». `repair.undoRelease`
    * cancella la riga per davvero — non lascia nessun segnaposto — quindi senza
    * questo codice il `.get()` tornerebbe `undefined` e la riga dopo leggerebbe
    * una proprietà di `undefined`: un TypeError che attraversa il confine come
@@ -5737,8 +5767,9 @@ Poi, **accanto allo schema `repairWindow` del Task 5** (cercalo con
 
 ```ts
 /**
- * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come `ROLE`
- * alla riga 18: un `z.enum` ripetuto è un elenco chiuso scritto tre volte.
+ * `RELEASE_REASON` sta qui e non in linea nei tre punti che lo usano, come
+ * `REFUND_POLICY` e `REPAIR_PHASE` più sopra nello stesso file: un `z.enum`
+ * ripetuto è un elenco chiuso scritto tre volte.
  */
 const RELEASE_REASON = z.enum(RELEASE_REASONS)
 
@@ -6016,7 +6047,8 @@ E infine la lettura:
  * The arithmetic is not here. `refundOf`, `sunkOf` and `creditsOf` are the pure
  * functions of shared/domain.ts, and `credits` is invariant 28: budget minus
  * spent minus sunk, with the single implementation the invariant names. What this
- * file does is the I/O around them — four selects, one loop.
+ * file does is the I/O around them — five selects (the one inside `windowFor`
+ * included), one loop.
  */
 export function releaseBoard(on: Reader, windowId: number): ReleaseBoard {
   const win = requireWindow(on, windowId)
@@ -6346,7 +6378,12 @@ export function releasePlayer(
  * open; after that it refuses before looking, with `REPAIR_RELEASES_CLOSED` in
  * `bidding` and `REPAIR_PHASE_CLOSED` in `done`. `purchase.delete` refuses before
  * looking, with `PURCHASE_LOCKED_BY_REPAIR`, while the window is open, and with
- * `PURCHASE_MISSING` once it is `done`.
+ * `PURCHASE_MISSING` once it is `done`. All of this is with the annata in
+ * `review`, where the window keeps it until `done` — `crystallise` refuses
+ * before then with `REPAIR_NOT_CLOSED`. Crystallised after `done` it is
+ * `closed`, and `purchase.update` and `purchase.delete` refuse before looking,
+ * with `LEAGUE_FROZEN`, until a reopen; `repair.release` still answers
+ * `REPAIR_PHASE_CLOSED`.
  *
  * Only in phase `release`. In `bidding` somebody may have bought him already, and
  * "put it back" would be a question with two right answers.
@@ -6470,8 +6507,8 @@ E dentro `handlers`, nel blocco della riparazione, dopo `'repair.close'`:
 ```ts
   // Nessuna logica qui: le tre funzioni ricevono `db` e le invarianti 25, 26 e 27
   // stanno dentro di loro — regola 2. `repair.board` è una lettura e prende `db`
-  // e l'id, come `snapshot.list` (`:287`); le due mutazioni prendono l'input
-  // intero e l'uuid dell'istanza, che finisce in `auction_log.actor_uuid`.
+  // e l'id, come `snapshot.list`; le due mutazioni prendono l'input intero e
+  // l'uuid dell'istanza, che finisce in `auction_log.actor_uuid`.
   'repair.board': (input, ctx) => releaseBoard(ctx.db, input.windowId),
   'repair.release': (input, ctx) => releasePlayer(input, ctx.db, ctx.instance.uuid),
   'repair.undoRelease': (input, ctx) => undoRelease(input, ctx.db, ctx.instance.uuid),
@@ -9790,8 +9827,9 @@ il frammento citato, non il numero.)*
 - Da `@shared/types`: `RepairWindow` — i tredici campi della finestra (`id, uuid, leagueId,
   phase, openedFrom, baseVersion, baseSequence, minBid, refundStillInSerieA,
   refundGoneFromSerieA, openedAt, releasesClosedAt, closedAt`).
-- Da `@shared/contracts`: i tre `z.enum` `REFUND_POLICY`, `REPAIR_PHASE` e `RELEASE_REASON`,
-  che questo task **sposta** (non riscrive) sopra `auctionState`.
+- Da `@shared/contracts`: i tre `z.enum` `REFUND_POLICY`, `REPAIR_PHASE` e `RELEASE_REASON`.
+  I primi due stanno già sopra `auctionState`; il terzo questo task lo **sposta** accanto a
+  loro, col docblock riscritto e la costante com'era (Passo 12).
 - Da `src/main/services/repair.ts`: `windowOf(on: Reader, leagueId: number): WindowRow | null`,
   dove `WindowRow` è `typeof repairWindow.$inferSelect` — dentro `main` gira la **riga grezza**, e
   `toWindow` è l'unico punto che la traduce nel tipo del confine. Non è `RepairWindow`, che è quello
@@ -10167,11 +10205,11 @@ In `src/main/services/repair.ts`, in fondo al file, dopo `requireReleasePhase`.
  * Chi si può comprare dentro la finestra — invariante 29.
  *
  * La regola non è qui: è `inSerieAInRepair` in `shared/domain.ts`, e questa
- * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione dà la
- * stessa risposta chiamando la stessa funzione sui dati che ha già in memoria, e
- * due implementazioni della stessa popolazione sono due popolazioni: quella che
- * decide cosa mostrare e quella che decide cosa accettare divergerebbero al
- * primo che ne cambia una.
+ * funzione è la sua metà con l'I/O intorno. Il pannello d'assegnazione deve
+ * dare la stessa risposta chiamando la stessa funzione sui dati che ha già in
+ * memoria, e due implementazioni della stessa popolazione sono due
+ * popolazioni: quella che decide cosa mostrare e quella che decide cosa
+ * accettare divergerebbero al primo che ne cambia una.
  *
  * Le due chiamate sotto sono l'ordine dell'invariante: la conferma vince, e il
  * listone decide solo dove nessuno ha confermato niente. La riga di svincolo
@@ -10647,35 +10685,35 @@ Le tre costanti devono uscire **prima** della riga che le usa per prima. Un `con
 prima della sua dichiarazione non è un avviso: è un `ReferenceError` al primo `import` del file, e
 il file lo importano il main, il preload e il renderer.
 
-Sposta la **sola** `RELEASE_REASON`, col suo docblock, subito **sopra** il
-banner `/* --------------------------------------------------------- the auction */`
-(riga 645 su `main`), sotto un banner loro:
+Sposta la **sola** `RELEASE_REASON`, col suo docblock riscritto, subito **sotto**
+`REPAIR_PHASE`: accanto alle due sorelle che il task della finestra ha messo dopo
+`INSTANCE_ROLE`, e allarga il loro commento di sezione. Il blocco è il risultato, e le due
+righe di mezzo ci sono già:
 
 ```ts
-/* ---------------------- gli elenchi chiusi della riparazione, Fase 10 --- */
-
-/**
- * Qui sopra e non accanto allo schema `repairWindow`, che sta trecento righe più
- * in basso: `auctionState` li usa, e in un modulo un `const` letto prima della
- * sua riga è un `ReferenceError` all'import — non un errore del compilatore. È
- * la ragione per cui questi tre stanno da soli, staccati dallo schema che li ha
- * portati.
- */
+/* le due politiche, le tre fasi e le due ragioni di uno svincolo — la riparazione di gennaio, Fase 10 */
 const REFUND_POLICY = z.enum(REFUND_POLICIES)
 const REPAIR_PHASE = z.enum(REPAIR_PHASES)
+/**
+ * `RELEASE_REASON` sta qui, accanto alle sue due sorelle, e non in linea nei
+ * **quattro** punti che la usano: un `z.enum` ripetuto sarebbe un elenco chiuso
+ * scritto quattro volte. Sta sopra il suo primo uso, `auctionState`, perché un
+ * `const` di modulo letto prima della sua riga è un `ReferenceError` all'import,
+ * non un avviso del compilatore.
+ */
 const RELEASE_REASON = z.enum(RELEASE_REASONS)
 ```
 
 Controlla che l'import in cima al file porti tutte e tre le costanti di `./domain`, e che
-nessuna delle tre `z.enum` sia rimasta dov'era:
+`RELEASE_REASON` non sia rimasta anche dov'era:
 
 ```bash
 grep -n "REFUND_POLICIES\|REPAIR_PHASES\|RELEASE_REASONS" src/shared/contracts.ts
 grep -c "const REFUND_POLICY = \|const REPAIR_PHASE = \|const RELEASE_REASON = " src/shared/contracts.ts
 ```
 
-Esito atteso: la prima riga è l'`import … from './domain'`, poi le tre `z.enum`, e il
-conteggio dice **3**. Se dice 6, hai copiato invece di spostare.
+Esito atteso: le prime tre righe sono i nomi dell'import da `./domain`, poi le tre `z.enum`,
+e il conteggio dice **3**. Se dice 4, hai copiato invece di spostare.
 
 Poi, dentro `auctionState`, subito dopo la chiusura dell'oggetto `league` (`}),` alla riga 702
 su `main`) e prima di `slots,`:
@@ -11568,8 +11606,9 @@ function requireOpenAuction(row: LeagueRow): void {
  *
  * Il valore di ritorno è la finestra e non un `boolean`, perché chi chiama ha
  * bisogno della **stessa** riga per due cose che devono essere d'accordo: il
- * confine della sequenza e la decisione sul turno. Rileggerla due volte è il modo
- * in cui le due metà finirebbero per rispondere a due finestre diverse.
+ * confine della sequenza e la scelta del codice di rifiuto quando non c'è
+ * niente da annullare. Rileggerla due volte è il modo in cui le due metà
+ * finirebbero per rispondere a due finestre diverse.
  *
  * Una lega in `review` senza finestra, o con la finestra ancora agli svincoli,
  * risponde `AUCTION_NOT_OPEN`, cioè la stessa frase di oggi — «L'asta non è
@@ -11622,9 +11661,10 @@ dal `/**` sopra `export function undo` fino alla `}` che la chiude) con:
  * cosa giusta quasi sempre e quella sbagliata il giorno che i due orologi non
  * concordano; la sequenza è un numero che questa lega si è dato da sé.
  *
- * Le tre differenze fra i due annulli sono tutte qui sotto, e nessuna è un caso
- * particolare del ramo dell'asta: il filtro, il turno che nella finestra non c'è,
- * e la parola che finisce nel registro.
+ * Le quattro differenze fra i due annulli sono tutte qui sotto, e nessuna è un
+ * caso particolare del ramo dell'asta: il filtro, il codice di rifiuto quando
+ * non c'è niente da annullare, il turno che nella finestra non c'è, e la
+ * parola che finisce nel registro.
  */
 export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): AuctionState {
   return db.transaction((tx) => {
@@ -11642,7 +11682,7 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
       .from(purchase)
       // Dentro la finestra l'ultimo acquisto è l'ultimo **di gennaio**. Senza il
       // `gt`, il primo `Ctrl/Cmd+Z` dopo aver comprato niente si mangerebbe
-      // l'ultima riga dell'asta di settembre — un acquisto che nessuno stava
+      // l'ultima riga dell'asta di agosto — un acquisto che nessuno stava
       // annullando, senza una riga di svincolo che lo ricordi e senza i crediti
       // che uno svincolo avrebbe restituito a metà.
       .where(
@@ -11667,12 +11707,13 @@ export function undo(input: Input<'auction.undo'>, db: Db, actorUuid: string): A
     tx.delete(purchase).where(eq(purchase.id, last.id)).run()
 
     // `row.status === 'auction'` e non `win === null`, che qui darebbe lo stesso
-    // risultato: è la condizione che `assign` scrive già trenta righe più su
-    // (`phase === 'auction'`), e le due devono restare leggibili come la stessa
-    // frase. Nella finestra il turno non si muove **in nessuno dei due versi**:
-    // un acquisto di gennaio non l'ha fatto avanzare, quindi non c'è niente da
-    // riportare indietro, e farlo comunque sposterebbe `current_turn_team_id`,
-    // che è l'unico turno che quella colonna ricorda — quello di settembre.
+    // risultato: è la stessa condizione `phase === 'auction'` che `assign`
+    // legge dal ritorno di `editablePhase`, e le due devono restare leggibili
+    // come la stessa frase. Nella finestra il turno non si muove **in nessuno
+    // dei due versi**: un acquisto di gennaio non l'ha fatto avanzare, quindi
+    // non c'è niente da riportare indietro, e farlo comunque sposterebbe
+    // `current_turn_team_id`, che è l'unico turno che quella colonna ricorda —
+    // quello di agosto.
     if (row.status === 'auction' && row.auctionFormat === 'draft') {
       stepTurn(tx, input.leagueId, row.currentTurnTeamId, -1)
     }
@@ -11736,7 +11777,7 @@ In `auction.ts`, dentro `assign`, sostituisci il calcolo di `next` (oggi righe
      *
      * `max(sequence) + 1` da solo si rompe in riparazione, e si rompe in
      * silenzio: uno svincolo **cancella** la riga `purchase`, e se quella riga
-     * era l'ultima dell'asta di settembre il massimo scende sotto
+     * era l'ultima dell'asta di agosto il massimo scende sotto
      * `base_sequence`. Il primo acquisto di gennaio rinascerebbe con un numero
      * già usato, l'invariante 35 non lo vedrebbe, e `Ctrl/Cmd+Z` direbbe che non
      * c'è niente da annullare sopra la riga appena scritta.
@@ -12069,7 +12110,7 @@ prima del docblock che comincia con «Se ci sono anomalie…»), aggiungi:
    * La stessa chiamata dell'asta, con la stessa promessa del §6 — «in qualsiasi
    * momento» — e un confine in più che il servizio fa rispettare da solo: toglie
    * l'ultimo acquisto **nato dentro la finestra**, e quando non ce n'è nessuno
-   * lo dice invece di mangiarsi l'ultima riga di settembre.
+   * lo dice invece di mangiarsi l'ultima riga di agosto.
    */
   const undo = useCallback(async (): Promise<void> => {
     setRefusal(null)
@@ -12625,11 +12666,12 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
   })
 
   it('porta solo il nome e l’Id, non la riga del listone', () => {
-    // Le righe in arrivo sono `Quotazione` (undici campi) o giocatori del dataset (diciotto), con dentro: prezzi,
-    // ruoli Mantra, squadra. `entering` finisce in un contratto e su uno
-    // schermo che vuole dei nomi, quindi si proietta invece di inoltrare la
-    // riga — come `leaving` fa già. `toEqual` fallisce su una chiave in più,
-    // che è il punto di questa prova.
+    // Le righe in arrivo sono `Quotazione` (undici campi) o giocatori del
+    // dataset (diciotto) — `listoneDiff` riceve entrambi i tipi. In tutti e
+    // due i casi `entering` finisce in un contratto e su uno schermo che
+    // vogliono un nome, quindi si proietta invece di inoltrare la riga —
+    // come `leaving` fa già. `toEqual` fallisce su una chiave in più, che è
+    // il punto di questa prova.
     const quotazione = {
       sourceId: 9,
       name: 'Bonny',
@@ -12726,9 +12768,10 @@ export function listoneDiff(
   const arriving = new Set(incoming.map((r) => r.sourceId))
 
   let updated = 0
-  // Projected and not pushed whole: the incoming rows are `Quotazione`s with
-  // eleven fields (or dataset players, with eighteen), and these lists travel to a contract and to a
-  // screen that want a name. `leaving` projects for the same reason.
+  // Projected and not pushed whole: the incoming rows are `Quotazione`s
+  // (eleven fields) or dataset players (eighteen) — `listoneDiff` takes
+  // both — and either way these lists travel to a contract and to a screen
+  // that want a name. `leaving` projects for the same reason.
   const added: ListoneIncoming[] = []
   const restoring: ListoneIncoming[] = []
   for (const row of incoming) {
