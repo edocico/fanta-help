@@ -3723,8 +3723,11 @@ nella schermata che lo stampa, perché è il servizio a saperlo.
   porta già le unioni strette e non `string`.
 - *Consuma, dal codice di oggi*: `raise` da `@shared/errors` · `type Input` e
   `type Output` da `@shared/contracts` · `type Db` da `../db/client` (sempre
-  `import type`: `db/client.ts` importa `electron` e `better-sqlite3`, e un servizio non li
-  tira dentro. Non è `coverage.test.ts` a impedirlo mentre scrivi: lo misura il Passo 9) ·
+  `import type`: dice a chi legge che da `db/client.ts`, che importa `electron` e
+  `better-sqlite3`, arriva solo un tipo. Non è lui a tenerli fuori: `Db` è solo un tipo, e
+  senza `verbatimModuleSyntax` nel `tsconfig` esbuild cancella anche un `import { Db }`. Un
+  import di valore vero li tirerebbe dentro, e non è `coverage.test.ts` a impedirlo mentre
+  scrivi: lo misura il Passo 9) ·
   `league`, `leagueSnapshot`, `purchase` da
   `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la
   coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43` · il
@@ -3807,9 +3810,9 @@ dei test.
 - **`auction.state` non guadagna `repair`**, e neanche `severity` o `bidMinimum`: sono del
   **Task 9**, che apre `auctionState` e ci mette dentro anche `inSerieAInRepair` e
   `requireBuyableInWindow`.
-- **Le due guardie condivise `requireBuyableInWindow` e `requireReleasePhase`**, che la
-  spec §5 mette in questo file, non si scrivono qui: la prima è del Task 9, la seconda del
-  Task 6. Qui non esiste ancora nessun chiamante.
+- **Le due guardie `requireBuyableInWindow` e `requireReleasePhase`**, che la spec §5 mette
+  in questo file, non si scrivono qui: la prima è del Task 9, che la esporta per `auction.ts`,
+  la seconda del Task 6, che la tiene privata. Qui non esiste ancora nessun chiamante.
 - **`creditsBack(n)` in `errors.ts` è del Task 13**, che compone con lei l'intestazione
   della schermata. Qui serve solo `releases`.
 - **`REPAIR_STATUS_LABELS` è del Task 13**, e vive nel renderer
@@ -4987,13 +4990,15 @@ verde: i sei canali e i sei handler coincidono nei due versi, e dichiararne uno 
 registrarlo fa fallire il primo `it`, il contrario il secondo.
 
 Se il totale è **più basso** di N, un file di test non compila e Vitest l'ha buttato via,
-e non è un import di `electron` o di `better-sqlite3` tirato dentro da `repair.ts`: misurato
-alla revisione di fine fase, un `import { Db }` al posto di `import type { Db }`, e perfino
-un import di `electron`, lasciano `coverage.test.ts` verde, 11 su 11, su un `node_modules`
+e non è un import di `electron` o di `better-sqlite3` tirato dentro da `repair.ts`. Un
+`import { Db }` al posto di `import type { Db }` non tira dentro niente su nessuna
+installazione: `Db` è solo un tipo, e senza `verbatimModuleSyntax` nel `tsconfig` l'import
+viene cancellato. Misurato alla revisione di fine fase, perfino un import di `electron`, o uno
+di valore da `../db/client`, lascia `coverage.test.ts` verde, 11 su 11, su un `node_modules`
 installato per intero. Lì lo fa cadere solo codice eseguito al caricamento del modulo, come
 un `app.getName()` al primo livello. Il workflow di Release invece installa con
 `npm ci --ignore-scripts`, e `electron` resta senza il suo `path.txt`: su quell'installazione
-lo stesso import di `electron` fa cadere il file con «Electron failed to install correctly».
+quegli stessi due import fanno cadere il file con «Electron failed to install correctly».
 È un controllo che arriva con la Release, non mentre scrivi (il commento sopra
 `HandlerContext` ha le misure).
 
@@ -5460,8 +5465,10 @@ ragione vengono copiati nella riga di svincolo nella stessa transazione che canc
 
 **File:**
 - Modifica: `src/main/services/repair.ts` — in fondo al file che il Task 5 ha creato: le tre
-  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, e tre funzioni private: la
-  guardia `requireReleasePhase` e due aiutanti (`policyFor`, `roleOrder`)
+  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, e le funzioni private: la guardia
+  `requireReleasePhase`, due aiutanti (`policyFor`, `roleOrder`) e `windowFor`, se il Passo 1
+  la fa scrivere. Col `requireWindow` del Task 5, che torna `WindowRow`, la fa scrivere
+  sempre: nel codice eseguito le private sono quattro
 - Modifica: `src/shared/contracts.ts` — la costante `RELEASE_REASON`, quattro schemi zod
   (`releasableRow`, `releasedRow`, `releaseBoardTeam`, `releaseBoard`) accanto a
   `repairWindow` del Task 5, e i tre canali in fondo al blocco della riparazione
@@ -5527,8 +5534,8 @@ sono i frammenti citati, non i numeri.)*
   - `requireReleasePhase(win: RepairWindow): void`, **non esportata** (lo era fino a `44fcf39`,
     senza chiamanti fuori da `repair.ts`): è la guardia dell'invariante 25 dal lato degli
     svincoli, e la chiamano soltanto `releasePlayer` e `undoRelease`. Il task della popolazione
-    comprabile non la chiama: scrive `requireBuyableInWindow` accanto a lei nello stesso file,
-    e il suo pre-volo controlla che ci sia.
+    comprabile non la chiama: scrive `requireBuyableInWindow` in fondo allo stesso file, dopo
+    `undoRelease`, e il suo pre-volo controlla che `requireReleasePhase` ci sia.
   - In `src/shared/errors.ts`: `PLAYER_ALREADY_RELEASED: (p: { team: string }) => string`,
     `REPAIR_RELEASES_CLOSED: () => string`, `RELEASE_MISSING: () => string`. Li consumano il
     task della popolazione comprabile e il task della schermata degli svincoli.
@@ -9833,8 +9840,10 @@ il frammento citato, non il numero.)*
 - Da `src/main/services/repair.ts`: `windowOf(on: Reader, leagueId: number): WindowRow | null`,
   dove `WindowRow` è `typeof repairWindow.$inferSelect` — dentro `main` gira la **riga grezza**, e
   `toWindow` è l'unico punto che la traduce nel tipo del confine. Non è `RepairWindow`, che è quello
-  che esce dal contratto
-  e `requireReleasePhase`.
+  che esce dal contratto.
+- Da `src/main/services/repair.ts`, **senza chiamarla**: `requireReleasePhase`, privata (Task 6).
+  Il Passo 1 ne verifica l'esistenza (punto 4) come prova che il Task 6 è atterrato, e il
+  Passo 6 scrive `requireBuyableInWindow` in fondo al file, dopo di lei.
 - Da `src/main/db/schema.ts`: le tabelle `repairWindow` e `playerRelease` della migrazione
   `0005`, con le colonne `repairWindow.leagueId`, `repairWindow.phase`, `repairWindow.minBid`,
   `repairWindow.baseSequence`, `playerRelease.windowId`, `playerRelease.playerId`,
@@ -11028,9 +11037,11 @@ npm test -- src/main/ipc/coverage.test.ts 2>&1 | grep -E '^ *Tests '
 Deve dire **C**, identico al Passo 1: questo task non aggiunge nessun canale. E deve essere
 verde da sola — se si lamenta, qualcosa lungo la catena
 `coverage.test.ts → handlers.ts → auction.ts → repair.ts` gira al caricamento del modulo, e
-allora il difetto è in `repair.ts`, non il test. Un import nuovo di `electron` o di
-`better-sqlite3`, da solo, qui non la fa lamentare: su un `node_modules` installato per
-intero resta verde, e lo prende soltanto il workflow di Release (Task 5, Passo 9).
+allora il difetto è in `repair.ts`, non il test. Un import nuovo di `electron`, da solo, qui
+non la fa lamentare: su un `node_modules` installato per intero resta verde, e lo prende
+soltanto il workflow di Release (Task 5, Passo 9). Uno di `better-sqlite3` non lo prende
+nemmeno quello: su quell'installazione l'import passa, e fallirebbe solo un `new Database()`,
+che non trova nessun binario.
 
 ---
 
