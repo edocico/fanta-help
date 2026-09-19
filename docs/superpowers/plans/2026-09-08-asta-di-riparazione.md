@@ -11586,7 +11586,7 @@ dentro la sezione `/* ----------------------------------------------------------
  *
  * Tre colonne e non la riga intera, e non è avarizia: qui servono la fase, per
  * sapere se gennaio è aperto, e la sequenza di base, che è il confine fra quello
- * che ha comprato l'asta di settembre e quello che ha comprato la riparazione.
+ * che ha comprato l'asta di agosto e quello che ha comprato la riparazione.
  * Il resto — le due politiche di rimborso, il minimo della finestra, i tre
  * timbri — è affare di `repair.ts`, e leggerlo anche da qui darebbe un secondo
  * posto da cui rispondere alle stesse domande.
@@ -11785,7 +11785,7 @@ Questo è il passo che il task esiste per fare, e non si vede leggendo il Passo 
 di `purchase`. Uno svincolo cancella la riga (invariante 26: «Uno svincolo cancella
 la riga `purchase` e ne congela prezzo, ruolo di slot, sequenza, uuid…»), quindi
 dentro la finestra quel massimo **scende**. Se la riga svincolata era l'ultima
-dell'asta di settembre — cioè l'acquisto più recente, che è un caso normalissimo —
+dell'asta di agosto — cioè l'acquisto più recente, che è un caso normalissimo —
 succede questo:
 
 ```
