@@ -29,8 +29,10 @@ import {
  * Export e import di una sessione, documento 2 §4.11 e documento 1 §2.
  *
  * Niente `electron` e niente `exceljs`: i dialoghi e la scrittura della cartella
- * di lavoro arrivano dal contesto. È lo stesso vincolo che tiene `handlers.ts`
- * caricabile sotto Node per il test di copertura dei canali, un passo più in là.
+ * di lavoro arrivano dal contesto. È la regola del contesto di `handlers.ts`, un
+ * passo più in là, e non una necessità del test di copertura dei canali: con
+ * exceljs resta verde, e `electron` lo fa cadere solo con l'installazione del
+ * workflow di Release (le misure stanno nei commenti di `handlers.ts`).
  */
 
 export type SnapshotIoContext = {

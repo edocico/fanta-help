@@ -5,9 +5,13 @@ import { handlers } from './handlers'
 
 /**
  * The test T4 exists to produce. It compares the contracts with the map in
- * handlers.ts and leaves register.ts out: register.ts only hands that map to
- * `ipcMain`, which is `undefined` on plain Node, where Vitest runs, so calling
- * `registerAll` here would throw. Merely importing it depends on the install:
+ * handlers.ts and leaves register.ts out. That file does more than hand the map
+ * on: `registerAll` wraps each handler so that its input is parsed with the
+ * contract's zod schema and every throw becomes a Result, and
+ * `registerUnavailable` answers every contract with DB_UNAVAILABLE without
+ * reading the map. Both end in `ipcMain.handle`, and `ipcMain` is `undefined`
+ * on plain Node, where Vitest runs, so calling either here would throw.
+ * Merely importing register.ts depends on the install:
  * register.ts imports `electron`, not better-sqlite3, and on a full install
  * that import is harmless — measured, `import './register'` here leaves this
  * file green, 11 out of 11 — while on the release workflow's, which skips

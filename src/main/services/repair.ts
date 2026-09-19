@@ -859,7 +859,12 @@ export function releasePlayer(
  * open; after that it refuses before looking, with `REPAIR_RELEASES_CLOSED` in
  * `bidding` and `REPAIR_PHASE_CLOSED` in `done`. `purchase.delete` refuses before
  * looking, with `PURCHASE_LOCKED_BY_REPAIR`, while the window is open, and with
- * `PURCHASE_MISSING` once it is `done`.
+ * `PURCHASE_MISSING` once it is `done`. All of this is with the annata in
+ * `review`, where the window keeps it until `done` — `crystallise` refuses
+ * before then with `REPAIR_NOT_CLOSED`. Crystallised after `done` it is
+ * `closed`, and `purchase.update` and `purchase.delete` refuse before looking,
+ * with `LEAGUE_FROZEN`, until a reopen; `repair.release` still answers
+ * `REPAIR_PHASE_CLOSED`.
  *
  * Only in phase `release`. In `bidding` somebody may have bought him already, and
  * "put it back" would be a question with two right answers.

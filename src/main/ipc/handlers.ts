@@ -139,8 +139,12 @@ export type HandlerContext = {
    * like `backup` and `emit`: the context is the way in. Not for
    * coverage.test.ts, which would load it — measured on a copy, `import
    * 'exceljs'` at the top of this file leaves it green, 11 out of 11, on a full
-   * install and on the release workflow's, and adds about 100 ms to its import
-   * (550 → 650 ms on Fedora, 2026-09-19).
+   * install and on the release workflow's, and adds about 90 ms to its import.
+   * That is the `import` column of Vitest's Duration line with this test run
+   * alone (`npm test -- src/main/ipc/coverage.test.ts`): 494-517 → 585-593 ms,
+   * four runs each on Fedora, 2026-09-19, at `35dd0e8`. Both grow with this
+   * file's runtime graph, and in the full suite the same column sums every
+   * file, about 3.4 s, so that is not the number to compare.
    */
   readGrid: (file: string) => Promise<CellValue[][]>
   /**
@@ -154,7 +158,11 @@ export type HandlerContext = {
   chooseSaveTo: (name: string) => Promise<string | null>
   /** Il dialogo di apertura per un export JSON. Null se annullato. */
   chooseSnapshot: () => Promise<string | null>
-  /** L'altra metà di `readGrid`, e iniettata per la stessa ragione: exceljs. */
+  /**
+   * L'altra metà di `readGrid`, e iniettata per la stessa regola: il contesto è
+   * la via d'ingresso. Non per `coverage.test.ts`, che caricherebbe anche
+   * exceljs: la misura sta nel docblock di `readGrid`.
+   */
   writeGrid: (file: string, sheets: { name: string; rows: CellValue[][] }[]) => Promise<void>
 }
 
