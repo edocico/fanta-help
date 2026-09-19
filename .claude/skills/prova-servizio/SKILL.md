@@ -7,9 +7,10 @@ version: 0.1.0
 # Provare un servizio del main
 
 I test girano su Node e `better-sqlite3` è compilato per l'ABI di Electron:
-importare il database in un test muore con `NODE_MODULE_VERSION mismatch`. Il
-documento 6 §2 chiama quel vincolo il guardrail, ed è giusto — ma vale per
-Vitest, non per te.
+aprire il database in un test muore al primo `new Database()` con
+`NODE_MODULE_VERSION mismatch` (l'import da solo passa: `bindings` carica il
+binario solo lì). Il documento 6 §2 chiama quel vincolo il guardrail, ed è
+giusto — ma vale per Vitest, non per te.
 
 Il documento 6 §5 indica l'altra strada in una riga: «se in futuro servissero
 test d'integrazione veri sul livello dati, la strada pulita è uno script separato

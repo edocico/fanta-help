@@ -1020,7 +1020,7 @@ aggiungerla (§15).
 | **Stato con un lettore solo** | Il rovescio di quello che sembra: `callRound` in riparazione non tacerebbe, **parlerebbe** — misurato, un solo svincolo apre un buco e il giro riparte. Ma `CallOrder` non è montato in `review`, quindi oggi non c'è niente da spegnere (§6 gesto 8) |
 | **Un CHECK che lega due colonne** | `repair_window_phase_times` è immediato e non differibile: fase e timbro devono viaggiare nello stesso `UPDATE`, o la transazione muore a metà |
 | **Provare un passo irreversibile** | Portare «Prova del giro» a `closed` per provare la brucia. Si lavora su una copia di `userData` messa in `<dir> (dev)`, con **tutti e tre** i file (`.db`, `-wal`, `-shm`) |
-| **Un guardrail che non copre chi scrive** | `boundaries.sh` non ha nessun ramo per `src/main/services/*`: un `repair.ts` che importasse `electron` non verrebbe bloccato mentre lo scrivi. Lo prenderebbe `coverage.test.ts` — ma non col `NODE_MODULE_VERSION mismatch`, che è l'errore di better-sqlite3: un `electron` importato sotto Vitest fallisce diversamente, e il messaggio parla comunque d'altro |
+| **Un guardrail che non copre chi scrive** | `boundaries.sh` non ha nessun ramo per `src/main/services/*`: un `repair.ts` che importasse `electron` non verrebbe bloccato mentre lo scrivi. Lo prende `coverage.test.ts` solo sull'installazione del workflow di Release (`npm ci --ignore-scripts`), con «Electron failed to install correctly»; a installazione piena l'import passa, 11 su 11, e cade solo un uso al primo livello del modulo. In nessuno dei due casi col `NODE_MODULE_VERSION mismatch`, che è l'errore di better-sqlite3 al primo `new Database()`, e il messaggio parla comunque d'altro |
 
 ---
 
