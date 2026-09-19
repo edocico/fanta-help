@@ -9866,7 +9866,8 @@ il frammento citato, non il numero.)*
   che esce dal contratto.
 - Da `src/main/services/repair.ts`, **senza chiamarla**: `requireReleasePhase`, privata (Task 6).
   Il Passo 1 ne verifica l'esistenza (punto 4) come prova che il Task 6 è atterrato, e il
-  Passo 6 scrive `requireBuyableInWindow` in fondo al file, dopo di lei.
+  Passo 6 scrive `requireBuyableInWindow` in fondo al file, dopo `undoRelease`, l'ultima
+  funzione del Task 6.
 - Da `src/main/db/schema.ts`: le tabelle `repairWindow` e `playerRelease` della migrazione
   `0005`, con le colonne `repairWindow.leagueId`, `repairWindow.phase`, `repairWindow.minBid`,
   `repairWindow.baseSequence`, `playerRelease.windowId`, `playerRelease.playerId`,
@@ -10230,7 +10231,7 @@ altri, e il totale della fase lo conta il task dei documenti.
 
 - [ ] **Passo 6: `requireBuyableInWindow`, cioè l'invariante 29 in una guardia**
 
-In `src/main/services/repair.ts`, in fondo al file, dopo `requireReleasePhase`.
+In `src/main/services/repair.ts`, in fondo al file, dopo `undoRelease`.
 
 ```ts
 /**
