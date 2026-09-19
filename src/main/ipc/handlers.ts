@@ -82,16 +82,20 @@ import { player, playerMantraRole, playerSeasonStat, season, serieATeam } from '
  * runs on plain Node. Everything the handlers need arrives through the context
  * instead.
  *
- * Nothing enforces it, though. Measured on a copy of this file: a bare
- * `import 'electron'` here, and an import of `../db/client` — which imports
- * `electron` and better-sqlite3 — both leave coverage.test.ts green, 11 out of
- * 11, because on Node `app` is just `undefined` and better-sqlite3 loads its
- * native binary only at `new Database()`. The test dies only when something runs
- * at module load: `app.getName()` at the top level fails with a `TypeError`
- * about reading `getName`, which does not name the import. And
- * `.claude/hooks/boundaries.sh` has no branch for `src/main/`. The context is
- * the way in because it is the rule, not because a test would catch the other
- * way.
+ * What enforces it depends on how `node_modules` was installed, measured on
+ * copies of this file. On a full install, nothing: a bare `import 'electron'`
+ * here, and an import of `../db/client` — which imports `electron` and
+ * better-sqlite3 — both leave coverage.test.ts green, 11 out of 11, because on
+ * Node `app` is just `undefined` and better-sqlite3 loads its native binary only
+ * at `new Database()`. There the test dies only when something runs at module
+ * load: `app.getName()` at the top level fails with a `TypeError` about reading
+ * `getName`, which does not name the import. The release workflow installs with
+ * `npm ci --ignore-scripts`, so `electron` has no `path.txt`, and on that install
+ * the same two imports fail the file with "Electron failed to install
+ * correctly": a check that runs in the release workflow, not while you write.
+ * And `.claude/hooks/boundaries.sh` has no branch for `src/main/`. The context
+ * is the way in because it is the rule, not because a test would catch the
+ * other way in time.
  *
  * `Db` is imported as a type only, so it is erased and drags nothing in.
  */
@@ -104,8 +108,9 @@ export type HandlerContext = {
    * The two things a service needs and may not do for itself, both supplied from
    * index.ts. They arrive as functions for the same reason `instance` does: their
    * implementations use `electron` and `app.getPath`, which this file does not
-   * import. Not because coverage.test.ts would catch it — the comment above this
-   * type says it would not — but because the context is the way in.
+   * import. Not because a test would stop you while you write — the comment above
+   * this type says none does, and that only the release workflow would — but
+   * because the context is the way in.
    */
   backup: () => Promise<string>
   emit: <T extends EventTopic>(topic: T, payload: EventPayload<T>) => void
@@ -114,9 +119,15 @@ export type HandlerContext = {
    * ogni chiamata: tiene l'ultimo stato e resta in ascolto dell'updater per
    * tutta la vita del processo.
    *
-   * Solo il tipo attraversa questo file. L'implementazione importa
-   * `electron-updater`, che importa `electron`, e `coverage.test.ts` carica
-   * questo modulo su Node puro.
+   * Solo il tipo attraversa questo file: `electron-updater` lo importa soltanto
+   * `index.ts`, che ne fa la porta del servizio. È la regola del contesto, non
+   * una necessità della prova: misurato su una copia, un `import
+   * 'electron-updater'` qui lascia `coverage.test.ts` verde, 11 su 11, anche
+   * con l'installazione del workflow di Release, perché la libreria chiede
+   * `electron` solo dentro le sue funzioni. La fa cadere toccare `autoUpdater`
+   * al caricamento del modulo: a installazione piena con un `TypeError` su
+   * `getVersion`, con quella del workflow con «Electron failed to install
+   * correctly», e in nessuno dei due casi l'errore nomina l'import.
    */
   update: UpdateService
   /** The native file dialog. Null when it was cancelled. */
@@ -124,16 +135,19 @@ export type HandlerContext = {
   /** The directory picker, with the dialog title. Null if cancelled. */
   chooseDir: (title: string) => Promise<string | null>
   /**
-   * Opening a workbook needs exceljs, 22 MB of it. Injected rather than imported
-   * so this file's runtime graph stays what coverage.test.ts can load on Node in
-   * a few hundred milliseconds — the same reason `backup` and `emit` arrive this
-   * way, one step further out.
+   * Opening a workbook needs exceljs, 22 MB of it. Injected rather than imported,
+   * like `backup` and `emit`: the context is the way in. Not for
+   * coverage.test.ts, which would load it — measured on a copy, `import
+   * 'exceljs'` at the top of this file leaves it green, 11 out of 11, on a full
+   * install and on the release workflow's, and adds about 100 ms to its import
+   * (550 → 650 ms on Fedora, 2026-09-19).
    */
   readGrid: (file: string) => Promise<CellValue[][]>
   /**
-   * Names of a directory's entries, for `folder.preview`. Injected for the same
-   * reason as `readGrid`: the service names files, it does not import `node:fs`
-   * itself — this file must not either, for the reason `readGrid` already gives.
+   * Names of a directory's entries, for `folder.preview`. Injected by the same
+   * rule as `readGrid`: the service names files, it does not import `node:fs`
+   * itself. Not for coverage.test.ts either: `node:fs` loads on any Node, and
+   * this file's runtime graph already has it, through `dataset-import.ts`.
    */
   listDir: (dir: string) => string[]
   /** Il dialogo di salvataggio, col nome proposto. Null se annullato. */
@@ -234,9 +248,10 @@ export const handlers: HandlerMap = {
   /* ------------------------------------------------ la lega pluriennale */
   // Nessuna logica qui: le sei funzioni ricevono `db` e basta, e le invarianti
   // 18 e 19 stanno dentro di loro — regola 2. Il servizio non importa
-  // `electron`, e nessuno lo fa rispettare: `coverage.test.ts` resta verde anche
-  // con l'import, e muore solo se qualcosa gira al caricamento del modulo (vedi
-  // il commento in cima al file). La via resta la porta in `HandlerContext`.
+  // `electron`, e mentre scrivi nessuno lo fa rispettare: a installazione piena
+  // `coverage.test.ts` resta verde anche con l'import, e muore solo se qualcosa
+  // gira al caricamento del modulo; lo prende soltanto il workflow di Release
+  // (vedi il commento in cima al file). La via resta la porta in `HandlerContext`.
   'series.list': (_input, ctx) => listSeries(ctx.db),
   'series.create': (input, ctx) => createSeries(input, ctx.db),
   'series.rename': (input, ctx) => renameSeries(input, ctx.db),
@@ -325,11 +340,12 @@ export const handlers: HandlerMap = {
   /* --------------------------------------- l'asta di riparazione, Fase 10 */
   // Come per le leghe pluriennali: qui non c'è nessuna logica, le invarianti 21,
   // 22, 23, 24 e 27 stanno dentro le sei funzioni — regola 2. `repair.ts` legge
-  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Nessuno
-  // lo fa rispettare: `coverage.test.ts` resta verde anche con l'import, salvo
-  // codice eseguito al caricamento del modulo (vedi il commento in cima al
-  // file), e `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La via
-  // resta la porta iniettata in `HandlerContext`.
+  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Mentre
+  // scrivi nessuno lo fa rispettare: a installazione piena `coverage.test.ts`
+  // resta verde anche con l'import, salvo codice eseguito al caricamento del
+  // modulo, e lo prende soltanto il workflow di Release (vedi il commento in cima
+  // al file); `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La
+  // via resta la porta iniettata in `HandlerContext`.
   'repair.open': (input, ctx) => openWindow(input, ctx.db, ctx.instance.uuid),
   'repair.get': (input, ctx) => getWindow(ctx.db, input.leagueId),
   'repair.update': (input, ctx) => updateWindow(input, ctx.db, ctx.instance.uuid),

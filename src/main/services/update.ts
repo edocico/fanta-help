@@ -8,12 +8,14 @@ import { league } from '../db/schema'
  * L'aggiornamento dell'applicazione, T20 e documento 3 §8.
  *
  * **`electron-updater` non è importato qui, ed è la regola non un caso.**
- * `src/main/ipc/coverage.test.ts` carica `handlers.ts` su Node puro, e
- * `handlers.ts` importerà questo file: un `import { autoUpdater } from
- * 'electron-updater'` tirerebbe dentro `electron` e la prova morirebbe con un
- * errore che parla d'altro. L'updater arriva quindi come porta, dall'unico
- * posto a cui `electron` è concesso — `index.ts` — esattamente come già
- * arrivano `readGrid`, `backup` ed `emit`.
+ * L'updater arriva come porta, da `index.ts`, esattamente come già arrivano
+ * `readGrid`, `backup` ed `emit`. Non lo impone
+ * `src/main/ipc/coverage.test.ts`: `handlers.ts` di questo file importa solo
+ * il tipo, e misurato su una copia, un `import 'electron-updater'` dentro
+ * `handlers.ts` lascia la prova verde, 11 su 11, perché la libreria chiede
+ * `electron` solo dentro le sue funzioni. La fa cadere toccare `autoUpdater` al
+ * caricamento di un modulo che la prova carica davvero, con un errore che parla
+ * d'altro — e questo non lo è, perché di lui arriva solo il tipo.
  *
  * Il secondo motivo è il criterio di chiusura di questo task. In sviluppo
  * l'updater vero è inerte per due guardie sue, quindi i sette stati non si

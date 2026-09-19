@@ -4,13 +4,20 @@ import { raise, toResult } from '@shared/errors'
 import { handlers } from './handlers'
 
 /**
- * The test T4 exists to produce. It imports handlers.ts and never register.ts,
- * because Vitest runs on plain Node: register.ts imports `electron`, and
- * better-sqlite3 is compiled for Electron's ABI.
+ * The test T4 exists to produce. It compares the contracts with the map in
+ * handlers.ts and leaves register.ts out: register.ts only hands that map to
+ * `ipcMain`, which is `undefined` on plain Node, where Vitest runs, so calling
+ * `registerAll` here would throw. Merely importing it depends on the install:
+ * register.ts imports `electron`, not better-sqlite3, and on a full install
+ * that import is harmless — measured, `import './register'` here leaves this
+ * file green, 11 out of 11 — while on the release workflow's, which skips
+ * install scripts, it fails the file with "Electron failed to install
+ * correctly".
  *
- * It does not guard that boundary, though. An `electron` import in handlers.ts,
- * or one of `db/client`, leaves this test green; it fails only on code that runs
- * at module load. The comment above `HandlerContext` has the measurement.
+ * So it guards that boundary only in the release workflow. On a full install an
+ * `electron` import in handlers.ts, or one of `db/client`, leaves this test
+ * green; it fails only on code that runs at module load. The comment above
+ * `HandlerContext` has the measurements.
  */
 
 const declared = Object.keys(contracts).sort()
