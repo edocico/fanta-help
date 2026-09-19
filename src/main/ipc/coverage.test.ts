@@ -18,10 +18,13 @@ import { handlers } from './handlers'
  * install scripts, it fails the file with "Electron failed to install
  * correctly".
  *
- * So it guards that boundary only in the release workflow. On a full install an
- * `electron` import in handlers.ts, or one of `db/client`, leaves this test
- * green; it fails only on code that runs at module load. The comment above
- * `HandlerContext` has the measurements.
+ * So this test keeps `electron` out of what handlers.ts loads only in the
+ * release workflow, and better-sqlite3 in neither: a bare
+ * `import 'better-sqlite3'` leaves it green on both installs, since the native
+ * binary loads only at `new Database()`. On a full install an `electron` import
+ * in handlers.ts, or one of `db/client`, leaves this test green; it fails only
+ * on code that runs at module load. The comment above `HandlerContext` has the
+ * measurements.
  */
 
 const declared = Object.keys(contracts).sort()
