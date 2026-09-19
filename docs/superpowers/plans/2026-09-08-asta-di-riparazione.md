@@ -3718,8 +3718,9 @@ nella schermata che lo stampa, perché è il servizio a saperlo.
   porta già le unioni strette e non `string`.
 - *Consuma, dal codice di oggi*: `raise` da `@shared/errors` · `type Input` e
   `type Output` da `@shared/contracts` · `type Db` da `../db/client` (sempre
-  `import type`: `db/client.ts` importa `better-sqlite3`, e un import di valore farebbe
-  morire `coverage.test.ts` sotto Node) · `league`, `leagueSnapshot`, `purchase` da
+  `import type`: `db/client.ts` importa `electron` e `better-sqlite3`, e un servizio non li
+  tira dentro. Non è `coverage.test.ts` a impedirlo mentre scrivi: lo misura il Passo 9) ·
+  `league`, `leagueSnapshot`, `purchase` da
   `../db/schema` · `log(on, leagueId, phase, action, payload, actorUuid)` da `./log` · la
   coppia `Reader`/`Writer` nella forma di `src/main/services/series.ts:39-43` · il
   ritorno `.returning({ … }).get()` dopo un insert, che è la forma di
@@ -4931,11 +4932,12 @@ E le sei registrazioni subito dopo `'snapshot.import'` (riga 298), prima di
   /* --------------------------------------- l'asta di riparazione, Fase 10 */
   // Come per le leghe pluriennali: qui non c'è nessuna logica, le invarianti 21,
   // 22, 23, 24 e 27 stanno dentro le sei funzioni — regola 2. `repair.ts` legge
-  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Nessuno
-  // lo fa rispettare: `coverage.test.ts` resta verde anche con l'import, salvo
-  // codice eseguito al caricamento del modulo (vedi il commento in cima al
-  // file), e `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La via
-  // resta la porta iniettata in `HandlerContext`.
+  // dal contesto solo `db` e `instance.uuid`, e non importa `electron`. Mentre
+  // scrivi nessuno lo fa rispettare: a installazione piena `coverage.test.ts`
+  // resta verde anche con l'import, salvo codice eseguito al caricamento del
+  // modulo, e lo prende soltanto il workflow di Release (vedi il commento in cima
+  // al file); `boundaries.sh` non ha nessun ramo per `src/main/services/*`. La
+  // via resta la porta iniettata in `HandlerContext`.
   'repair.open': (input, ctx) => openWindow(input, ctx.db, ctx.instance.uuid),
   'repair.get': (input, ctx) => getWindow(ctx.db, input.leagueId),
   'repair.update': (input, ctx) => updateWindow(input, ctx.db, ctx.instance.uuid),
@@ -4956,8 +4958,13 @@ registrarlo fa fallire il primo `it`, il contrario il secondo.
 Se il totale è **più basso** di N, un file di test non compila e Vitest l'ha buttato via,
 e non è un import di `electron` o di `better-sqlite3` tirato dentro da `repair.ts`: misurato
 alla revisione di fine fase, un `import { Db }` al posto di `import type { Db }`, e perfino
-un import di `electron`, lasciano `coverage.test.ts` verde, 11 su 11. Lo fa cadere solo
-codice eseguito al caricamento del modulo, come un `app.getName()` al primo livello.
+un import di `electron`, lasciano `coverage.test.ts` verde, 11 su 11, su un `node_modules`
+installato per intero. Lì lo fa cadere solo codice eseguito al caricamento del modulo, come
+un `app.getName()` al primo livello. Il workflow di Release invece installa con
+`npm ci --ignore-scripts`, e `electron` resta senza il suo `path.txt`: su quell'installazione
+lo stesso import di `electron` fa cadere il file con «Electron failed to install correctly».
+È un controllo che arriva con la Release, non mentre scrivi (il commento sopra
+`HandlerContext` ha le misure).
 
 ---
 
@@ -5422,8 +5429,8 @@ ragione vengono copiati nella riga di svincolo nella stessa transazione che canc
 
 **File:**
 - Modifica: `src/main/services/repair.ts` — in fondo al file che il Task 5 ha creato: le tre
-  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, la guardia esportata
-  `requireReleasePhase` e due aiutanti privati (`policyFor`, `roleOrder`)
+  funzioni `releaseBoard`, `releasePlayer`, `undoRelease`, e tre funzioni private: la
+  guardia `requireReleasePhase` e due aiutanti (`policyFor`, `roleOrder`)
 - Modifica: `src/shared/contracts.ts` — la costante `RELEASE_REASON`, quattro schemi zod
   (`releasableRow`, `releasedRow`, `releaseBoardTeam`, `releaseBoard`) accanto a
   `repairWindow` del Task 5, e i tre canali in fondo al blocco della riparazione
@@ -5486,9 +5493,11 @@ sono i frammenti citati, non i numeri.)*
     **dentro una transazione**, perché è quello che i due gesti restituiscono.
   - `releasePlayer(input: Input<'repair.release'>, db: Db, actorUuid: string): ReleaseBoard`
   - `undoRelease(input: Input<'repair.undoRelease'>, db: Db, actorUuid: string): ReleaseBoard`
-  - `requireReleasePhase(win: RepairWindow): void`, esportata: è la guardia dell'invariante 25
-    dal lato degli svincoli. La chiama il task della popolazione comprabile, che scrive
-    `requireBuyableInWindow` accanto a lei nello stesso file.
+  - `requireReleasePhase(win: RepairWindow): void`, **non esportata** (lo era fino a `44fcf39`,
+    senza chiamanti fuori da `repair.ts`): è la guardia dell'invariante 25 dal lato degli
+    svincoli, e la chiamano soltanto `releasePlayer` e `undoRelease`. Il task della popolazione
+    comprabile non la chiama: scrive `requireBuyableInWindow` accanto a lei nello stesso file,
+    e il suo pre-volo controlla che ci sia.
   - In `src/shared/errors.ts`: `PLAYER_ALREADY_RELEASED: (p: { team: string }) => string`,
     `REPAIR_RELEASES_CLOSED: () => string`, `RELEASE_MISSING: () => string`. Li consumano il
     task della popolazione comprabile e il task della schermata degli svincoli.
@@ -5937,19 +5946,33 @@ l'ha trovata**; gli altri due sono di questo task e non esistono.
  * the repair is over and nothing moves: that is the phase machine of invariant
  * 23, which only goes forwards.
  *
- * The switch is exhaustive on purpose: a fourth phase added to `REPAIR_PHASES`
- * stops compiling here instead of falling through to "allowed". No fallthrough
- * either, with `noFallthroughCasesInSwitch` on: `raise` is annotated `: never`,
- * so the compiler knows those two clauses do not reach their end.
+ * The switch is exhaustive on purpose, and the `default` clause is what makes
+ * that true rather than aspirational. Neither tsconfig sets `noImplicitReturns`,
+ * and the function returns `void`, so a bare `switch` with no `default` gets no
+ * help from the compiler on an unreturned path: a fourth phase added to
+ * `REPAIR_PHASES` would fall through this function silently and the guard would
+ * allow it. `win.phase satisfies never` is what actually fails to compile that
+ * day — verified by adding a fourth phase and watching `npm run typecheck` turn
+ * red with TS1360, then removing it and watching it turn green again.
+ *
+ * The `return` in front of each `raise(...)` is not for the exhaustiveness
+ * check above: `raise` is typed `: never`, so `noFallthroughCasesInSwitch`
+ * would already be satisfied without it. It is for ESLint's `no-fallthrough`,
+ * which does no type analysis and sees a `case` ending in a function call, not
+ * in a `break`/`return`/`throw` — the trap this repo already hit once
+ * (CLAUDE.md, "Un cancello che nessuno chiede"). Simplifying the `return` away
+ * compiles clean and fails lint.
  */
 function requireReleasePhase(win: RepairWindow): void {
   switch (win.phase) {
     case 'release':
       return
     case 'bidding':
-      raise('REPAIR_RELEASES_CLOSED')
+      return raise('REPAIR_RELEASES_CLOSED')
     case 'done':
-      raise('REPAIR_PHASE_CLOSED')
+      return raise('REPAIR_PHASE_CLOSED')
+    default:
+      win.phase satisfies never
   }
 }
 
@@ -6318,9 +6341,12 @@ export function releasePlayer(
  * snapshot names purchases by uuid. A `purchaseId` still held by a screen
  * opened before the release is not a name for this row any more: after the undo
  * it may name this row, another purchase written since, or nothing. When it
- * names nothing, `purchase.update` and `repair.release` refuse with
- * `PURCHASE_MISSING`; `purchase.delete` refuses before looking, with
- * `PURCHASE_LOCKED_BY_REPAIR`, while the window is open.
+ * names nothing, `purchase.update` refuses with `PURCHASE_MISSING` in all three
+ * phases of the window, and `repair.release` does too while the releases are
+ * open; after that it refuses before looking, with `REPAIR_RELEASES_CLOSED` in
+ * `bidding` and `REPAIR_PHASE_CLOSED` in `done`. `purchase.delete` refuses before
+ * looking, with `PURCHASE_LOCKED_BY_REPAIR`, while the window is open, and with
+ * `PURCHASE_MISSING` once it is `done`.
  *
  * Only in phase `release`. In `bidding` somebody may have bought him already, and
  * "put it back" would be a question with two right answers.
@@ -9857,7 +9883,7 @@ grep -n "export function bidBounds\|export type BidBounds\|export function inSer
 grep -n "bid: BidBounds\|export function checkPurchase" -A 6 src/shared/domain.ts | head -20
 grep -n "BELOW_REPURCHASE_FLOOR\|REPAIR_RELEASES_CLOSED\|PLAYER_ALREADY_RELEASED" src/shared/errors.ts
 grep -n "PLAYER_GONE_FROM_SERIE_A\|PURCHASE_LOCKED_BY_REPAIR\|PURCHASE_FROM_BEFORE_REPAIR\|REPAIR_BIDDING_NOT_OPEN" src/shared/errors.ts
-grep -n "export function windowOf\|export function requireReleasePhase\|requireBuyableInWindow" src/main/services/repair.ts
+grep -n "export function windowOf\|function requireReleasePhase\|requireBuyableInWindow" src/main/services/repair.ts
 grep -n "const REFUND_POLICY\|const REPAIR_PHASE\|const RELEASE_REASON\|const auctionState" src/shared/contracts.ts
 grep -n "export const repairWindow\|export const playerRelease" src/main/db/schema.ts
 ```
@@ -9878,10 +9904,11 @@ Cosa fare con le risposte:
    squadra per **questo** giocatore». Quel task è questo, e i tre `null` sono il Passo 9, il
    Passo 10 e il Passo 14. Finché ci sono, il ramo `repurchase` di `bidBounds` non nasce mai in
    produzione: lo esercitano soltanto i test.
-4. **`windowOf` e `requireReleasePhase` devono esistere in `repair.ts`.** Se mancano, il
-   servizio della finestra e la lavagna degli svincoli non sono stati eseguiti: **fermati e
-   dillo**. Non riscriverli qui — `windowOf` legge tredici colonne e le rimappa, e una seconda
-   copia riceverebbe metà dei campi il giorno che ne nasce uno nuovo.
+4. **`windowOf` e `requireReleasePhase` devono esistere in `repair.ts`**, la seconda senza
+   `export`: il grep la cerca com'è, perché i suoi chiamanti stanno tutti in quel file. Se
+   mancano, il servizio della finestra e la lavagna degli svincoli non sono stati eseguiti:
+   **fermati e dillo**. Non riscriverli qui — `windowOf` legge tredici colonne e le rimappa,
+   e una seconda copia riceverebbe metà dei campi il giorno che ne nasce uno nuovo.
 5. **`REPAIR_RELEASES_CLOSED` e `PLAYER_ALREADY_RELEASED` devono già esserci** in `errors.ts`.
    Questo task non li solleva, ma li **nomina** in due docblock come i gemelli dei propri
    codici, e un docblock che rimanda a un codice che non esiste è la stessa affermazione di
@@ -10961,9 +10988,11 @@ npm test -- src/main/ipc/coverage.test.ts 2>&1 | grep -E '^ *Tests '
 ```
 
 Deve dire **C**, identico al Passo 1: questo task non aggiunge nessun canale. E deve essere
-verde da sola — se si lamenta, è perché la catena
-`coverage.test.ts → handlers.ts → auction.ts → repair.ts` ha tirato dentro `electron` o
-`better-sqlite3`, e allora il difetto è un import nuovo in `repair.ts`, non il test.
+verde da sola — se si lamenta, qualcosa lungo la catena
+`coverage.test.ts → handlers.ts → auction.ts → repair.ts` gira al caricamento del modulo, e
+allora il difetto è in `repair.ts`, non il test. Un import nuovo di `electron` o di
+`better-sqlite3`, da solo, qui non la fa lamentare: su un `node_modules` installato per
+intero resta verde, e lo prende soltanto il workflow di Release (Task 5, Passo 9).
 
 ---
 
@@ -16630,7 +16659,8 @@ export default function TeamReleases({
   return (
     <li className="border-b border-line pb-2">
       <header className="flex flex-wrap items-baseline gap-x-3 border-b border-line px-3 py-1.5">
-        {/* The team colour bar, as on the auction board: `aria-hidden` because
+        {/* The team colour, as a short mark beside the name (the auction board
+            draws it as a full-width bar): `aria-hidden` because
             the name is written next to it, and colour alone is never information
             (document 7 §12). `?? 'var(--color-line)'` because `color` is
             nullable on the contract and a null there is a type error, not a
