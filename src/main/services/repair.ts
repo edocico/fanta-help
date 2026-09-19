@@ -66,10 +66,12 @@ import {
  * insieme al suo timbro, o la transazione muore a metà.
  *
  * **24** — si annulla solo in fase `release` e con zero svincoli, e allora
- * rimette lo stato di `opened_from`. Funziona perché in `release` non si scrive
- * nessun acquisto (invariante 25): con zero svincoli le rose sono identiche
- * all'istante dell'apertura, quindi su acquisti e crediti il ritorno è esatto e
- * non approssimato. Sul resto dell'annata no, e lo dice `cancelWindow`.
+ * rimette lo stato di `opened_from`. Funziona perché in `release` sugli acquisti
+ * scrivono solo gli svincoli e il loro annulla (le altre scritture le chiudono i
+ * quattro codici che elenca `cancelWindow`): con zero svincoli rimasti le rose
+ * sono identiche all'istante dell'apertura in tutto ciò che l'impronta legge,
+ * quindi su acquisti e crediti il ritorno è esatto e non approssimato. Sul resto
+ * dell'annata no, e lo dice `cancelWindow`.
  *
  * **27**, metà — le due politiche e il minimo si cambiano solo finché non c'è
  * nessuno svincolo e la fase è `release`. L'altra metà — che il rimborso lo
@@ -350,23 +352,24 @@ export function updateWindow(
  * «Annulla la riparazione», invariante 24: la finestra sparisce e l'annata torna
  * dov'era.
  *
- * Esatto e non approssimato sugli acquisti: in fase `release` non se ne scrive
- * nessuno, quindi con zero svincoli le rose sono identiche all'istante
- * dell'apertura e rimettere `opened_from` le riporta lì davvero. È anche
- * l'uscita dal vicolo cieco dell'import — una finestra aperta da `closed` la
- * riporta a `closed`, e da lì il listone di gennaio si importa — mentre una
- * aperta da `review` non lo apre: l'annata torna in `review` e `DATASET_LOCKED`
- * resta.
+ * Esatto e non approssimato sugli acquisti: in fase `release` li scrivono solo
+ * gli svincoli e il loro annulla, quindi con zero svincoli rimasti le rose sono
+ * identiche all'istante dell'apertura in tutto ciò che l'impronta legge, e
+ * rimettere `opened_from` le riporta lì davvero. È anche l'uscita dal vicolo
+ * cieco dell'import — una finestra aperta da `closed` la riporta a `closed`, e da
+ * lì il listone di gennaio si importa — mentre una aperta da `review` non lo
+ * apre: l'annata torna in `review` e `DATASET_LOCKED` resta.
  *
- * «Non se ne scrive nessuno» è vero perché in fase `release` le scritture sugli
- * acquisti sono chiuse da quattro codici, in `auction.ts`: cancellare rifiuta con
- * `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare rifiuta con
- * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un acquisto nato prima
- * della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
+ * «Solo gli svincoli e il loro annulla» è vero perché in fase `release` le altre
+ * scritture sugli acquisti sono chiuse da quattro codici, in `auction.ts`:
+ * cancellare rifiuta con `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare
+ * rifiuta con `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un
+ * acquisto nato prima della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
  * (`requirePurchaseFromWindow`), annullare l'ultimo rifiuta con
- * `AUCTION_NOT_OPEN` (`requireUndoable`). Con zero svincoli le rose sono quindi
- * identiche all'istante dell'apertura, e rimettere `opened_from` le riporta lì
- * per davvero.
+ * `AUCTION_NOT_OPEN` (`requireUndoable`). «In tutto ciò che l'impronta legge» e
+ * non riga per riga: uno svincolo annullato rimette uuid, squadra, giocatore,
+ * prezzo, ruolo di slot, sequenza e data, ma non `id` né `updated_at`, come dice
+ * `undoRelease` — e l'acquisto dell'impronta non porta nessuno dei due.
  *
  * Il resto dell'annata non è chiuso, e l'annullamento non lo rimette:
  * `team.update` — nome, manager, colore, «è la mia» — e `league.update` sul nome

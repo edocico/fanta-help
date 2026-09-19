@@ -338,9 +338,13 @@ viaggiare nello stesso `UPDATE` e non in due.
 
 **`opened_from`** esiste per l'annullamento. La finestra si apre da `closed` o da
 `review`, e annullarla mentre non ha prodotto niente deve rimettere **esattamente**
-lo stato di prima. Funziona perché in fase `release` non si scrive nient'altro
-(invariante 25): con zero svincoli l'annata è identica all'istante
-dell'apertura, quindi il ritorno è esatto e non approssimato.
+lo stato di prima. Sugli acquisti il ritorno è esatto e non approssimato: in fase
+`release` li scrivono solo gli svincoli e il loro annulla (le altre scritture le
+rifiuta l'invariante 25), quindi con zero svincoli rimasti le rose sono identiche
+all'istante dell'apertura in tutto ciò che la fotografia legge. Il resto
+dell'annata no: nome, allenatore, colore e «questa è la mia» delle squadre, nome
+e `instance_role` della lega si rifiutano solo a lega `closed`, e l'annullamento
+non li rimette.
 
 **`min_bid` non è `league.min_bid`.** L'invariante 16 congela quello da `auction`
 in poi, e cambiarlo renderebbe illegali gli acquisti di agosto; e viaggia dentro

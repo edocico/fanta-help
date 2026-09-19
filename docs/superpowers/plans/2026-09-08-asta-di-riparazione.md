@@ -4469,10 +4469,12 @@ import { league, leagueSnapshot, playerRelease, purchase, repairWindow } from '.
  * insieme al suo timbro, o la transazione muore a metà.
  *
  * **24** — si annulla solo in fase `release` e con zero svincoli, e allora
- * rimette lo stato di `opened_from`. Funziona perché in `release` non si scrive
- * nessun acquisto (invariante 25): con zero svincoli le rose sono identiche
- * all'istante dell'apertura, quindi su acquisti e crediti il ritorno è esatto e
- * non approssimato. Sul resto dell'annata no, e lo dice `cancelWindow`.
+ * rimette lo stato di `opened_from`. Funziona perché in `release` sugli acquisti
+ * scrivono solo gli svincoli e il loro annulla (le altre scritture le chiudono i
+ * quattro codici che elenca `cancelWindow`): con zero svincoli rimasti le rose
+ * sono identiche all'istante dell'apertura in tutto ciò che l'impronta legge,
+ * quindi su acquisti e crediti il ritorno è esatto e non approssimato. Sul resto
+ * dell'annata no, e lo dice `cancelWindow`.
  *
  * **27**, metà — le due politiche e il minimo si cambiano solo finché non c'è
  * nessuno svincolo e la fase è `release`. L'altra metà — che il rimborso lo
@@ -4753,23 +4755,24 @@ export function updateWindow(
  * «Annulla la riparazione», invariante 24: la finestra sparisce e l'annata torna
  * dov'era.
  *
- * Esatto e non approssimato sugli acquisti: in fase `release` non se ne scrive
- * nessuno, quindi con zero svincoli le rose sono identiche all'istante
- * dell'apertura e rimettere `opened_from` le riporta lì davvero. È anche
- * l'uscita dal vicolo cieco dell'import — una finestra aperta da `closed` la
- * riporta a `closed`, e da lì il listone di gennaio si importa — mentre una
- * aperta da `review` non lo apre: l'annata torna in `review` e `DATASET_LOCKED`
- * resta.
+ * Esatto e non approssimato sugli acquisti: in fase `release` li scrivono solo
+ * gli svincoli e il loro annulla, quindi con zero svincoli rimasti le rose sono
+ * identiche all'istante dell'apertura in tutto ciò che l'impronta legge, e
+ * rimettere `opened_from` le riporta lì davvero. È anche l'uscita dal vicolo
+ * cieco dell'import — una finestra aperta da `closed` la riporta a `closed`, e da
+ * lì il listone di gennaio si importa — mentre una aperta da `review` non lo
+ * apre: l'annata torna in `review` e `DATASET_LOCKED` resta.
  *
- * «Non se ne scrive nessuno» è vero perché in fase `release` le scritture sugli
- * acquisti sono chiuse da quattro codici, in `auction.ts`: cancellare rifiuta con
- * `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare rifiuta con
- * `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un acquisto nato prima
- * della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
+ * «Solo gli svincoli e il loro annulla» è vero perché in fase `release` le altre
+ * scritture sugli acquisti sono chiuse da quattro codici, in `auction.ts`:
+ * cancellare rifiuta con `PURCHASE_LOCKED_BY_REPAIR` (`editablePhase`), comprare
+ * rifiuta con `REPAIR_BIDDING_NOT_OPEN` (`editablePhase`), correggere un
+ * acquisto nato prima della finestra rifiuta con `PURCHASE_FROM_BEFORE_REPAIR`
  * (`requirePurchaseFromWindow`), annullare l'ultimo rifiuta con
- * `AUCTION_NOT_OPEN` (`requireUndoable`). Con zero svincoli le rose sono quindi
- * identiche all'istante dell'apertura, e rimettere `opened_from` le riporta lì
- * per davvero.
+ * `AUCTION_NOT_OPEN` (`requireUndoable`). «In tutto ciò che l'impronta legge» e
+ * non riga per riga: uno svincolo annullato rimette uuid, squadra, giocatore,
+ * prezzo, ruolo di slot, sequenza e data, ma non `id` né `updated_at`, come dice
+ * `undoRelease` — e l'acquisto dell'impronta non porta nessuno dei due.
  *
  * Il resto dell'annata non è chiuso, e l'annullamento non lo rimette:
  * `team.update` — nome, manager, colore, «è la mia» — e `league.update` sul nome
@@ -20116,7 +20119,7 @@ tabelle…»:
 21. Un'annata ha **al più una finestra di riparazione**, e una finestra appartiene a un'annata sola. *(indice unico `idx_repair_league`, più la guardia gemella in `repair.open`)*
 22. La finestra si apre solo su un'annata con **almeno una versione cristallizzata**, e solo da `closed` o `review`; aprendola da `closed` la riporta in `review` nella stessa transazione, riusando la scrittura di `snapshot.reopen`.
 23. Le fasi vanno **solo avanti**: `release → bidding → done`. Lo dicono `REPAIR_TRANSITIONS` e `canRepairStep` in `domain.ts`, gemelle di `LEAGUE_TRANSITIONS`; la coerenza fra fase e timbri la ridice il CHECK, che però non vede la riga di prima.
-24. Una finestra **si annulla solo in fase `release` e con zero svincoli**, e allora rimette lo stato da cui era stata aperta. Funziona perché in `release` non si scrive nient'altro: con zero svincoli l'annata è identica all'istante dell'apertura.
+24. Una finestra **si annulla solo in fase `release` e con zero svincoli**, e allora rimette lo stato da cui era stata aperta. Sugli acquisti il ritorno è esatto: in `release` li scrivono solo gli svincoli e il loro annulla, perché le altre scritture il servizio le rifiuta (invariante 25), quindi con zero svincoli rimasti le rose sono identiche all'istante dell'apertura in tutto ciò che la fotografia legge. Il resto dell'annata no: nome, allenatore, colore e flag "questa è la mia" di una squadra, nome e `instance_role` della lega si rifiutano solo a lega `closed`, e l'annullamento non li rimette — aperta da `closed`, un'annata rinominata durante gli svincoli ci torna senza una versione nuova.
 25. **In fase `release` non si compra e non si corregge. In fase `bidding` non si svincola**, `purchase.delete` resta rifiutato, e `purchase.update` vale solo su un acquisto nato dentro la finestra. Una finestra `done` non vieta niente.
 26. Uno svincolo cancella la riga `purchase` e ne **congela** prezzo, ruolo di slot, sequenza, uuid, data d'acquisto e ragione, in una transazione sola. Un giocatore si svincola al più una volta per finestra.
 27. **Il rimborso lo calcola il servizio** con la politica in vigore, non lo porta la richiesta, e non si ricalcola mai. Le due politiche e il minimo si cambiano solo finché non c'è nessuno svincolo **e** la fase è `release`.
