@@ -64,6 +64,24 @@
             "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/ignorato.sh\"",
             "timeout": 20,
             "statusMessage": "un file nuovo che git ignora"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/copia-piano.sh\"",
+            "timeout": 20,
+            "statusMessage": "la frase esiste anche nel piano"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/ledger-fermo.sh\"",
+            "timeout": 15,
+            "statusMessage": "il ledger ha visto gli ultimi commit?"
           }
         ]
       }
