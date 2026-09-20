@@ -244,8 +244,8 @@ Due modifiche, che rispondono a due bisogni diversi:
 `dataset.import` prende `dir`, la cartella di un `manifest.json`. Non esiste un
 `dataset.pick`: `listone.pick` apre un dialogo filtrato su `extensions: ['xlsx']`
 (`main/index.ts:216`). Serve un canale nuovo che apra un selettore di cartella, e
-la funzione va iniettata in `HandlerContext` accanto a `chooseXlsx` — `index.ts` è
-l'unico posto a cui `electron` è concesso.
+la funzione va iniettata in `HandlerContext` accanto a `chooseXlsx` — `dialog` lo
+importa solo `index.ts`, che costruisce le porte e che `coverage.test.ts` non importa.
 
 ---
 

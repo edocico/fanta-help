@@ -16,7 +16,7 @@ Nessuna dipendenza oltre a `vitest`. Niente jsdom, niente Testing Library, nient
 
 ## 2. La trappola da conoscere prima di iniziare
 
-`better-sqlite3` è un modulo nativo, e viene **ricompilato per l'ABI di Electron** da `electron-builder install-app-deps`. Vitest gira su **Node normale**, che ha un ABI diverso. Importare il database in un test dà `NODE_MODULE_VERSION mismatch`.
+`better-sqlite3` è un modulo nativo, e viene **ricompilato per l'ABI di Electron** da `electron-builder install-app-deps`. Vitest gira su **Node normale**, che ha un ABI diverso. Aprire il database in un test — il primo `new Database()` — dà `NODE_MODULE_VERSION mismatch`. L'import da solo invece passa, perché `bindings` carica il `.node` solo alla prima istanza: il vincolo non scatta quando lo si viola, ma quando lo si usa.
 
 Le vie d'uscita ovvie sono tutte cattive:
 
@@ -95,7 +95,7 @@ export const assign = db.transaction((input: AssignInput) => {
 
 ## 4. Cosa si testa
 
-Tre file. In v1 non serve altro.
+Tre file sono il nucleo: sotto questi non si scende. Non sono però tutta la suite: il §6 include anche `tools/**`, la tabella del §7 ne assegna altri tre (`search.test.ts`, `glossary.test.ts`, `utils.test.ts`), e il resto è cresciuto un task alla volta accanto al file che prova. Come il numero dei file, il totale delle prove non è una specifica: cresce a ogni task e dipende dall'albero — il 12 settembre 2026 erano 464 su `main` e 521 nel ramo della fase 10.
 
 ### `src/shared/domain/invariants.test.ts`
 
@@ -121,7 +121,7 @@ La serializzazione canonica, che se si rompe si rompe in silenzio e te ne accorg
 - Stesso contenuto con le chiavi in ordine diverso → **stesso hash**.
 - Stessi acquisti in ordine diverso nell'array → **stesso hash**.
 - Un prezzo cambiato di un credito → **hash diverso**.
-- Metadati di produzione diversi, contenuto identico → **stesso hash** (il `contentHash` copre solo `league`, `teams`, `purchases`).
+- Metadati di produzione diversi, contenuto identico → **stesso hash** (il `contentHash` copre `league`, `teams`, `purchases` e — quando c'è — `repair`, che è omessa e non messa a `null`).
 
 ### `src/main/ipc/coverage.test.ts`
 
@@ -152,6 +152,18 @@ Serve perché non è automatizzata: senza le istruzioni, la prossima volta si sa
 Il terzo punto è quello che è già stato sbagliato una volta: cancellare ruoli e id esterni per tutta la stagione e reinserirli solo per chi è nel dataset nuovo lascia il giocatore comprato senza né gli uni né gli altri, e la riga `player` intatta fa sembrare che l'invariante 10 abbia retto.
 
 Se in futuro servissero test d'integrazione veri sul livello dati, la strada pulita è uno script separato eseguito sotto Electron, non Vitest. Va tenuto fuori dal ciclo veloce dei test, che deve restare istantaneo per essere usato.
+
+### Un servizio con una finestra e tre fasi
+
+`repair.ts` è il primo servizio con una **macchina a fasi su una riga figlia della lega**: il suo rifiuto dipende dalla fase della finestra oltre che dagli argomenti — la stessa `repair.release` riesce in fase `release` e risponde `REPAIR_RELEASES_CLOSED` in `bidding`. Cambia il modo di provarlo, in quattro punti.
+
+**Il fissato viene prima del gesto.** Non basta una lega: serve un'annata con una versione cristallizzata (o l'invariante 22 non lascia aprire niente), rose piene, e **prezzi a una, due e tre cifre, tutti diversi dentro ogni squadra** — con ogni prezzo a 1 l'arrotondamento di «metà» non è osservabile, e con ogni valore a zero non lo è la larghezza delle colonne; tutti diversi sull'intera lega non si può, col budget. È la trappola del fissato in cui ogni valore è zero, applicata due volte. Lo semina `npm run fixture:riparazione`, che scrive una copia di `userData` — con `--dest` in una cartella propria, perché il predefinito cancella quella che trova — e stampa la riga di lancio: `run.sh dev` non la vede, perché non prende `--user-data-dir`.
+
+**Ogni prova va eseguita nei due versi, e il verso che conta è quello rotto.** Un harness che stampa i numeri giusti li stamperebbe identici col codice rotto: l'invariante 34 si prova **togliendo** da `readSeriesPurchases` la seconda lettura, quella sugli svincoli, e guardando sparire il prezzo dell'annata, non guardandolo comparire.
+
+**Le fasi si attraversano una volta sola.** `release → bidding → done` va solo avanti, come `league.status`: un harness che porta la finestra in `bidding` per guardarla non la riporta indietro. Si lavora su una copia di `userData` — tutti e tre i file, `.db`, `-wal` e `-shm`, o `node:sqlite` risponde `database disk image is malformed` — e la copia va messa in `<dir> (dev)`, perché il main fa `app.setPath('userData', … + ' (dev)')`.
+
+**E `repair.ts` dichiara cosa legge da `ctx` prima di essere provato.** Un servizio chiamato con un contesto finto non fallisce dicendo «mi manca il contesto»: la funzione che non c'è lancia, il servizio converte l'eccezione nel proprio rifiuto, e il messaggio parla d'altro. `repair.ts` legge `ctx.db` e `ctx.instance.uuid`, e nient'altro.
 
 ---
 

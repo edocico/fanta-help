@@ -179,9 +179,11 @@ void app.whenReady().then(() => {
 
     /**
      * Costruito qui e non dentro `handlers.ts` per due ragioni che tirano nello
-     * stesso verso: importa `electron-updater`, che `coverage.test.ts` non può
-     * caricare, e vive quanto il processo — tiene l'ultimo stato e resta in
-     * ascolto, quindi non può nascere a ogni invocazione.
+     * stesso verso: la sua porta usa `electron-updater`, che per la regola del
+     * contesto `handlers.ts` non importa (non per `coverage.test.ts`, che lo
+     * caricherebbe: la misura sta nel docblock di `update` in `HandlerContext`),
+     * e vive quanto il processo — tiene l'ultimo stato e resta in ascolto,
+     * quindi non può nascere a ogni invocazione.
      *
      * Il topic lo nomina questa riga invece dell'handler, che è la forma di
      * `dataset.progress`: là il servizio è chiamato una volta per import e

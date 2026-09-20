@@ -20,7 +20,7 @@ import type { Input } from '@shared/contracts'
 import type { LeagueDetail } from '@shared/types'
 import { earlierAnnate, seriesOf } from './pairing'
 import TeamRows, { type TeamFields } from './TeamRows'
-import { FORMAT_LABELS, INSTANCE_ROLE_LABELS, MODE_LABELS, STATUS_LABELS } from './labels'
+import { FORMAT_LABELS, INSTANCE_ROLE_LABELS, MODE_LABELS, statusLabel } from './labels'
 
 /**
  * The league: its teams, in the order that is the turn, and the rules that are
@@ -171,7 +171,9 @@ function Loaded({ league }: { league: LeagueDetail }): JSX.Element {
         <span className="text-base text-fg-muted">
           {MODE_LABELS[league.mode]} · {FORMAT_LABELS[league.auctionFormat]}
         </span>
-        <span className="ml-auto text-base text-fg-muted">{STATUS_LABELS[league.status]}</span>
+        <span className="ml-auto text-base text-fg-muted">
+          {statusLabel(league.status, league.repairPhase)}
+        </span>
       </header>
 
       {refusal && <p className="mt-4 text-base text-blocking">{refusal}</p>}

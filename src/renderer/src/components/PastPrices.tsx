@@ -33,8 +33,19 @@ import type { PastPrice } from '@shared/types'
  * come testo, commenti compresi, e citarla come classe ne farebbe riemettere la
  * regola nel CSS costruito, falsificando il controllo «zero usi, zero regole».
  *
- * `key={r.seasonId}`: unico perché l'invariante 18 dà un'annata per stagione per
- * lega e `idx_purchase_player` un acquisto per giocatore per annata.
+ * `key`: la stagione non basta più. Un giocatore ha al più un acquisto **vivo**
+ * per annata, ma un'annata con una riparazione ne porta due righe — quella di
+ * agosto congelata nello svincolo, quella di gennaio di chi se l'è ripreso — e
+ * le due possono coincidere in tutto: il pavimento di chi ricompra un giocatore
+ * che aveva già è esattamente la cifra che aveva pagato, quindi stessa
+ * stagione, stessa squadra, stesso prezzo, e nemmeno i tre campi insieme
+ * sarebbero unici. La posizione lo è, e non perché questa lista non venga mai
+ * riordinata sul posto — `byPlayerNewestFirst` ordina proprio con
+ * `list.sort(...)`, in place. È che quell'array nasce nuovo a ogni chiamata,
+ * dentro una `Map` costruita da zero per giocatore, ed è già ordinato quando
+ * arriva qui: nessun riordino successivo tocca gli elementi che React ha già
+ * montato. Le due righe escono nell'ordine in cui i fatti sono successi,
+ * agosto prima.
  *
  * `animate={false}` come il `qt.` del pannello d'asta: questa cifra non conta
  * mai: cambia soltanto quando cambia il giocatore sotto di lei, e un conteggio
@@ -44,8 +55,8 @@ import type { PastPrice } from '@shared/types'
 export default function PastPrices({ rows }: { rows: readonly PastPrice[] }): JSX.Element {
   return (
     <ul>
-      {rows.map((r) => (
-        <li key={r.seasonId} className="text-base text-fg-muted">
+      {rows.map((r, i) => (
+        <li key={`${r.seasonId}·${i}`} className="text-base text-fg-muted">
           <span className="figure-column">{r.seasonId}</span> →{' '}
           <Figure value={r.price} kind="money" animate={false} /> a{' '}
           <span className="text-fg">{r.teamName}</span>

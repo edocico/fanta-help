@@ -1,4 +1,4 @@
-import { CLASSIC_ROLES, ROLE_LABELS } from './domain'
+import { CLASSIC_ROLES, ROLE_LABELS, sunkOf, type ReleaseReason } from './domain'
 import type { CellValue } from './sheet'
 import { snapshotReport, type SnapshotFile } from './snapshot'
 
@@ -55,6 +55,19 @@ export function sheetName(raw: string, taken: readonly string[]): string {
 }
 
 /**
+ * Le due parole della ragione congelata, spec della fase 10 §10.
+ *
+ * `still_in_serie_a` è «svincolato» e non «resta in Serie A»: nel foglio la
+ * colonna si chiama «motivo», e le due voci devono essere due motivi, non due
+ * stati. Chi legge il file sta leggendo cosa è successo, non scegliendo cosa
+ * fare.
+ */
+const REASON_LABEL: Readonly<Record<ReleaseReason, string>> = {
+  still_in_serie_a: 'svincolato',
+  gone_from_serie_a: 'non è più in Serie A',
+}
+
+/**
  * I fogli del file, riepilogo per primo.
  *
  * Il riepilogo prima delle schede perché è quello che si guarda per primo, e
@@ -69,6 +82,19 @@ export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
   }
 
   /**
+   * La riparazione decide **una** cosa sola, e da lì scendono tutte e tre le
+   * differenze: la colonna «bruciati» nel riepilogo, la riga «bruciati» in ogni
+   * scheda, e il foglio degli svincoli.
+   *
+   * Sulla **finestra** e non sugli svincoli, come la quarta chiave
+   * dell'impronta: una riparazione in cui nessuno ha svincolato è un caso che il
+   * §6 gesto 7 benedice, e un file di settembre e una finestra vuota non devono
+   * dare lo stesso foglio. Senza `repair` il file esce **identico a prima**,
+   * colonna per colonna.
+   */
+  const repaired = file.repair !== undefined
+
+  /**
    * `allenatore` e non `giocatore`: è come si chiama quel campo nell'app, e
    * accanto c'è `giocatori`, che sono i calciatori. Le due colonne erano il
    * singolare e il plurale della stessa parola con due significati diversi, e
@@ -79,6 +105,13 @@ export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
    * sono crediti, ma chi legge da sinistra ha appena incontrato un conteggio
    * («giocatori») e arriva a «portieri 32» già in modalità «conta». Nel
    * resoconto quel contesto lo dà l'ambra, qui non c'è.
+   *
+   * `bruciati` fra `spesa` e `in mano` perché quei tre numeri **sommano al
+   * budget**: `budget = spesi + bruciati + in mano`. Senza la colonna di mezzo
+   * le due che restano non chiudono più, e chi riceve il file cerca l'errore
+   * dove non c'è. I crediti recuperati non stanno in fila con loro: non sono un
+   * addendo, sono la parte della spesa che si è annullata, e vivono nel foglio
+   * degli svincoli.
    */
   const summary: CellValue[][] = [
     [
@@ -86,6 +119,7 @@ export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
       'allenatore',
       'giocatori',
       'spesa',
+      ...(repaired ? ['bruciati'] : []),
       'in mano',
       ...CLASSIC_ROLES.map((r) => `spesa ${ROLE_LABELS[r]}`),
     ],
@@ -94,12 +128,68 @@ export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
       team.manager,
       team.players,
       team.spent,
+      ...(repaired ? [team.sunk] : []),
       team.left,
       ...CLASSIC_ROLES.map((r) => team.byRole[r].spent),
     ]),
   ]
 
   const sheets: WorkbookSheet[] = [{ name: 'Riepilogo', rows: summary }]
+
+  if (file.repair !== undefined) {
+    /**
+     * Il foglio che attraversa le squadre, subito dopo il riepilogo.
+     *
+     * Prima delle schede, e non in coda: è l'unico altro foglio che risponde a
+     * una domanda di tutta la lega, e chi apre il file legge dall'alto. Il
+     * guadagno secondario è che «Svincoli» finisce fra i nomi già presi prima
+     * che le squadre chiedano il loro, quindi una squadra chiamata davvero
+     * Svincoli prende «Svincoli (2)» senza nessun ramo in più.
+     *
+     * Con zero svincoli resta l'intestazione da sola, ed è la risposta giusta:
+     * «c'è stata una riparazione e nessuno ha liberato nessuno» è un fatto, e un
+     * foglio assente lo confonderebbe con «non c'è stata nessuna riparazione».
+     */
+    const order = new Map(report.teams.map((t, i) => [t.uuid, i]))
+    const nameOf = new Map(report.teams.map((t) => [t.uuid, t.name]))
+
+    /**
+     * Per squadra, poi per reparto, poi per prezzo: lo stesso ordine delle
+     * schede. L'ordine in cui gli svincoli sono stati registrati è l'ordine di
+     * una serata e nel foglio non dice più niente a nessuno.
+     */
+    const released = [...file.repair.releases].sort(
+      (a, b) =>
+        (order.get(a.teamUuid) ?? 0) - (order.get(b.teamUuid) ?? 0) ||
+        CLASSIC_ROLES.indexOf(a.slotRole) - CLASSIC_ROLES.indexOf(b.slotRole) ||
+        b.pricePaid - a.pricePaid ||
+        (a.playerName < b.playerName ? -1 : a.playerName > b.playerName ? 1 : 0),
+    )
+
+    sheets.push({
+      name: 'Svincoli',
+      rows: [
+        ['squadra', 'ruolo', 'giocatore', 'club', 'prezzo pagato', 'recuperati', 'bruciati', 'motivo'],
+        ...released.map((r) => [
+          // Il nome, e l'uuid come ripiego: uno svincolo che nomina una squadra
+          // che il file non elenca non esiste — `incoherent` lo rifiuta — ma un
+          // file di domani potrebbe non avere quella garanzia, e una cella con
+          // dentro `undefined` è peggio di una con dentro un uuid.
+          nameOf.get(r.teamUuid) ?? r.teamUuid,
+          r.slotRole,
+          r.playerName,
+          r.playerTeam,
+          r.pricePaid,
+          r.refund,
+          // La sottrazione non si riscrive qui: `sunkOf` è la sua unica
+          // implementazione, ed è la stessa che il servizio ha usato per
+          // scrivere la riga.
+          sunkOf(r.pricePaid, r.refund),
+          REASON_LABEL[r.reason],
+        ]),
+      ],
+    })
+  }
 
   for (const team of report.teams) {
     const bought = byTeam.get(team.uuid) ?? []
@@ -126,9 +216,12 @@ export function workbookSheets(file: SnapshotFile): WorkbookSheet[] {
         ['ruolo', 'giocatore', 'club', 'prezzo'],
         ...rows.map((p) => [p.slotRole, p.playerName, p.playerTeam, p.price]),
         // La riga dei totali, staccata da una vuota: sommata a mano da chi apre
-        // il file sarebbe la prima cosa che qualcuno sbaglia.
+        // il file sarebbe la prima cosa che qualcuno sbaglia. E con una
+        // riparazione sono tre e non due, per la stessa aritmetica del
+        // riepilogo: totale, bruciati, in mano.
         [],
         ['totale', null, null, team.spent],
+        ...(repaired ? [['bruciati', null, null, team.sunk]] : []),
         ['in mano', null, null, team.left],
       ],
     })

@@ -33,6 +33,7 @@ const row = (id: number, name: string, fullName: string | null, team: string): P
   fvmClassic: 200,
   penaltyTaker: false,
   delisted: false,
+  arrived: false,
   stats: {},
 })
 

@@ -165,14 +165,20 @@ export const LISTONE_MARKERS = ['Id', 'Nome', 'Squadra']
 export const MAX_REJECTED_ROWS = 5
 
 /**
- * How many departing names the preview carries in full.
+ * How many names — leaving or entering — the preview carries in full.
  *
  * Same reasoning as `MAX_REJECTED_ROWS`: enough to recognise a real January —
- * where they leave in tens or twenties — and not enough to become the screen
- * when the listone has been renumbered and five hundred leave at once. The
- * total travels separately, and that is what tells the two cases apart.
+ * where they leave and arrive in tens or twenties — and not enough to become
+ * the screen when the listone has been renumbered and five hundred move at
+ * once. The total travels separately, and that is what tells the two cases
+ * apart.
+ *
+ * One number for both directions on purpose. Two constants of the same value
+ * would be two fields a swap between them could never show: the screen would
+ * look identical, and only a listone that moves more than forty names in one
+ * direction and not the other would ever tell them apart.
  */
-export const MAX_LEAVING_SHOWN = 40
+export const MAX_NAMES_SHOWN = 40
 
 export type RowOutcome<T> = {
   rows: T[]

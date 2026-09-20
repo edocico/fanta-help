@@ -41,6 +41,8 @@ export default function Row({
   teams,
   index,
   owners,
+  frozen,
+  menuWhy,
   onUpdate,
   onDelete,
 }: {
@@ -58,6 +60,10 @@ export default function Row({
   index: ReturnType<typeof haystack>
   /** Chi ha già chi, per la stessa ragione: una mappa sola per tutte le righe. */
   owners: ReadonlyMap<number, { team: string; price: number }>
+  /** Prezzo, squadra e giocatore non si correggono: la riga è di prima della riparazione. */
+  frozen: boolean
+  /** Le frasi del menu al posto di «Togli l’acquisto», in ordine; vuota fuori da una finestra aperta, anche a riparazione chiusa. */
+  menuWhy: readonly string[]
   onUpdate: (patch: Patch) => void
   onDelete: () => void
 }): JSX.Element {
@@ -203,7 +209,8 @@ export default function Row({
              dal nome che qualifica. */
           <div className="flex w-full min-w-0 items-center">
             <button
-              className="min-w-0 flex-1 truncate text-left hover:text-fg"
+              className="min-w-0 flex-1 truncate text-left hover:text-fg disabled:opacity-40"
+              disabled={frozen}
               onClick={() => setSearching(true)}
             >
               {line.name}
@@ -244,7 +251,8 @@ export default function Row({
             — misurato, la colonna passa da 75px a 112 e il nome della squadra si
             legge invece di finire in tre lettere e una freccia.
           */
-          className="w-full min-w-[6.5rem] rounded-md border border-line bg-surface px-1 py-0.5 text-base"
+          className="w-full min-w-[6.5rem] rounded-md border border-line bg-surface px-1 py-0.5 text-base disabled:opacity-40"
+          disabled={frozen}
           value={line.teamId}
           onChange={(e) => onUpdate({ fantaTeamId: window.Number(e.target.value) })}
         >
@@ -262,7 +270,8 @@ export default function Row({
             che si può dare a un `input` — cifre tabulari e Plex 500 — così la
             colonna dei prezzi non balla mentre si corregge. */}
         <input
-          className="figure-column w-14 rounded-md border border-line bg-surface px-1 py-0.5 text-right text-base"
+          className="figure-column w-14 rounded-md border border-line bg-surface px-1 py-0.5 text-right text-base disabled:opacity-40"
+          disabled={frozen}
           inputMode="numeric"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -278,9 +287,21 @@ export default function Row({
       </DataTableCell>
 
       {/* Il menu del §4.10, e il menu *è* la cautela: eliminare una riga in
-          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto
-          dell'asta, non una riga qualunque — quindi la protezione è che ci
-          vogliano due gesti, non una domanda in mezzo allo schermo. */}
+          revisione non ha un annulla — `auction.undo` toglie l'ultimo acquisto,
+          non una riga qualunque — quindi la protezione è che ci vogliano due
+          gesti, non una domanda in mezzo allo schermo.
+
+          L'eccezione è l'asta di riparazione, e non allarga la cautela: in fase
+          `bidding` `Ctrl/Cmd+Z` esiste (invariante 35), ma arriva solo fino
+          all'**ultimo** acquisto nato dentro la finestra. Una riga qualunque
+          della tabella non ha un annulla nemmeno lì, e nessuna riga si elimina
+          dal menu finché la riparazione è aperta — di gennaio come di agosto:
+          `purchase.delete` rifiuta con `PURCHASE_LOCKED_BY_REPAIR` qualunque
+          sia la sua fase. Per una riga di gennaio l'unica via che resta è
+          `Ctrl/Cmd+Z`, e solo dall'ultima. Per questo, finché la finestra è
+          aperta, qui sotto il menu porta al posto del bottone la frase del
+          rifiuto — e negli svincoli, dove ogni riga è di prima, anche quella che
+          dice perché prezzo e squadra sono spenti. */}
       <DataTableCell numeric className="relative">
         <button
           className="px-1 text-fg-muted hover:text-fg"
@@ -291,16 +312,27 @@ export default function Row({
           ⋯
         </button>
         {menu && (
-          <div className="absolute right-2 top-8 z-20 rounded-lg border border-line bg-surface-panel shadow-overlay">
-            <button
-              className="whitespace-nowrap px-3 py-1.5 text-base text-blocking hover:bg-surface-panel"
-              onClick={() => {
-                setMenu(false)
-                onDelete()
-              }}
-            >
-              Togli l’acquisto
-            </button>
+          <div className="absolute right-2 top-8 z-20 w-max max-w-64 rounded-lg border border-line bg-surface-panel shadow-overlay">
+            {menuWhy.length === 0 ? (
+              <button
+                className="w-full whitespace-nowrap px-3 py-1.5 text-left text-base text-blocking hover:bg-surface-panel"
+                onClick={() => {
+                  setMenu(false)
+                  onDelete()
+                }}
+              >
+                Togli l’acquisto
+              </button>
+            ) : (
+              // Le frasi al posto del bottone, non il bottone spento con la frase
+              // sotto: una voce grigia si legge come «non adesso» senza dire quale
+              // strada c'è, e la frase la nomina.
+              menuWhy.map((why) => (
+                <p key={why} className="px-3 py-1.5 text-sm text-fg-muted">
+                  {why}
+                </p>
+              ))
+            )}
           </div>
         )}
       </DataTableCell>

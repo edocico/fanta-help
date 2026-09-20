@@ -4,6 +4,7 @@ import { queryClient } from './lib/query'
 import AppShell from './components/AppShell'
 import AuctionView from './features/auction/AuctionView'
 import ReviewView from './features/review/ReviewView'
+import RepairView from './features/repair/RepairView'
 import ReportView from './features/report/ReportView'
 import RebuysView from './features/comparison/RebuysView'
 import SpendingView from './features/comparison/SpendingView'
@@ -62,6 +63,13 @@ export default function App(): JSX.Element {
               <Route path="/lega/:id/piani" element={<PlansView />} />
               <Route path="/lega/:id/asta" element={<AuctionView />} />
               <Route path="/lega/:id/revisione" element={<ReviewView />} />
+              {/* La riparazione di gennaio, spec §6 gesto 5. Sta accanto alla
+                  revisione e non alla vista d'asta perché la finestra vive
+                  dentro `review`: aprirla su un'annata `closed` la riporta in
+                  `review` (`openWindow` riusa `reopenInto`), e non aggiunge un
+                  sesto stato. Rotta a tre segmenti come le altre, quindi non
+                  contende niente a `/lega/nuova/:seriesId`. */}
+              <Route path="/lega/:id/riparazione" element={<RepairView />} />
               <Route path="/lega/:id/spesa" element={<SpendingView />} />
               <Route path="/lega/:id/ricomprati" element={<RebuysView />} />
               <Route path="/lega/:id/resoconto" element={<ReportView />} />

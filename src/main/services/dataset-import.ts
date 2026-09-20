@@ -377,7 +377,13 @@ export function writeSeason(
       : carried
 
     tx.insert(player)
-      .values(columns)
+      // `arrivedAt` in the values and in no `set`: `columns` is both halves of
+      // this upsert, so a date in it would be rewritten on every row at every
+      // re-import and nobody would ever be new. The other half — whoever was
+      // marked and is back — is stamped by each caller after this returns, for
+      // the same reason the delisting is: `writeSeason` does not know who left
+      // or who came back, and both callers know it in two different ways.
+      .values({ ...columns, arrivedAt: now })
       .onConflictDoUpdate({ target: [player.seasonId, player.sourceId], set: columns })
       .run()
   }
@@ -693,6 +699,18 @@ export async function importDataset(
     for (const p of before) {
       if (incoming.has(p.sourceId) || p.delistedAt !== null) continue
       tx.update(player).set({ delistedAt: now }).where(eq(player.id, p.id)).run()
+    }
+
+    // The other half of `arrived_at`, beside the other thing the two callers of
+    // `writeSeason` know and it does not: who came back. The insert branch
+    // stamped the newcomers; a returning player exists already, so he took the
+    // `DO UPDATE` branch and kept his old date.
+    const idBefore = new Map(before.map((p) => [p.sourceId, p.id]))
+    for (const back of diff.restoring) {
+      tx.update(player)
+        .set({ arrivedAt: now })
+        .where(eq(player.id, idBefore.get(back.sourceId) as number))
+        .run()
     }
   })
 

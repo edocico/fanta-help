@@ -373,6 +373,12 @@ Questa regola poggia su un'ipotesi che per molto tempo non è stata verificata d
 
 **Chi sparisce si marca, non si cancella.** Invariante 10 del documento 1. Un giocatore ceduto all'estero a fine agosto sparisce dal listone di settembre, ma se qualcuno l'ha comprato deve restare in rosa, visibile e marcato.
 
+**Chi entra prende una data.** È `player.arrived_at`, e la timbrano tutt'e tre le strade d'import, ognuna in due punti — la cartella prende il primo dei due dalla scrittura che condivide col dataset. In un punto solo se ne coprirebbe metà.
+
+Il primo sono i `values` dell'upsert, e **mai** il suo `set`. La stessa mappa di colonne fa da valori all'inserimento e da ramo `DO UPDATE` al conflitto: una data messa lì verrebbe riscritta su ogni riga a ogni reimport, e «chi è nuovo a gennaio» diventerebbe «tutti». È lo stesso meccanismo che azzera `delisted_at`, letto dall'altro verso: chi era già qui si tiene la data con cui è arrivato.
+
+Il secondo è un ciclo a parte per i rientrati, ed è la metà che si dimentica. Chi era marcato e torna è una riga che **esiste già**, quindi l'upsert lo manda sul ramo `DO UPDATE` e gli lascia la data che aveva: senza quel ciclo resterebbe fuori proprio il gruppo che all'asta di gennaio è nuovo quanto un aggiunto. Per la stessa ragione l'anteprima non mostra i soli inseriti: `entering` è l'unione dei due, chi non c'era e chi era uscito.
+
 **Le statistiche si sostituiscono per intero — per stagione, non per giocatore.** Non hanno riferimenti da nessuna parte, quindi cancellare e reinserire è più semplice e più sicuro. Ma *cosa* si cancella è cambiato di scopo quando le strade d'import sono diventate tre: si cancellano le righe delle identità che il file nomina, **limitatamente alle stagioni che quel file porta**, e non tutte le righe di quelle identità.
 
 La ragione è che un file che porta una stagione sola non deve cancellare quelle di cui non parla. Col dataset compilato le due letture coincidono — porta tutta la storia di ogni giocatore che nomina, quindi svuotare il giocatore o svuotare le sue stagioni è lo stesso gesto — e per questo la differenza è rimasta invisibile finché è esistita una strada sola. Con una cartella che porta il solo 2027-28, cancellare per sola identità toglierebbe le quattro annate precedenti nella stessa transazione, e il resoconto direbbe che è andato tutto bene perché ha scritto ogni riga che aveva.
@@ -422,7 +428,7 @@ Fuori da tutt'e due i gruppi c'è la **data di nascita** per esteso, che non vie
 
 **E toglie una cosa.** Riscrivendo lo storico delle stagioni che porta scrive `has_fbref` falso, quindi le quattro colonne FBref tornano nulle sulle righe che riscrive: un foglio di Fantacalcio.it non ha una colonna da rimetterci. Oggi il conto è zero, misurato e non supposto — lo stadio facoltativo non è mai stato eseguito, e nessuna riga di questo database ne porta — e l'anteprima lo dirà il giorno che non sarà più zero. L'import di un file singolo la domanda non se la pone: non tocca le statistiche.
 
-**Prima di scrivere.** Un'anteprima con la stessa forma di quella del file singolo — quali file ha trovato e quali ha ignorato, quante righe e quante stagioni, quanti giocatori avranno storico e quanti no, e il confronto con il listone già installato — poi un backup del database, e poi la scrittura. Valgono le stesse regole di qui sopra: l'upsert, la marcatura di chi esce, l'indice FTS5 ricostruito, e il blocco dell'invariante 17.
+**Prima di scrivere.** Un'anteprima con la stessa forma di quella del file singolo — quali file ha trovato e quali ha ignorato, quante righe e quante stagioni, quanti giocatori avranno storico e quanti no, e il confronto con il listone già installato — poi un backup del database, e poi la scrittura. Valgono le stesse regole di qui sopra: l'upsert, la marcatura di chi esce, il timbro di chi entra, l'indice FTS5 ricostruito, e il blocco dell'invariante 17.
 
 ### Robustezza del parser
 

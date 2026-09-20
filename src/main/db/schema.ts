@@ -115,6 +115,18 @@ export const player = sqliteTable(
     penaltyTaker: integer('penalty_taker').notNull().default(0),
     penaltyTakerSource: text('penalty_taker_source', { enum: ['derived', 'manual'] }),
     delistedAt: integer('delisted_at'), // gone from a later listone
+    // When this player first showed up in a listone of this season. The 0005
+    // backfills every existing row with 0, so right after the migration
+    // "arrived in January" is the empty set — by design, not by omission.
+    //
+    // It is deliberately absent from the `columns` object the two importers
+    // build, because that object is *both* the values to insert and the `set` of
+    // the onConflictDoUpdate: writing it there would restamp every row the
+    // incoming listone carries on every reimport (and, across two reimports of
+    // different folders, every row of the season), and "who is new" would become
+    // "everybody". It is the same mechanism that resets `delisted_at`, read from
+    // the other side.
+    arrivedAt: integer('arrived_at').notNull().default(0),
   },
   (t) => [
     unique().on(t.seasonId, t.sourceId),
@@ -411,6 +423,150 @@ export const purchase = sqliteTable(
     uniqueIndex('idx_purchase_player').on(t.leagueId, t.playerId),
     index('idx_purchase_team').on(t.fantaTeamId),
     index('idx_purchase_sequence').on(t.leagueId, t.sequence),
+  ],
+)
+
+/**
+ * The January repair window, one per year at most (`idx_repair_league`,
+ * invariant 21). It hangs off `league` and lives *inside* `review`: document 1
+ * keeps its five `league.status` values and its CHECK untouched, because
+ * widening that CHECK is a table rebuild and the Fase 10 spec §3 measured what
+ * that costs — `DROP TABLE league` inside a transaction where
+ * `PRAGMA foreign_keys = OFF` is a no-op, seven tables emptied by cascade, and
+ * `migrate: ok` on the way out.
+ *
+ * `id` is an autoincrementing key and `league_id` is a separate NOT NULL column
+ * with a unique index on it. Do not fold the two into `league_id integer PRIMARY
+ * KEY`: in SQLite an INTEGER PRIMARY KEY is an alias of the rowid, so the NOT
+ * NULL is not enforced and an omitted value is invented rather than refused.
+ * `team_lineage` above uses that shape — measured, an insert with no `team_id`
+ * is accepted and gets `team_id = 1` — and it is a precedent to know about, not
+ * one to copy.
+ *
+ * `min_bid` is NOT `league.min_bid`. Invariant 16 freezes that one from
+ * `auction` onwards, and moving it would make August's purchases retroactively
+ * illegal; it also travels inside the snapshot, so two photographs of the same
+ * year with different minimums would not even be representable.
+ *
+ * `base_version` says which crystallised version the repair builds on, and
+ * `base_sequence` holds the highest `purchase.sequence` at the moment the window
+ * opened — that is how `auction.undo` tells a January purchase from a September
+ * one (invariant 35), on the sequence and not on the clock.
+ *
+ * `repair_window_phase_times` is the piece of the state machine SQLite can hold
+ * on its own, and it is the first CHECK in this schema that ties more than one
+ * column of a row together. It is immediate, not deferrable: the phase and its
+ * timestamp have to travel in the *same* UPDATE, or the transaction dies
+ * halfway. What it cannot say — that phases only move forwards — lives in
+ * `canRepairStep`, because a CHECK never sees the previous row.
+ */
+export const repairWindow = sqliteTable(
+  'repair_window',
+  {
+    id: integer('id').primaryKey(),
+    uuid: text('uuid').notNull().unique(),
+    leagueId: integer('league_id')
+      .notNull()
+      .references(() => league.id, { onDelete: 'cascade' }),
+    phase: text('phase', { enum: ['release', 'bidding', 'done'] })
+      .notNull()
+      .default('release'),
+    openedFrom: text('opened_from', { enum: ['closed', 'review'] }).notNull(),
+    baseVersion: integer('base_version').notNull(),
+    baseSequence: integer('base_sequence').notNull(),
+    minBid: integer('min_bid').notNull(),
+    refundStillInSerieA: text('refund_still_in_serie_a', {
+      enum: ['all', 'half'],
+    }).notNull(),
+    refundGoneFromSerieA: text('refund_gone_from_serie_a', {
+      enum: ['all', 'half'],
+    }).notNull(),
+    openedAt: integer('opened_at').notNull(),
+    releasesClosedAt: integer('releases_closed_at'),
+    closedAt: integer('closed_at'),
+  },
+  (t) => [
+    check('repair_window_phase', sql`${t.phase} in ('release','bidding','done')`),
+    check('repair_window_opened_from', sql`${t.openedFrom} in ('closed','review')`),
+    check('repair_window_min_bid', sql`${t.minBid} >= 1`),
+    check('repair_window_refund_still', sql`${t.refundStillInSerieA} in ('all','half')`),
+    check('repair_window_refund_gone', sql`${t.refundGoneFromSerieA} in ('all','half')`),
+    check(
+      'repair_window_phase_times',
+      sql`(${t.phase} = 'release' and ${t.releasesClosedAt} is null and ${t.closedAt} is null)
+        or (${t.phase} = 'bidding' and ${t.releasesClosedAt} is not null and ${t.closedAt} is null)
+        or (${t.phase} = 'done' and ${t.releasesClosedAt} is not null and ${t.closedAt} is not null)`,
+    ),
+    // Invariant 21: one window per year. The service raises its own refusal
+    // beside it, because a UNIQUE constraint escaping a transaction reaches the
+    // renderer as UNKNOWN.
+    uniqueIndex('idx_repair_league').on(t.leagueId),
+  ],
+)
+
+/**
+ * One released player, frozen. The `purchase` row is deleted for real — the same
+ * reason `idx_purchase_player` gives for undo — so everything the undo of a
+ * release needs to put back has to be copied here first: `purchase_uuid`,
+ * `sequence` and `bought_at` make the restored purchase the *same* purchase, not
+ * a new one with the same fields, which is what keeps it matching version 1 of
+ * the snapshot.
+ *
+ * `slot_role` is copied and never re-derived, the same trick `purchase.slot_role`
+ * plays: the January listone rewrites `player.role_classic`, so a release read
+ * back in March would claim it freed a slot it never freed.
+ *
+ * `reason` is the user's confirmation and is never re-read from the listone.
+ * `player.delisted_at` moves with every later listone: it is set when the player
+ * drops out, and back to `null` only when a listone carries him again — it sits
+ * inside the `columns` object that is both the insert and the `set` of the
+ * upsert, and that object only touches the rows of the file — so it cannot be
+ * the memory of anything.
+ *
+ * `player_release_refund` is a net and not the rule. The rule is `refundOf`; a
+ * refusal arriving from here would reach the renderer as UNKNOWN.
+ *
+ * `player_id` does NOT cascade: a player row is never deleted by anything the
+ * app does, and pointing at one that vanished should fail loudly rather than
+ * take the release down with it.
+ */
+export const playerRelease = sqliteTable(
+  'player_release',
+  {
+    id: integer('id').primaryKey(),
+    uuid: text('uuid').notNull().unique(),
+    windowId: integer('window_id')
+      .notNull()
+      .references(() => repairWindow.id, { onDelete: 'cascade' }),
+    fantaTeamId: integer('fanta_team_id')
+      .notNull()
+      .references(() => fantaTeam.id, { onDelete: 'cascade' }),
+    playerId: integer('player_id')
+      .notNull()
+      .references(() => player.id),
+    purchaseUuid: text('purchase_uuid').notNull(),
+    pricePaid: integer('price_paid').notNull(),
+    refund: integer('refund').notNull(),
+    slotRole: text('slot_role', { enum: ROLES }).notNull(),
+    reason: text('reason', { enum: ['still_in_serie_a', 'gone_from_serie_a'] }).notNull(),
+    sequence: integer('sequence').notNull(),
+    boughtAt: integer('bought_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    check(
+      'player_release_reason',
+      sql`${t.reason} in ('still_in_serie_a','gone_from_serie_a')`,
+    ),
+    check('player_release_slot_role', sql`${t.slotRole} in ('P','D','C','A')`),
+    check('player_release_price_paid', sql`${t.pricePaid} >= 0`),
+    check(
+      'player_release_refund',
+      sql`${t.refund} >= 0 and ${t.refund} <= ${t.pricePaid}`,
+    ),
+    // Invariant 26, database half: a player is released at most once per window.
+    uniqueIndex('idx_release_player').on(t.windowId, t.playerId),
+    index('idx_release_team').on(t.fantaTeamId),
   ],
 )
 

@@ -3,9 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Figure from '@/components/Figure'
 import FolderFlow from '@/features/data/FolderFlow'
 import ImportFlow from '@/features/data/ImportFlow'
-import { STATUS_LABELS } from '@/features/leagues/labels'
+import { statusLabel } from '@/features/leagues/labels'
 import { basename } from '@/lib/format'
 import { call, IpcError, subscribe } from '@/lib/ipc'
+import { useRepairPhases } from '@/lib/league'
 import { errorMessages } from '@shared/errors'
 import type { EventPayload, Output } from '@shared/contracts'
 
@@ -253,6 +254,7 @@ function Delisted({ seasonId }: { seasonId: string }): JSX.Element | null {
     queryKey: ['dataset.affected', seasonId],
     queryFn: () => call('dataset.affected', { seasonId }),
   })
+  const repairPhases = useRepairPhases()
   if (!affected.data || affected.data.delisted === 0) return null
   const info = affected.data
 
@@ -287,7 +289,9 @@ function Delisted({ seasonId }: { seasonId: string }): JSX.Element | null {
                   look the same. */}
               <p className="text-base font-medium">
                 {league.leagueName}{' '}
-                <span className="text-fg-muted">· {STATUS_LABELS[league.status]}</span>
+                <span className="text-fg-muted">
+                  · {statusLabel(league.status, repairPhases.get(league.leagueId) ?? null)}
+                </span>
               </p>
               <ul className="mt-1 space-y-0.5">
                 {league.teams.map((team) => (

@@ -198,7 +198,13 @@ export function seriesSpending(input: Input<'series.spending'>, db: Db): SeriesS
   // resoconto mostra di suo.
   const reports: (Record<string, TeamReport | undefined> | null)[] = frame.annate.map((a) => {
     if (a.version === null) return null
-    const detail = readSnapshot(db, a.leagueId)
+    // La colonna dichiara `versione N` nella sua intestazione (`frame.tsx:54`):
+    // qui si legge **quella**, non «l'ultima». Erano due letture indipendenti
+    // che rispondevano entrambe «la più alta» e coincidevano per accordo;
+    // passando la versione si accordano per costruzione, e il giorno che una
+    // riparazione produce la versione 2 l'intestazione non può nominarne una e
+    // la cella venire dall'altra.
+    const detail = readSnapshot(db, a.leagueId, a.version)
     if (!detail) return null
     const byUuid: Record<string, TeamReport | undefined> = {}
     for (const team of snapshotReport(detail.file).teams) byUuid[team.uuid] = team
@@ -235,12 +241,30 @@ export function seriesSpending(input: Input<'series.spending'>, db: Db): SeriesS
         kind: 'spent',
         teamId: team.id,
         teamName: team.name,
-        spent: found.spent,
+        /**
+         * Spesi **più** bruciati, e la somma va fatta anche sui quattro reparti.
+         *
+         * `found.spent` da solo è la sola rosa sopravvissuta alla riparazione:
+         * una fotografia di gennaio conta gli acquisti vivi, e tutto ciò che uno
+         * svincolo si è mangiato sparirebbe dal confronto pluriennale. La
+         * colonna è «quanti crediti sono usciti di tasca in quell'annata», e i
+         * bruciati sono usciti.
+         *
+         * I quattro reparti la seguono perché la vista li disegna nella stessa
+         * colonna, sopra il totale (`SpendingView.tsx:120-135` le righe dei
+         * reparti, `:137-149` la riga «totale»): sommando `spent + sunk` sotto e
+         * `spent` sopra, P+D+C+A non farebbe il totale sotto gli occhi di chi
+         * guarda.
+         *
+         * Su una fotografia versione 1 `sunk` vale zero e la cifra è identica a
+         * quella di prima: nessun file già pubblicato cambia numero.
+         */
+        spent: found.spent + found.sunk,
         byRole: {
-          P: found.byRole.P.spent,
-          D: found.byRole.D.spent,
-          C: found.byRole.C.spent,
-          A: found.byRole.A.spent,
+          P: found.byRole.P.spent + found.byRole.P.sunk,
+          D: found.byRole.D.spent + found.byRole.D.sunk,
+          C: found.byRole.C.spent + found.byRole.C.sunk,
+          A: found.byRole.A.spent + found.byRole.A.sunk,
         },
       }
     })

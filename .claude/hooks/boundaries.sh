@@ -30,7 +30,14 @@ root=${CLAUDE_PROJECT_DIR:-$PWD}
 rel=${file#"$root"/}
 
 deny() { printf '%s\n' "$1" >&2; exit 2; }
-has()  { printf '%s' "$added" | grep -qE "$1"; }
+# `<<<` e non `printf ... | grep -qE`: con una pipe, `grep -q` esce al primo
+# combaciamento, il produttore muore di SIGPIPE e sotto `pipefail` la pipeline
+# vale 141 mentre grep ha TROVATO — cioe' `has` risponde «no» proprio quando la
+# risposta e' «si». Serve che il testo superi il buffer da 64KB della pipe, ed e'
+# esattamente il caso di una Write grande. Misurato: la stessa violazione
+# (renderer che importa drizzle) blocca a 38 byte ed e' passata a 105KB, tre giri
+# su tre. Un hook che blocca smetteva di bloccare sui file grandi, in silenzio.
+has()  { grep -qE "$1" <<<"$added"; }
 
 # True when an ES import or CJS require has a specifier matching $1 from its
 # first character. `spec` is what follows the opening quote, so a pattern ending

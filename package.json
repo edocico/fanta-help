@@ -1,7 +1,7 @@
 {
   "name": "fanta-help",
   "productName": "Fanta Help",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Supporto all'asta del fantacalcio di Serie A",
   "private": true,
   "author": {
@@ -26,6 +26,7 @@
     "dataset:verify-ids": "tsx tools/dataset/verify-ids.ts",
     "dataset:build": "tsx tools/dataset/build.ts",
     "fixture:multi-annata": "tsx tools/fixtures/multi-annata.ts",
+    "fixture:riparazione": "tsx tools/fixtures/riparazione.ts",
     "release:bump": "tsx tools/release/bump.ts",
     "release:note": "tsx tools/release/notes.ts",
     "build": "npm run typecheck && electron-vite build",

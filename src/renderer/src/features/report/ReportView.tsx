@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Figure from '@/components/Figure'
 import { call, IpcError } from '@/lib/ipc'
 import { useLeagueStore } from '@/stores/league'
 import { shortHash, when } from '@/lib/format'
+import RulesPanel, { type RepairRules } from '@/features/repair/RulesPanel'
+import { REASON_LABELS } from '@/features/repair/labels'
 import { CLASSIC_ROLES, ROLE_LABELS } from '@shared/domain'
 import { errorMessages } from '@shared/errors'
 import { snapshotReport, type SnapshotFile } from '@shared/snapshot'
@@ -17,10 +19,6 @@ import type { SnapshotDetail, SnapshotSummary } from '@shared/types'
  * una vista. Le rose qui dentro sono quelle di quel momento, con i prezzi di
  * quel momento, anche se nel frattempo la lega è stata riaperta e cambiata —
  * ed è il motivo per cui la barra in cima dice quale versione stai guardando.
- *
- * I due bottoni di export del §4.11 non ci sono: sono T18. Un bottone che non
- * fa niente manda a cercare il guasto dalla parte sbagliata, ed è lo stesso
- * motivo per cui il «Cristallizza» non era in T16.
  */
 export default function ReportView(): JSX.Element {
   const params = useParams()
@@ -60,17 +58,42 @@ export default function ReportView(): JSX.Element {
   })
 
   /**
-   * `league` è nella guardia con le altre due, e non è pignoleria: il piede
+   * C'è già una riparazione su questa annata?
+   *
+   * Serve a una cosa sola: nel piede, al posto di «Apri la riparazione di
+   * gennaio», il link «Vai alla riparazione» quando la risposta è non-null. Il
+   * servizio rifiuterebbe comunque con `REPAIR_ALREADY_EXISTS`, ma un bottone che
+   * offre un gesto già fatto è un bottone che mente, e qui la risposta si sa
+   * prima di premerlo.
+   *
+   * Stessa chiave della schermata della riparazione, `['repair.get', id]`: le
+   * due leggono la stessa voce di cache, quindi aprire la finestra da qui la
+   * lascia già scritta di là.
+   */
+  const repair = useQuery({
+    queryKey: ['repair.get', id],
+    queryFn: () => call('repair.get', { leagueId: id }),
+    enabled: Number.isInteger(id),
+  })
+
+  /**
+   * `league` è nella guardia con le altre tre, e non è pignoleria: il piede
    * afferma «la lega è aperta in revisione» quando `crystallised` è falso, e
    * finché quella query non risponde `falso` vuol dire «non lo so ancora». Le
-   * tre partono insieme e non hanno un ordine garantito — a cache fredda,
+   * quattro partono insieme e non hanno un ordine garantito — a cache fredda,
    * entrando dalla barra laterale, il piede diceva il contrario del vero e il
    * bottone «Riapri per modifiche» non compariva.
+   *
+   * Da questa fase anche `repair.get` sta nella guardia d'attesa, per la stessa
+   * ragione di `league` — il piede offre o non offre l'apertura della
+   * riparazione, e «non lo so ancora» non è nessuna delle due — e in quella
+   * d'errore con `versions` e `detail`.
    */
-  if (versions.isPending || detail.isPending || league.isPending) return <Frame>{null}</Frame>
+  if (versions.isPending || detail.isPending || league.isPending || repair.isPending)
+    return <Frame>{null}</Frame>
 
-  if (versions.isError || detail.isError) {
-    const e = versions.error ?? detail.error
+  if (versions.isError || detail.isError || repair.isError) {
+    const e = versions.error ?? detail.error ?? repair.error
     return (
       <Frame>
         <p className="text-base text-blocking">
@@ -131,6 +154,8 @@ export default function ReportView(): JSX.Element {
       detail={detail.data}
       versions={versions.data}
       crystallised={league.data?.league.status === 'closed'}
+      annataMinBid={league.data.league.minBid}
+      hasRepair={repair.data !== null}
       chosen={chosen}
       onChoose={setChosen}
     />
@@ -146,6 +171,8 @@ function Report({
   detail,
   versions,
   crystallised,
+  annataMinBid,
+  hasRepair,
   chosen,
   onChoose,
 }: {
@@ -154,12 +181,48 @@ function Report({
   versions: readonly SnapshotSummary[]
   /** Falso su una lega riaperta: il resoconto resta, la riapertura no. */
   crystallised: boolean
+  /**
+   * Il minimo dell'annata, che precompila la puntata minima della riparazione
+   * (spec §6 gesto 3). **Non è lo stesso numero**: l'invariante 16 congela
+   * quello dell'annata da `auction` in poi, e la riparazione ne ha uno suo che
+   * vive sulla finestra. Questo è solo il valore da cui il campo parte.
+   */
+  annataMinBid: number
+  /** Vero se una riparazione su questa annata esiste già, in qualunque fase. */
+  hasRepair: boolean
   chosen: number | null
   onChoose: (version: number | null) => void
 }): JSX.Element {
   const queryClient = useQueryClient()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
+  const [opening, setOpening] = useState(false)
+
+  /**
+   * Il gesto 3, spec §6: le tre domande, e poi la finestra.
+   *
+   * Naviga sulla schermata degli svincoli invece di restare qui: da questo
+   * momento il posto dove si lavora è quello, e il resoconto che si sta
+   * guardando è diventato «com'era prima» — che è precisamente la frase che il
+   * pannello ha appena promesso.
+   *
+   * Niente `finally { setBusy(false) }`: la strada che riesce naviga via e il
+   * componente si smonta. La strada che fallisce lo rimette a mano, come fa
+   * `cancelWindow` nella schermata degli svincoli.
+   */
+  async function openRepair(rules: RepairRules): Promise<void> {
+    setBusy(true)
+    setRefusal(null)
+    try {
+      await call('repair.open', { leagueId, ...rules })
+      await queryClient.invalidateQueries()
+      navigate(`/lega/${leagueId}/riparazione`)
+    } catch (e) {
+      setRefusal(e instanceof IpcError ? e.message : errorMessages.IPC_UNAVAILABLE())
+      setBusy(false)
+    }
+  }
 
   const file: SnapshotFile = detail.file
   const report = useMemo(() => snapshotReport(file), [file])
@@ -167,6 +230,20 @@ function Report({
     const map = new Map<string, SnapshotFile['purchases']>()
     for (const bought of file.purchases) {
       map.set(bought.teamUuid, [...(map.get(bought.teamUuid) ?? []), bought])
+    }
+    return map
+  }, [file])
+
+  /**
+   * Gli svincoli della riparazione, per squadra.
+   *
+   * Come `byTeam` qui sopra e per la stessa ragione: il file li porta in una
+   * lista sola, e la schermata li mostra sotto la rosa di chi li ha fatti.
+   */
+  const releasedByTeam = useMemo(() => {
+    const map = new Map<string, NonNullable<SnapshotFile['repair']>['releases']>()
+    for (const r of file.repair?.releases ?? []) {
+      map.set(r.teamUuid, [...(map.get(r.teamUuid) ?? []), r])
     }
     return map
   }, [file])
@@ -287,6 +364,18 @@ function Report({
             name={report.richest?.name ?? null}
             figure={report.richest?.left ?? null}
           />
+          {/* Solo quando c'è, e i due modi di non esserci sono entrambi
+              legittimi: nessuna riparazione, o una in cui nessuno ha svincolato
+              (§6 gesto 7). Un'etichetta con «nessuno» sotto direbbe che la
+              statistica c'è ed è vuota, mentre qui la domanda non è stata
+              nemmeno posta. */}
+          {report.topRefunded !== null && (
+            <Stat
+              label="più crediti recuperati"
+              name={report.topRefunded.name}
+              figure={report.topRefunded.refunded}
+            />
+          )}
         </ul>
 
         <ul className="flex flex-col gap-3">
@@ -302,6 +391,15 @@ function Report({
                   «crediti», che nella frase non c'è: una squadra con un solo
                   acquisto da un credito — la fine di ogni asta — leggeva «1
                   spesi». È l'ordine che usa già la board delle rose.
+
+                  Con una riparazione i numeri sono tre — «spesi 415 · bruciati
+                  23 · in mano 62» — e sommano al budget (la prova su
+                  `conSvincoli` in `snapshot.test.ts`): il **rimborso non è un
+                  addendo**, è la parte della spesa che si annulla, e sta sotto,
+                  nel blocco degli svincoli. «bruciati» compare in ogni squadra
+                  di un resoconto con `repair`, anche a zero; un resoconto senza
+                  riparazione tiene i suoi due numeri esattamente com'erano,
+                  perché la condizione è `file.repair` e non `hasRepair`.
                 */}
                 {/*
                   `money` conta al nuovo valore in 200ms, e in un resoconto in
@@ -318,7 +416,14 @@ function Report({
                   sullo schermo c'era un «prima», e lì non c'era.
                 */}
                 <span className="ml-auto text-base text-fg-muted">
-                  spesi <Figure value={team.spent} kind="money" /> · in mano{' '}
+                  spesi <Figure value={team.spent} kind="money" />
+                  {file.repair !== undefined && (
+                    <>
+                      {' · bruciati '}
+                      <Figure value={team.sunk} kind="money" />
+                    </>
+                  )}
+                  {' · in mano '}
                   <Figure value={team.left} kind="money" />
                 </span>
               </header>
@@ -343,6 +448,19 @@ function Report({
                 {CLASSIC_ROLES.map((role) => (
                   <li key={role}>
                     {ROLE_LABELS[role]} <Figure value={team.byRole[role].spent} kind="money" />
+                    {/* Solo dove uno svincolo ha bruciato qualcosa: con la
+                        politica «tutto», o su un prezzo di 1 a «metà», il reparto
+                        resta com'era, e il totale della squadra, sopra, lo scrive
+                        comunque. `byRole[r].sunk` esiste perché P+D+C+A di
+                        `spent` continui a sommare `spent` (§7 punto 3 della
+                        spec): senza un lettore sarebbe un campo dichiarato e mai
+                        usato. */}
+                    {team.byRole[role].sunk > 0 && (
+                      <>
+                        {' · bruciati '}
+                        <Figure value={team.byRole[role].sunk} kind="money" />
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -368,6 +486,36 @@ function Report({
                   <li className="py-0.5 text-base text-fg-muted">Nessun acquisto.</li>
                 )}
               </ul>
+
+              {(releasedByTeam.get(team.uuid) ?? []).length > 0 && (
+                <div className="border-t border-line px-3 py-1">
+                  <h3 className="label pb-0.5 text-micro text-fg-muted">
+                    svincolati nella riparazione
+                  </h3>
+                  <ul>
+                    {(releasedByTeam.get(team.uuid) ?? []).map((r) => (
+                      <li key={r.uuid} className="flex items-baseline gap-2 py-0.5 text-base">
+                        <span className="w-4 shrink-0 text-fg-muted">{r.slotRole}</span>
+                        <span className="min-w-0 flex-1 truncate">{r.playerName}</span>
+                        {/* Il marchio è `REASON_LABELS.gone_from_serie_a`, e
+                            l'altra ragione non ne porta nessuno: §10 della spec,
+                            dove `still_in_serie_a` si legge «svincolato» e basta
+                            — che è già quello che dice l'intestazione del
+                            blocco. */}
+                        {r.reason === 'gone_from_serie_a' && (
+                          <span className="label shrink-0 text-micro text-fg-muted">
+                            {REASON_LABELS.gone_from_serie_a}
+                          </span>
+                        )}
+                        <span className="shrink-0 text-fg-muted">
+                          pagato <Figure value={r.pricePaid} kind="money" /> · recuperati{' '}
+                          <Figure value={r.refund} kind="money" />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -397,21 +545,82 @@ function Report({
         <p className="text-sm text-fg-muted">
           La prossima cristallizzazione creerà la versione {versions[0].version + 1}.
         </p>
-        {crystallised ? (
-          <button
-            className="ml-auto rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg disabled:opacity-40"
-            disabled={busy}
-            onClick={() => void reopen()}
-          >
-            Riapri per modifiche
-          </button>
-        ) : (
-          <p className="ml-auto text-sm text-fg-muted">
-            L’annata è aperta in revisione: questo è il resoconto di com’era.
-          </p>
-        )}
+        <div className="ml-auto flex items-center gap-3">
+          {crystallised ? (
+            <button
+              className="rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg disabled:opacity-40"
+              disabled={busy}
+              onClick={() => void reopen()}
+            >
+              Riapri per modifiche
+            </button>
+          ) : (
+            <p className="text-sm text-fg-muted">
+              L’annata è aperta in revisione: questo è il resoconto di com’era.
+            </p>
+          )}
+          {/*
+            Il gesto 2 della spec §6: «Apri la riparazione di gennaio», accanto a
+            «Riapri per modifiche».
+
+            **Non sta dentro il ternario di `crystallised`, ed è voluto.** Il §6
+            gesto 2 dice «visibile con almeno una versione cristallizzata, in
+            `closed` o in `review`», e `crystallised` qui vuol dire soltanto
+            `status === 'closed'`: legandolo a quello, il gesto sparirebbe su
+            un'annata riaperta, che è uno dei due punti da cui la finestra si apre
+            — `repair_window.opened_from` ha due valori proprio per questo, e serve
+            all'annullamento, che deve rimettere lo stato esatto di prima.
+            La condizione «almeno una versione cristallizzata» questa schermata la
+            garantisce già da sé: `Report` si rende solo quando `snapshot.get` ha
+            risposto non-null. Il rifiuto `REPAIR_NEEDS_SNAPSHOT` resta la guardia
+            vera, nel servizio.
+
+            Ternario e bottone stanno in un contenitore solo con `ml-auto`, e non
+            `ml-auto` sui due rami: il piede va a capo, e due elementi fratelli
+            possono andarci uno per volta.
+          */}
+          {hasRepair ? (
+            <Link
+              to={`/lega/${leagueId}/riparazione`}
+              className="text-sm underline underline-offset-2 text-fg-muted hover:text-fg"
+            >
+              Vai alla riparazione
+            </Link>
+          ) : (
+            <button
+              className="rounded-md border border-line px-3 py-1 text-base text-fg-muted hover:text-fg disabled:opacity-40"
+              disabled={busy}
+              onClick={() => setOpening((open) => !open)}
+            >
+              Apri la riparazione di gennaio
+            </button>
+          )}
+        </div>
         {refusal !== null && <p className="w-full text-base text-blocking">{refusal}</p>}
       </footer>
+
+      {opening && (
+        <RulesPanel
+          purpose={{ kind: 'open', reportVersion: versions[0].version }}
+          initial={{
+            // Le tre risposte di partenza: il minimo dell'annata, e «metà» per
+            // tutte e due le politiche. Non è un default nascosto — il contratto
+            // di `repair.open` le pretende tutte e tre — è la posizione da cui il
+            // dialogo parte, e la spec §6 gesto 3 precompila solo il minimo.
+            minBid: annataMinBid,
+            refundStillInSerieA: 'half',
+            refundGoneFromSerieA: 'half',
+          }}
+          // Il prezzo più alto della versione che si sta guardando — l'ultima, a
+          // meno che il selettore dica altro — che è la cifra che la spec chiede
+          // per l'esempio: `snapshotReport` lo calcola già, ed è la stessa cifra
+          // che la statistica «giocatore più pagato» stampa qui sopra.
+          topPricePaid={report.topPurchase?.price ?? null}
+          busy={busy}
+          onSubmit={(rules) => void openRepair(rules)}
+          onCancel={() => setOpening(false)}
+        />
+      )}
     </div>
   )
 }
@@ -445,8 +654,9 @@ function Stat({
           <span className="text-fg-muted">nessuno</span>
         ) : (
           <>
-            {/* Tutte e tre le statistiche sono crediti — un prezzo, una spesa,
-                un residuo — quindi `money`, e l'ambra la mette il componente. */}
+            {/* Tutte le statistiche sono crediti — un prezzo, una spesa, un
+                residuo e, dopo una riparazione, un rimborso — quindi `money`, e
+                l'ambra la mette il componente. */}
             {name} <Figure value={figure} kind="money" />
           </>
         )}

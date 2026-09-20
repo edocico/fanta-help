@@ -33,7 +33,7 @@ export default function Controls({
       team,
       anomalies: rosterAnomalies(
         { credits: team.credits, filled: team.filled, slots: state.slots },
-        state.league.minBid,
+        state.bidMinimum,
       ),
     }))
     .filter((g) => g.anomalies.length > 0)

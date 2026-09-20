@@ -20,7 +20,9 @@ import {
   leagueSlot,
   leagueSnapshot,
   player,
+  playerRelease,
   purchase,
+  repairWindow,
   serieATeam,
 } from '../db/schema'
 
@@ -35,6 +37,9 @@ import {
  */
 
 type Reader = Pick<Db, 'select'>
+
+/** Quel che serve a scrivere una riapertura: la riga della lega, e il registro. */
+type Writer = Pick<Db, 'select' | 'insert' | 'update'>
 
 /* --------------------------------------------------------------- lettura */
 
@@ -112,10 +117,94 @@ function buildContent(on: Reader, leagueId: number): SnapshotContent {
     .orderBy(asc(purchase.sequence))
     .all()
 
+  /*
+    La quarta chiave, e la regola sta sulla **finestra**, non sugli svincoli.
+
+    `repair` si omette quando non c'è nessuna riga in `repair_window` per questa
+    annata; con una finestra aperta e **zero** svincoli si scrive `releases: []`.
+    Sono tre contenuti diversi e tre impronte diverse — nessuna finestra,
+    finestra vuota, finestra con svincoli — perché una finestra a zero svincoli
+    porta comunque `minBid` e le due politiche, che nel file non stanno da
+    nessun'altra parte: `snapshotLeague.minBid` è il minimo dell'asta di agosto,
+    un altro numero con lo stesso nome.
+
+    Chiave **omessa** per spread condizionale e non chiave scritta a `undefined`,
+    così `'repair' in file` è falso e chi legge il file non deve distinguere fra
+    «non c'era» e «c'era e non diceva niente».
+
+    `idx_repair_league` è UNIQUE su `league_id`, quindi questo `.get()` è una
+    riga o nessuna e non il primo di molti.
+  */
+  const repairRow = on
+    .select({
+      id: repairWindow.id,
+      baseVersion: repairWindow.baseVersion,
+      minBid: repairWindow.minBid,
+      refundStillInSerieA: repairWindow.refundStillInSerieA,
+      refundGoneFromSerieA: repairWindow.refundGoneFromSerieA,
+    })
+    .from(repairWindow)
+    .where(eq(repairWindow.leagueId, leagueId))
+    .get()
+
+  /*
+    Gli undici campi di uno svincolo, e nessuno ricalcolato.
+
+    `pricePaid`, `slotRole`, `purchaseUuid` e `sequence` si leggono da
+    `player_release` e **non** da `purchase`: quella riga è stata cancellata per
+    davvero quando lo svincolo è avvenuto, ed è per questo che la tabella se li è
+    copiati. Un `join` su `purchase` qui non troverebbe niente.
+
+    Il club è un `leftJoin` per la stessa ragione degli acquisti qui sopra:
+    `player.serie_a_team_id` è NOT NULL, ma la chiave esterna la fa rispettare
+    `PRAGMA foreign_keys`, e un file toccato da qualcos'altro può avere un
+    riferimento rotto. Con un join interno lo svincolo **sparirebbe** dalla
+    fotografia, e sarebbe una riga in meno che nessuno potrà più correggere.
+
+    L'`ORDER BY` è per la leggibilità del JSON che finisce su disco, non per
+    l'impronta: `canonicalize` riordina per `uuid` comunque. La sequenza è quella
+    dell'acquisto annullato, quindi mette gli svincoli nell'ordine in cui quei
+    giocatori erano stati comprati.
+  */
+  const releases = repairRow
+    ? on
+        .select({
+          uuid: playerRelease.uuid,
+          teamUuid: fantaTeam.uuid,
+          playerIdentityKey: player.identityKey,
+          playerName: player.name,
+          playerTeam: serieATeam.name,
+          purchaseUuid: playerRelease.purchaseUuid,
+          sequence: playerRelease.sequence,
+          pricePaid: playerRelease.pricePaid,
+          refund: playerRelease.refund,
+          slotRole: playerRelease.slotRole,
+          reason: playerRelease.reason,
+        })
+        .from(playerRelease)
+        .innerJoin(fantaTeam, eq(playerRelease.fantaTeamId, fantaTeam.id))
+        .innerJoin(player, eq(playerRelease.playerId, player.id))
+        .leftJoin(serieATeam, eq(player.serieATeamId, serieATeam.id))
+        .where(eq(playerRelease.windowId, repairRow.id))
+        .orderBy(asc(playerRelease.sequence))
+        .all()
+    : []
+
   return {
     league: { ...row, defenseModifier: row.defenseModifier === 1, slots },
     teams,
     purchases: purchases.map((p) => ({ ...p, slotRole: p.slotRole as ClassicRole })),
+    ...(repairRow === undefined
+      ? {}
+      : {
+          repair: {
+            baseVersion: repairRow.baseVersion,
+            minBid: repairRow.minBid,
+            refundStillInSerieA: repairRow.refundStillInSerieA,
+            refundGoneFromSerieA: repairRow.refundGoneFromSerieA,
+            releases,
+          },
+        }),
   }
 }
 
@@ -216,6 +305,27 @@ export function crystallise(
     if (frozen(row.status)) raise('LEAGUE_FROZEN')
     if (!canTransition(row.status, 'closed')) raise('NOT_IN_REVIEW')
 
+    /*
+      Invariante 32: non si fotografa una riparazione a metà.
+
+      Il terzo controllo accanto ai due che c'erano, e nello stesso posto per la
+      stessa ragione: sono le tre domande sullo *stato* dell'annata, e vengono
+      tutte prima che `buildContent` legga qualunque cosa. Una fotografia scattata
+      in fase `release` mostrerebbe le rose senza i giocatori appena svincolati e
+      senza quelli non ancora ricomprati, e sarebbe l'unica cosa che questa
+      applicazione produce e non può più correggere.
+
+      Una `select` diretta e non `windowOf` di `repair.ts`: quel file importa
+      `reopenInto` da qui, e chiamarlo da qui chiuderebbe il cerchio fra i due
+      moduli per leggere una colonna.
+    */
+    const repair = tx
+      .select({ phase: repairWindow.phase })
+      .from(repairWindow)
+      .where(eq(repairWindow.leagueId, input.leagueId))
+      .get()
+    if (repair && repair.phase !== 'done') raise('REPAIR_NOT_CLOSED')
+
     const content = buildContent(tx, input.leagueId)
 
     /**
@@ -296,6 +406,36 @@ export function crystallise(
 }
 
 /**
+ * La scrittura di «Riapri per modifiche», senza la sua guardia e senza la sua
+ * transazione.
+ *
+ * Esiste perché ha due chiamanti: `reopen` qui sotto, e `openWindow` in
+ * `repair.ts`, che porta `closed → review` dentro la transazione che apre la
+ * finestra di riparazione. Le condizioni per farlo sono diverse — la prima
+ * pretende `closed`, la seconda accetta anche `review` e allora non chiama
+ * niente — ma la scrittura è la stessa, e due copie farebbero sparire dal
+ * registro, il giorno che una sola cambia, la riga che dice quando gli acquisti
+ * di quell'annata sono tornati scrivibili. L'invariante 13 la pretende.
+ *
+ * Prende `now` invece di leggerlo: chi apre una riparazione timbra la lega, la
+ * finestra e il registro nello stesso istante, e due `Date.now()` a un
+ * millisecondo di distanza sarebbero due istanti diversi in un file che si
+ * legge per ricostruire un ordine.
+ */
+export function reopenInto(on: Writer, leagueId: number, actorUuid: string, now: number): void {
+  on.update(league).set({ status: 'review', updatedAt: now }).where(eq(league.id, leagueId)).run()
+
+  const last = on
+    .select({ version: leagueSnapshot.version })
+    .from(leagueSnapshot)
+    .where(eq(leagueSnapshot.leagueId, leagueId))
+    .orderBy(desc(leagueSnapshot.version))
+    .get()
+
+  log(on, leagueId, 'review', 'league.reopen', { from: last?.version ?? null }, actorUuid)
+}
+
+/**
  * «Riapri per modifiche», §4.11: riporta in revisione.
  *
  * L'invariante 13 la chiama «l'unica transizione» consentita a lega
@@ -313,18 +453,6 @@ export function reopen(input: Input<'snapshot.reopen'>, db: Db, actorUuid: strin
     if (!row) raise('LEAGUE_MISSING')
     if (row.status !== 'closed') raise('NOT_CRYSTALLISED')
 
-    tx.update(league)
-      .set({ status: 'review', updatedAt: Date.now() })
-      .where(eq(league.id, input.leagueId))
-      .run()
-
-    const last = tx
-      .select({ version: leagueSnapshot.version })
-      .from(leagueSnapshot)
-      .where(eq(leagueSnapshot.leagueId, input.leagueId))
-      .orderBy(desc(leagueSnapshot.version))
-      .get()
-
-    log(tx, input.leagueId, 'review', 'league.reopen', { from: last?.version ?? null }, actorUuid)
+    reopenInto(tx, input.leagueId, actorUuid, Date.now())
   })
 }

@@ -5,8 +5,15 @@ import PastPrices from '@/components/PastPrices'
 import { haystack, search as fuzzy } from '@/features/players/search'
 import { isMod, isTypingTarget } from '@/lib/keys'
 import { useAuctionStore } from '@/stores/auction'
-import { checkPurchase, normalizeName, spelledOut, type ClassicRole } from '@shared/domain'
-import { errorMessages, notices, violationMessage } from '@shared/errors'
+import {
+  bidBounds,
+  checkPurchase,
+  normalizeName,
+  spelledOut,
+  type ClassicRole,
+  type RepairPhase,
+} from '@shared/domain'
+import { errorMessages, freePlayers, notices, violationMessage } from '@shared/errors'
 import type { AuctionState, AuctionTeam, PastPrice, PlayerRow } from '@shared/types'
 
 /**
@@ -32,12 +39,75 @@ import type { AuctionState, AuctionTeam, PastPrice, PlayerRow } from '@shared/ty
  * The draft lives in the store of document 3 §4, not in this component, so a
  * refused assignment leaves it intact — "puoi correggere il prezzo senza
  * ridigitare il nome".
+ *
+ * ## One panel on three screens, and what it decides by itself
+ *
+ * It mounts in three places — the auction, the review, and from phase 10 the
+ * repair auction, which lives inside the review — and each of its decisions is
+ * a branch one of the three takes the opposite way from the others. Listed,
+ * because the way to get them wrong is to inherit them without knowing:
+ *
+ *   1. **Which teams the selector offers.** In the auction a full roster
+ *      disappears (document 2 §7); in the review it does not, because §4.10
+ *      asks the opposite — a forgotten row sometimes belongs to the full team.
+ *      Decided on the severity the main process sends, not on the status:
+ *      where merit violations block, a full roster cannot buy.
+ *   2. **What the title and the button are called.** "Aggiungi un acquisto" is
+ *      the forgotten row of §4.10; the repair auction assigns, like the auction.
+ *   3. **Whether the team field starts filled in.** In the auction with the team
+ *      on turn; in the review never, because `closeAuction` does not reset the
+ *      turn and the one left over belongs to a round that no longer exists. In
+ *      the repair auction never, for the same reason and one more: the call
+ *      order is not mounted there, and a turn nobody sees cannot prefill anything.
+ *   4. **Which violations block, and above which floor.** The severity is
+ *      `state.severity`, computed once by the main process (invariant 31); the
+ *      floor is `bidBounds`, and it depends on the **pair** (player × team), not
+ *      on the window.
+ *   5. **Who can be selected.** An owned player is not merely dimmed, he is
+ *      **not selectable** (`selectable`, and `nextSelectable` skipping over
+ *      him). It is the only one of the five that depends on nothing the main
+ *      process sends about the phase — neither the status, nor the severity,
+ *      nor the window — and so the easiest to forget. Inside a window a second set is
+ *      left out, another way: whoever is not in Serie A in January is not
+ *      "unselectable", he **does not appear at all** — he is taken out of the
+ *      search index, so he is not even a result, owned or not.
  */
 
 /** Enough to choose from without becoming a list to read. */
 const MAX_RESULTS = 8
 
 export type AssignInput = { playerId: number; fantaTeamId: number; price: number }
+
+/**
+ * Quello che l'asta di riparazione aggiunge al pannello, e `null` fuori da una
+ * finestra **aperta** — anche a finestra `done`.
+ *
+ * Costruito dalla vista e non chiesto qui dentro: il pannello non fa query — è
+ * la stessa ragione per cui `pastPrices` arriva già pronta — e la vista è il
+ * solo posto che sa se questa annata ha una finestra.
+ *
+ * Il `null` a `done` non lo decide questo tipo: è `auction.state.repair`, che il
+ * main spedisce solo per una finestra aperta (`openRepairWindowOf`), perché a
+ * riparazione chiusa l'annata è di nuovo una revisione normale. E in fase
+ * `release` la vista il pannello non lo monta. Quindi qui dentro «c'è un
+ * contesto» e «si compra dentro la finestra» sono la stessa domanda, e nessun
+ * ramo guarda la fase. Chi deve sapere che la riparazione è chiusa —
+ * l'intestazione della revisione — legge `repair.get`.
+ */
+export type RepairContext = {
+  /** Per `repair.close`: il gesto 9 vuole l'id della finestra, non della lega. */
+  id: number
+  /** `release` o `bidding`, mai `done`. La legge la vista, che in `release` non monta il pannello; `Ctrl/Cmd+Z` guarda la query `repair.get`, non questo campo. */
+  phase: RepairPhase
+  /** La sequenza dell'ultimo acquisto di prima: sopra di lei è roba di gennaio. */
+  baseSequence: number
+  /** Chi ha svincolato chi, e per quanto. La chiave è il giocatore. */
+  releasedBy: ReadonlyMap<number, { teamId: number; teamName: string; pricePaid: number }>
+  /** Chi è entrato con un listone successivo a quello che ha fondato la stagione: la popolazione (c). Con due listoni coincide con «non c'era nel precedente»: vedi `arrived` in `playerRow` per il limite. */
+  arrived: ReadonlySet<number>
+  /** Chi l'invariante 29 esclude: non compare nei risultati e non si conta. */
+  outOfSerieA: ReadonlySet<number>
+}
 
 export default function AssignPanel({
   state,
@@ -48,6 +118,7 @@ export default function AssignPanel({
   focusToken,
   onEdit,
   onAssign,
+  repair,
 }: {
   state: AuctionState
   players: readonly PlayerRow[]
@@ -76,6 +147,8 @@ export default function AssignPanel({
   onEdit: () => void
   /** Resolves true when the purchase was written: only then is the draft cleared. */
   onAssign: (input: AssignInput) => Promise<boolean>
+  /** La riparazione in corso, o null: vedi i punti 2, 4 e 5 del docblock del modulo. */
+  repair: RepairContext | null
 }): JSX.Element {
   /**
    * The whole store, in one subscription rather than nine selectors: every field
@@ -110,7 +183,6 @@ export default function AssignPanel({
   /** `max-h-24` shows about three teams; the arrows cycle through all of them. */
   const teamRow = useScrollIntoView<HTMLButtonElement>(teamHighlight)
 
-  const index = useMemo(() => haystack(players), [players])
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
   // Null when the id names nobody in this listone — an import between one
   // keystroke and the next, which nothing forbids.
@@ -140,6 +212,69 @@ export default function AssignPanel({
     return map
   }, [state.teams])
 
+  /**
+   * Da dove viene ogni riga, per il §6 gesto 8.
+   *
+   * Tre casi e due frasi: svincolato da qualcuno, arrivato con un listone
+   * successivo, e rimasto invenduto, che non porta niente. Il silenzio è la
+   * terza risposta e non un caso non gestito, ed è quella della gran parte
+   * delle righe — sul fissato della riparazione, dopo il reimport del listone,
+   * 17 dei 288 liberi sono arrivi: scrivere «era libero» sotto quasi ogni riga
+   * sarebbe rumore su una lista che si legge in pochi secondi, ed è lo stesso
+   * argomento con cui `NEVER_BOUGHT_BEFORE` resta fuori da questo pannello e
+   * vive nel dettaglio giocatore.
+   *
+   * Su `repair`, che fuori da una finestra aperta è `null`: a riparazione chiusa
+   * una riga non ha provenienza, perché l'annata è di nuovo una revisione normale.
+   *
+   * Lo svincolo vince sull'arrivo quando un giocatore è tutti e due — succede:
+   * chi è uscito da un listone ed è rientrato con quello nuovo è marcato
+   * arrivato, e se era in rosa può essere stato svincolato — perché nomina una
+   * squadra e una cifra, mentre l'altra dice solo che è nuovo.
+   *
+   * Un arrivo che sta in una rosa non mostra la provenienza: `Results` la stampa
+   * solo per chi non ha padrone, e per lui la riga che conta è «Già a …».
+   */
+  const provenance = useMemo(() => {
+    const map = new Map<number, string>()
+    if (repair === null) return map
+    for (const [playerId, from] of repair.releasedBy) {
+      map.set(playerId, notices.RELEASED_FROM({ team: from.teamName, price: from.pricePaid }))
+    }
+    for (const id of repair.arrived) if (!map.has(id)) map.set(id, notices.ARRIVED_AFTER())
+    return map
+  }, [repair])
+
+  /**
+   * Chi si può cercare adesso, e chi non compare affatto.
+   *
+   * Il filtro sta **sull'indice della ricerca** e non sui risultati: uscito di
+   * qui, un giocatore fuori dalla Serie A di gennaio non è un risultato
+   * attenuato — non è un risultato. È la differenza fra due righe del §7 del
+   * documento 2, «già acquistato» (compare, non selezionabile) e «non è più in
+   * Serie A» (non compare), e messo sui risultati avrebbe accorciato la lista di
+   * otto a numeri arbitrari senza dire perché. Vale anche per chi è in rosa: un
+   * posseduto fuori dalla Serie A non compare, e la sua riga «Già a …» con lui.
+   */
+  const buyable = useMemo(
+    () => (repair === null ? players : players.filter((p) => !repair.outOfSerieA.has(p.id))),
+    [players, repair],
+  )
+
+  const index = useMemo(() => haystack(buyable), [buyable])
+
+  /**
+   * Il numero della banda: in Serie A a gennaio **e** di nessuno.
+   *
+   * Sulla stessa lista che alimenta la ricerca, non su una seconda passata con
+   * una condizione riscritta: il conteggio e la lista sono due letture della
+   * stessa risposta, come già `matches.length` e `results` qui sotto.
+   */
+  const free = useMemo(
+    () => buyable.reduce((n, p) => (owners.has(p.id) ? n : n + 1), 0),
+    [buyable, owners],
+  )
+
   /** The rows Enter may land on: everything but a player somebody already has. */
   const selectable = (p: PlayerRow): boolean => !owners.has(p.id)
 
@@ -163,18 +298,19 @@ export default function AssignPanel({
       : results.findIndex(selectable)
 
   /**
-   * «Rosa completa → la squadra sparisce dal selettore», documento 2 §7 — ma in
-   * revisione no.
+   * «Rosa completa → la squadra sparisce dal selettore», documento 2 §7 — e in
+   * revisione no, ma nell'asta di riparazione sì.
    *
-   * L'invariante 11 declassa il tetto per ruolo ad avviso, e §4.10 chiede
-   * l'opposto del selettore d'asta: mentre si sistema un errore capita di
-   * dovere aggiungere una riga proprio alla squadra che ha già tutti gli slot
-   * pieni, ed è il pannello dei controlli a dirlo, non un elenco che la nasconde.
+   * Sulla severità e non sullo stato, perché è la stessa domanda: dove il tetto
+   * per ruolo blocca, una rosa piena non può comprare e offrirla sarebbe
+   * garantire un rifiuto; dove è un avviso — l'invariante 11, la revisione del
+   * §4.10 — bisogna poter aggiungere una riga proprio alla squadra piena.
+   * Guardando `status === 'review'` la riparazione avrebbe ereditato la
+   * revisione, che è la trappola del componente riusato.
    */
   const teams = useMemo(
-    () =>
-      state.league.status === 'review' ? state.teams : state.teams.filter((t) => !t.complete),
-    [state.teams, state.league.status],
+    () => (state.severity === 'advisory' ? state.teams : state.teams.filter((t) => !t.complete)),
+    [state.teams, state.severity],
   )
   const turn = teams.find((t) => t.id === state.currentTurnTeamId) ?? null
 
@@ -183,10 +319,14 @@ export default function AssignPanel({
    *
    * In asta si assegna un giocatore appena chiamato; in revisione si aggiunge
    * una riga dimenticata, e il §4.10 quel controllo lo chiama «+ Aggiungi un
-   * acquisto». Ricavato dallo stato invece che passato come prop: la vista che
-   * lo rende non deve poter dire una cosa diversa dal database.
+   * acquisto». L'asta di riparazione **assegna**: è un'asta, con un tavolo e
+   * delle chiamate, e chiamarla «aggiungi» sotto una banda che dice
+   * «Riparazione di gennaio» direbbe che si sta correggendo qualcosa.
+   *
+   * A riparazione chiusa il contesto è `null` e il titolo torna «Aggiungi un
+   * acquisto»: l'annata è di nuovo la revisione del §4.10.
    */
-  const aggiunta = state.league.status === 'review'
+  const aggiunta = state.league.status === 'review' && repair === null
 
   const teamMatches = useMemo(() => {
     const needle = normalizeName(teamDraft)
@@ -250,6 +390,40 @@ export default function AssignPanel({
   const priceValue = price === '' ? null : Number(price)
 
   /**
+   * Lo svincolo di **questo** giocatore, se c'è.
+   *
+   * Serve al pavimento, che vale solo per la squadra che l'aveva — e attraverso
+   * lui alla violazione e al segnaposto del campo prezzo. La riga della lista
+   * invece porta la cifra come informazione, e non è la stessa domanda: là la
+   * squadra non è ancora scelta.
+   */
+  const released =
+    chosen === null || repair === null ? null : repair.releasedBy.get(chosen.id) ?? null
+
+  /**
+   * Quanto ha pagato **questa** squadra per **questo** giocatore, o null.
+   *
+   * Chiunque altro paga il minimo della finestra: è la risposta 5 del §2 della
+   * spec. Le due condizioni vanno insieme — lo svincolo giusto e la squadra
+   * giusta — e tenerne una sola darebbe due pavimenti sbagliati in due versi
+   * opposti.
+   */
+  const paidByThisTeam =
+    released !== null && team !== null && released.teamId === team.id ? released.pricePaid : null
+
+  /**
+   * Pavimento e riserva, separati, e calcolati una volta sola.
+   *
+   * Letto da due posti — la violazione qui sotto e il segnaposto del campo
+   * prezzo — e sono due letture della stessa risposta: scritti due volte, il
+   * segnaposto potrebbe promettere una cifra che la violazione non pretende.
+   */
+  const bounds = useMemo(
+    () => bidBounds(state.bidMinimum, paidByThisTeam),
+    [state.bidMinimum, paidByThisTeam],
+  )
+
+  /**
    * The refusal the service would raise, computed before the Enter.
    *
    * The first blocking violation and not all of them, which is what `assign`
@@ -259,20 +433,32 @@ export default function AssignPanel({
    * one makes an eighty-credit problem look like a thirteen-credit one.
    */
   /**
-   * La severità viene dallo stato, e in revisione **niente blocca**.
+   * La severità arriva dal main, e questo componente non la deduce più.
    *
-   * `checkPurchase` porta la severità come parametro proprio per l'invariante
-   * 11, e in `advisory` nessuna violazione ha `blocking: true`: la `find` qui
-   * sotto torna `null`, la frase rossa non compare e il bottone resta acceso.
-   * Senza questa riga il servizio accettava e l'interfaccia no — il §4.10 chiede
-   * l'opposto: «mentre sposti un giocatore da una squadra all'altra la seconda è
-   * per forza sforata per un istante».
+   * Era `state.league.status === 'review' ? 'advisory' : 'blocking'`, che era
+   * giusto finché in `review` non si giocava nessuna asta. L'asta di riparazione
+   * vive dentro `review` e rifiuta come un'asta — invariante 31 — quindi quel
+   * ternario sarebbe caduto su `advisory` proprio mentre il servizio rifiutava:
+   * bottone acceso, Invio, rifiuto. E sarebbe caduto in silenzio, perché un
+   * ternario non ha un caso in più da coprire e il typecheck non ha niente da
+   * dire. Nel main la stessa domanda è un'unione chiusa che parla.
    *
-   * E in revisione la frase non serve nemmeno come avviso: i crediti di una
-   * squadra sforata sono negativi, e `INSUFFICIENT_CREDITS` direbbe «Real Fanta
-   * ha -4 crediti», che in asta non era raggiungibile. Il pannello controlli lo
-   * dice meglio a due dita di distanza — «sforato di 4 crediti» — e si aggiorna
-   * da sé appena l'acquisto entra.
+   * Quello che resta vero e che il campo porta con sé: in una revisione senza
+   * finestra aperta niente blocca. `checkPurchase` in `advisory` non marca
+   * nessuna violazione come `blocking`, la `find` qui sotto torna `null`, la
+   * frase rossa non compare e il bottone resta acceso — che è quello che il
+   * §4.10 chiede, «mentre sposti un giocatore da una squadra all'altra la
+   * seconda è per forza sforata per un istante».
+   *
+   * Il pavimento invece dipende dalla **coppia**: `paidByThisTeam` è la cifra
+   * che *questa* squadra aveva pagato per *questo* giocatore, o `null` per
+   * chiunque altro — §2 risposta 5. È la ragione per cui il pavimento non può
+   * stare sulla finestra né sul giocatore, e per cui non può viaggiare al posto
+   * del vecchio quarto argomento di `checkPurchase`: quello faceva anche da
+   * riserva dentro `maxBid`, e passargli il pavimento del riacquisto avrebbe
+   * spostato in silenzio il tetto di ogni squadra con più di uno slot libero —
+   * misurato al §8 della spec, a rosa vuota con 500 crediti un prezzo di 24
+   * passa con minimo 1 e diventa `EXCEEDS_MAX_BID {max: 0}` con minimo 24.
    */
   const violation =
     chosen && team && priceValue !== null
@@ -280,8 +466,8 @@ export default function AssignPanel({
           { credits: team.credits, filled: team.filled, slots: state.slots },
           chosen.roleClassic as ClassicRole,
           priceValue,
-          state.league.minBid,
-          state.league.status === 'review' ? 'advisory' : 'blocking',
+          bounds,
+          state.severity,
         ).find((v) => v.blocking) ?? null
       : null
 
@@ -390,6 +576,80 @@ export default function AssignPanel({
 
   return (
     <section className="flex min-h-0 shrink-0 flex-col gap-2 border-b border-line p-3">
+      {repair !== null && (
+        <div className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-line bg-surface-raised px-2 py-1">
+          <span className="label text-micro text-fg-muted">Riparazione di gennaio</span>
+          {/* `animate={false}`: il minimo della finestra non cambia mai mentre
+              questa banda è a schermo — `repair.update` rifiuta fuori dalla fase
+              `release` (`REPAIR_PHASE_CLOSED`), e in `release` il pannello non è
+              montato: `ReviewView` al suo posto stampa `REPAIR_BIDDING_NOT_OPEN`.
+              Una cifra che conta annuncerebbe un cambiamento che non può
+              avvenire. */}
+          <span className="text-base text-fg-muted">
+            · minimo <Figure value={state.bidMinimum} kind="money" animate={false} />
+          </span>
+          {/* Il conteggio **non** è una `Figure`: il numero sta dentro
+              `freePlayers`, che sceglie il sostantivo sul valore, e spezzarlo per
+              avvolgere la cifra rimetterebbe la concordanza fuori dal frammento. */}
+          {/* Solo con la lista caricata. `ReviewView` passa una lista vuota
+              finché `player.list` non risponde — a ogni ricarica della
+              revisione — e quando fallisce: il conto direbbe «0 giocatori
+              liberi», che secondo `freePlayers` vorrebbe dire rose ed esclusi
+              che coprono la stagione intera. Una stagione con una riparazione
+              non ha mai il listone vuoto — la finestra nasce da un resoconto
+              che ha dei giocatori — quindi qui una lista vuota vuol dire «non
+              ancora caricata»; l'errore lo dice già `playersError`, più sotto. */}
+          {players.length > 0 && (
+            <span className="text-base text-fg-muted">· {freePlayers(free)}</span>
+          )}
+          {/*
+            I tre campi che il task del bruciato ha messo su ogni `auctionTeam`,
+            e questa è la riga che li legge — l'unica dell'applicazione. Senza un
+            lettore sarebbero tre campi **obbligatori** su un contratto che
+            attraversa ogni rendering dell'asta e che nessuno stampa, cioè la
+            trappola del token dichiarato e mai usato applicata a un contratto:
+            indistinguibile da tre campi rotti, perché una cifra sbagliata non la
+            vede nessuno.
+
+            Non si ricalcolano qui. Sommare i rimborsi di `repair.releasedBy`
+            darebbe una seconda risposta alla stessa domanda — e `sunk` non si
+            ricava affatto senza la politica della finestra, che questo pannello
+            non legge. Vengono dallo stato, come i crediti.
+
+            Per la squadra **scelta**, non per tutte: la banda è alta una riga e
+            dieci squadre non ci stanno; e mentre si assegna la domanda è una
+            sola — questa squadra, con che soldi sta comprando. La riga della
+            squadra non c'è finché la squadra non c'è.
+
+            Anche a zero, tutti e tre. Una squadra che non ha svincolato nessuno
+            dice «svincolati 0 · recuperati 0 · bruciati 0», e non tace: un
+            gruppo che sparisce si legge come «non lo so», mentre lo zero è la
+            risposta; e la banda cambierebbe larghezza a ogni squadra scritta.
+            In fase `bidding` una squadra che non ha svincolato arriva qui solo
+            se ha già uno slot libero: le rose complete non sono nel selettore.
+
+            `animate={false}` su tutte e due le cifre. In fase `bidding` gli
+            svincoli sono chiusi, quindi i tre numeri non cambiano mai mentre
+            questa banda è a schermo: quello che cambia è **quale squadra** stai
+            guardando, e animare quel salto racconterebbe crediti che salgono
+            mentre l'unica cosa successa è che hai scritto un altro nome.
+
+            `svincolati` passa da `Figure` senza `kind`: conta giocatori, quindi
+            niente ambra e niente animazione, come la stessa etichetta nella
+            schermata degli svincoli. E le tre etichette stanno **prima** delle
+            cifre, come nell'intestazione di squadra del resoconto: così nessuna
+            parola concorda con un numero, ed è la ragione per cui «bruciati» va
+            bene anche quando vale 1.
+          */}
+          {team !== null && (
+            <span className="text-base text-fg-muted">
+              · {team.name}: svincolati <Figure value={team.released} /> · recuperati{' '}
+              <Figure value={team.refunded} kind="money" animate={false} /> · bruciati{' '}
+              <Figure value={team.sunk} kind="money" animate={false} />
+            </span>
+          )}
+        </div>
+      )}
       <h2 className="label text-micro text-fg-muted">
         {aggiunta ? 'Aggiungi un acquisto' : 'Assegna'}
       </h2>
@@ -433,6 +693,7 @@ export default function AssignPanel({
           matched={matches.length}
           highlight={at}
           owners={owners}
+          provenance={provenance}
           onPick={choose}
         />
       )}
@@ -523,7 +784,16 @@ export default function AssignPanel({
           value={price}
           inputMode="numeric"
           disabled={chosen === null}
-          placeholder={String(state.league.minBid)}
+          /* Il pavimento della coppia, che compare **quando la squadra è
+             scelta**: prima di allora non esiste, perché dipende da chi compra.
+             Fuori dalla riparazione `bidBounds(minimo, null)` dà il minimo
+             dell'annata, che è esattamente quello che c'era scritto prima.
+             Nel flusso del §5 — prezzo, poi squadra — il campo è già pieno
+             quando la squadra arriva, e il segnaposto lo vede chi compila fuori
+             ordine; chi scrive sotto il pavimento legge comunque
+             `BELOW_REPURCHASE_FLOOR` in rosso, nel momento in cui conta. Scelta
+             dell'utente, 13 settembre 2026. */
+          placeholder={String(bounds.floor)}
           /* The one interactive element in the app that is allowed to be amber,
              §9: what is typed here *is* money. So the colour stays and only the
              family changes — `figure-column` rather than `Figure`, because a
@@ -753,12 +1023,15 @@ function Results({
   matched,
   highlight,
   owners,
+  provenance,
   onPick,
 }: {
   results: readonly PlayerRow[]
   matched: number
   highlight: number
   owners: Map<number, { team: string; price: number }>
+  /** Da dove viene la riga, durante l'asta di riparazione. Vuota fuori. */
+  provenance: ReadonlyMap<number, string>
   onPick: (p: PlayerRow) => void
 }): JSX.Element {
   const chosenRow = useScrollIntoView<HTMLDivElement>(highlight)
@@ -825,6 +1098,16 @@ function Results({
               <p className="px-2 pb-1 text-sm text-blocking">
                 {errorMessages.PLAYER_ALREADY_OWNED({ team: owner.team, price: owner.price })}
               </p>
+            )}
+            {/*
+              Sotto la riga e non in linea: la riga è già un nome, un ruolo, una
+              squadra e una quotazione, e il §4.8 la vuole leggibile in pochi
+              secondi. La stessa forma della riga di `PLAYER_ALREADY_OWNED` qui
+              sopra, con il colore che dice la differenza: quella è un rifiuto e
+              sta in `text-blocking`, questa è un fatto e sta in `text-fg-muted`.
+            */}
+            {owner === undefined && provenance.get(p.id) !== undefined && (
+              <p className="px-2 pb-1 text-sm text-fg-muted">{provenance.get(p.id)}</p>
             )}
           </li>
         )

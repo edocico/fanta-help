@@ -609,9 +609,61 @@ export function maxBid(r: RosterState, minBid: number): number {
 }
 
 /**
- * The four codes an assignment can break. A subset of `ErrorCode` by hand,
+ * The two numbers a price is judged against, kept apart.
+ *
+ * `floor` is what the price may not go under. `reserve` is what `maxBid` keeps
+ * back for the slots still empty. Until the repair window they were the same
+ * number — the league minimum — and `checkPurchase` took it once and used it
+ * twice.
+ */
+export type BidBounds = { floor: number; reserve: number; floorFrom: 'league' | 'repurchase' }
+
+/**
+ * Invariant 30: the floor of a price has one implementation, and this is it.
+ * The service calls it inside the transaction; the assignment panel calls it to
+ * grey the button out "per cortesia", rule 2 of CLAUDE.md.
+ *
+ * Two numbers and not one, and the reason is measured rather than argued. On the
+ * `checkPurchase` of before this split, an empty roster with 500 credits accepts
+ * a price of 24 with a minimum of 1 and answers `EXCEEDS_MAX_BID { max: 0, keep:
+ * 576 }` with a minimum of 24; at 30 credits and two free slots, `{ max: 6, keep:
+ * 24 }`. The two agree only when exactly one slot is free, because there `maxBid`
+ * is `credits − 0 × minBid` and the minimum drops out of the arithmetic. So a
+ * repurchase floor written over that one parameter would silently move the
+ * ceiling — and the `keep` in the sentence — of every team with more than one
+ * free slot.
+ *
+ * `paidByThisTeam` is what **this** team paid for **this** player before
+ * releasing him, and `null` is the ordinary case. It is answer 5 of the spec:
+ * whoever releases a player may take him back at the full price he cost;
+ * everybody else pays the window's minimum. Which is why the floor is a fact
+ * about a **pair**, player × team, and cannot be a column on either of them.
+ *
+ * `floorFrom` is not decoration: it is what tells the caller which of the two
+ * refusals to word, and they are two different sentences. Deriving it again from
+ * `floor > minBid` at the point of the message is the same rule written twice.
+ */
+export function bidBounds(minBid: number, paidByThisTeam: number | null): BidBounds {
+  // Sotto il minimo non si scende: la revisione permette un acquisto a 0
+  // (`purchase_price >= 0`), quindi un pavimento preso alla lettera potrebbe
+  // nascere sotto il minimo legale. E `<=` e non `<`, perché a parità di cifra il
+  // numero sarebbe lo stesso e cambierebbe soltanto la frase del rifiuto, che
+  // direbbe «per riprenderlo serve la stessa cifra» dove la cifra è la puntata
+  // minima di tutti.
+  if (paidByThisTeam === null || paidByThisTeam <= minBid) {
+    return { floor: minBid, reserve: minBid, floorFrom: 'league' }
+  }
+  return { floor: paidByThisTeam, reserve: minBid, floorFrom: 'repurchase' }
+}
+
+/**
+ * The five codes an assignment can break. A subset of `ErrorCode` by hand,
  * because `shared/errors.ts` imports this file and the arrow cannot go both
  * ways: the service that raises them turns each into its message.
+ *
+ * That "subset" is checked and not promised: `errors.test.ts` keeps a
+ * `satisfies Record<ViolationCode, ErrorCode>` whose keys are exhaustive, so a
+ * sixth variant added here without its message is a compile error there.
  */
 export type ViolationCode = Violation['code']
 
@@ -628,6 +680,7 @@ export type ViolationCode = Violation['code']
  */
 export type Violation =
   | { code: 'BELOW_MIN_BID'; blocking: boolean; detail: { n: number } }
+  | { code: 'BELOW_REPURCHASE_FLOOR'; blocking: boolean; detail: { n: number } }
   | { code: 'ROLE_SLOTS_FULL'; blocking: boolean; detail: { n: number } }
   | { code: 'INSUFFICIENT_CREDITS'; blocking: boolean; detail: { n: number } }
   | { code: 'EXCEEDS_MAX_BID'; blocking: boolean; detail: { max: number; keep: number } }
@@ -642,6 +695,20 @@ export type Violation =
  * some later one — and the one that runs a single evening a year is the one that
  * would be wrong.
  *
+ * The fourth argument is a `BidBounds` and not a number, because the number was
+ * doing two jobs: the floor of the price, and the reserve inside `maxBid` and
+ * `keep`. They were the same number until the repair window gave a team its own
+ * floor on a player it had released. Measured before the split: an empty roster
+ * with 500 credits accepts 24 against a minimum of 1 and refuses it against a
+ * minimum of 24, `{ max: 0, keep: 576 }`. Passing the repurchase floor in that
+ * slot would have moved the ceiling of every team with more than one free slot.
+ *
+ * The floor is tested **once**, and `floorFrom` picks which of the two sentences
+ * it is: two minimums racing on one refusal would print two rows about the same
+ * price, which is exactly what invariants 2 and 4 are kept apart to avoid below.
+ * It stays the first of the three checks, so the specific sentence wins over the
+ * generic one.
+ *
  * What is *not* here: invariants 1, 6 and 7 — the same player twice, the slot
  * that must match the role, the player from another season. Document 1 §5 calls
  * them structural and keeps them blocking even in revision, and they need the
@@ -652,14 +719,18 @@ export function checkPurchase(
   r: RosterState,
   role: ClassicRole,
   price: number,
-  minBid: number,
+  bid: BidBounds,
   severity: 'blocking' | 'advisory',
 ): Violation[] {
   const blocking = severity === 'blocking'
   const violations: Violation[] = []
 
-  if (price < minBid) {
-    violations.push({ code: 'BELOW_MIN_BID', blocking, detail: { n: minBid } })
+  if (price < bid.floor) {
+    violations.push(
+      bid.floorFrom === 'repurchase'
+        ? { code: 'BELOW_REPURCHASE_FLOOR', blocking, detail: { n: bid.floor } }
+        : { code: 'BELOW_MIN_BID', blocking, detail: { n: bid.floor } },
+    )
   }
 
   // Invariant 3.
@@ -685,17 +756,48 @@ export function checkPurchase(
   if (price > r.credits) {
     violations.push({ code: 'INSUFFICIENT_CREDITS', blocking, detail: { n: r.credits } })
   } else {
-    const max = maxBid(r, minBid)
+    const max = maxBid(r, bid.reserve)
     if (price > max) {
       violations.push({
         code: 'EXCEEDS_MAX_BID',
         blocking,
-        detail: { max, keep: Math.max(0, freeSlots(r) - 1) * minBid },
+        detail: { max, keep: Math.max(0, freeSlots(r) - 1) * bid.reserve },
       })
     }
   }
 
   return violations
+}
+
+/**
+ * Invariante 29: chi si può comprare dentro la finestra di riparazione.
+ *
+ * «In Serie A a gennaio» ha due fonti che possono dire il contrario l'una
+ * dell'altra, e la conferma dell'utente vince **in tutti e due i versi**. Un
+ * giocatore che qualcuno ha svincolato dichiarando «non è più in Serie A» non si
+ * ricompra nemmeno se il listone di gennaio è in ritardo e lo porta ancora; uno
+ * svincolato come «resta in Serie A» si ricompra anche se il listone lo ha già
+ * tolto. Il listone decide solo dove nessuno ha svincolato niente.
+ *
+ * Era il difetto comune alle tre proposte della progettazione: filtravano tutte
+ * su `delisted_at`, e su quello la conferma dell'utente avrebbe spostato i
+ * **crediti** e non la **disponibilità**. Il gesto che chiede all'utente di
+ * confermare esiste proprio perché il listone può sbagliarsi: qui è dove quella
+ * conferma serve a qualcosa.
+ *
+ * Qui e non nel servizio perché i lettori sono più d'uno e stanno in due
+ * processi. Il primo è `requireBuyableInWindow` in `src/main/services/repair.ts`,
+ * che è quello che rifiuta davvero; gli altri stanno nel pannello
+ * d'assegnazione, che deve filtrare i risultati e contare la banda sopra la
+ * lista con la **stessa** popolazione, o mostrerebbe un giocatore che l'Invio
+ * poi rifiuta.
+ *
+ * Il primo argomento è ignorato quando il secondo c'è, ed è voluto: chi chiama
+ * per una riga di svincolo passa `false` e non il `delisted` vero, così chi
+ * legge la chiamata non crede che il listone abbia voce in capitolo.
+ */
+export function inSerieAInRepair(delisted: boolean, released: ReleaseReason | null): boolean {
+  return released === null ? !delisted : released === 'still_in_serie_a'
 }
 
 /**
@@ -1244,7 +1346,20 @@ export type PlanRoleTotals = {
   budgetShare: number | null
 }
 
-/** What the bar of document 2 §4.7 shows above a plan. */
+/**
+ * What the bar of document 2 §4.7 shows above a plan.
+ *
+ * `remaining` is `budget - spent` and stays that way. Invariant 28 gives the credits left to a
+ * **roster** a single implementation, `creditsOf` at the foot of this file, and this is not it: a
+ * plan weighs an intention against the whole grid — `slotsTotal` is `totalSlots(slots)`, all
+ * twenty-five cells — while `creditsOf` weighs money already spent, and money burned by a release,
+ * against one team. There is no team here to burn anything: `plan` carries no `fanta_team_id` at
+ * all, and `PlansView.tsx:246` hands this function `league.budget`.
+ *
+ * Handing it the credits left after a January repair would compare the money of three slots with
+ * the cost of twenty-five; the repair spec §7 point 4 measures the result, `byRole.C.budgetShare`
+ * coming out at 290%. Written here because the mistake is not visible from the call site.
+ */
 export type PlanTotals = {
   spent: number
   remaining: number
@@ -1452,7 +1567,42 @@ export type ListoneDiff = {
    * players someone already has on their roster.
    */
   leaving: readonly ListoneIncoming[]
+  /**
+   * The rows behind `restored`, for the import rather than for the screen.
+   *
+   * A returning player is a row that already exists, so the upsert takes the
+   * `DO UPDATE` branch and writes him no arrival date at all. Whoever installs
+   * a listone stamps `player.arrived_at` on these separately, in a loop of its
+   * own beside the one that marks `leaving` — and needs the rows, not a count,
+   * to do it.
+   */
+  restoring: readonly ListoneIncoming[]
+  /**
+   * Who was not in the previous listone: `added` plus `restoring`, by name.
+   *
+   * **The same population `player.arrived_at` marks**, and that is the whole
+   * reason it is one field and not two counts added up by each caller: the set
+   * the preview lists and the set the import stamps have to be the same set, or
+   * they come apart the day one of the two is changed alone.
+   *
+   * Someone who left in August and comes back in January is as new to the
+   * January auction as someone who was never there — spec §6, gesture 1.
+   */
+  entering: readonly ListoneIncoming[]
+  /** `entering.length`: the total beside the truncated list, as `delisted` is beside `leaving`. */
+  arrived: number
 }
+
+/**
+ * String comparison and not `localeCompare`: that depends on the system's ICU,
+ * and this project is developed on two machines. An order that differs between
+ * the two would fail the test on only one of them.
+ *
+ * One comparator for both lists, because they are read one under the other on
+ * the same screen.
+ */
+const byName = (a: ListoneIncoming, b: ListoneIncoming): number =>
+  a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 
 /**
  * What would change by installing a listone on top of the one already there.
@@ -1475,27 +1625,39 @@ export function listoneDiff(
   const before = new Map(known.map((k) => [k.sourceId, k]))
   const arriving = new Set(incoming.map((r) => r.sourceId))
 
-  let added = 0
   let updated = 0
-  let restored = 0
+  // Projected and not pushed whole: the incoming rows are `Quotazione`s
+  // (eleven fields) or dataset players (eighteen) — `listoneDiff` takes
+  // both — and either way these lists travel to a contract and to a screen
+  // that want a name. `leaving` projects for the same reason.
+  const added: ListoneIncoming[] = []
+  const restoring: ListoneIncoming[] = []
   for (const row of incoming) {
     const was = before.get(row.sourceId)
-    if (was === undefined) added += 1
+    if (was === undefined) added.push({ sourceId: row.sourceId, name: row.name })
     else {
       updated += 1
-      if (was.delistedAt !== null) restored += 1
+      if (was.delistedAt !== null) restoring.push({ sourceId: row.sourceId, name: row.name })
     }
   }
 
   const leaving = known
     .filter((k) => !arriving.has(k.sourceId) && k.delistedAt === null)
     .map((k) => ({ sourceId: k.sourceId, name: k.name }))
-    // String comparison and not `localeCompare`: that depends on the system's
-    // ICU, and this project is developed on two machines. An order that
-    // differs between the two would fail the test on only one of them.
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort(byName)
 
-  return { added, updated, delisted: leaving.length, restored, leaving }
+  const entering = [...added, ...restoring].sort(byName)
+
+  return {
+    added: added.length,
+    updated,
+    delisted: leaving.length,
+    restored: restoring.length,
+    leaving,
+    restoring,
+    entering,
+    arrived: entering.length,
+  }
 }
 
 /* ------------------------------------------------------ the call round */
@@ -2132,11 +2294,22 @@ export type RebuyGroup = {
 /**
  * Players bought in at least two annate, spec §7 comparison 2.
  *
- * One cell per annata, and **at most one purchase per cell**: `player` is
- * unique on `(season_id, source_id)` and `identity_key` is `fc-<source_id>`,
- * so within a season a key names at most one player; `idx_purchase_player` is
- * UNIQUE on `(league_id, player_id)` and an annata is a league. There is no
- * branch for the duplicate because there is no duplicate.
+ * One cell per annata, and **the last row wins** when an annata holds two.
+ *
+ * Until the repair window there could not be two: `player` is unique on
+ * `(season_id, source_id)`, `identity_key` is `fc-<source_id>`, and
+ * `idx_purchase_player` is UNIQUE on `(league_id, player_id)`. A repair window
+ * breaks the pair, not the index: a released player leaves a frozen row behind
+ * and can be bought again inside the same annata, so `readSeriesPurchases`
+ * hands over both — 47 to whoever had him, 90 to whoever took him back.
+ *
+ * The overwrite is the answer, not an accident, and it is deterministic because
+ * the caller orders the rows with `orderSeriesRows`, which puts a rebuy after
+ * its own release inside the annata: the last row is the January one, so the
+ * cell names **who ended the annata with him**, which is the question
+ * comparison 2 asks ("chi l'ha preso e a quanto"). Not by frozen `sequence`
+ * alone, which a snapshot import breaks. The August price is not lost —
+ * comparison 3 prints both rows.
  *
  * A purchase whose season is not among the columns gets dropped, and it does
  * happen for real: an annata detached from the league while the view was
@@ -2181,4 +2354,202 @@ export function groupRebuys(
       (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
       (a.identityKey < b.identityKey ? -1 : a.identityKey > b.identityKey ? 1 : 0),
   )
+}
+
+/**
+ * One row of the multi-annata join, reduced to what orders it.
+ *
+ * `released` tells a `player_release` row from a live `purchase`, and
+ * `sequence` is that table's own column. After a snapshot import the two
+ * tables no longer share a numbering: `importSnapshot` renumbers purchases
+ * from 1, while a release keeps the sequence frozen in the file, because that
+ * number is one of the eleven fields the fingerprint hashes.
+ */
+export type SeriesRowKey = {
+  seasonId: string
+  identityKey: string
+  sequence: number
+  released: boolean
+}
+
+/**
+ * The order `readSeriesPurchases` hands to comparisons 2 and 3: annate from
+ * the most recent, and inside an annata **a rebuy always after its release**.
+ *
+ * Both consumers depend on it without saying so. `groupRebuys` lets the last
+ * row of an annata win its cell, and `byPlayerNewestFirst` sorts by season
+ * only, with a stable sort, so the order inside an annata reaches the screen
+ * exactly as it leaves here.
+ *
+ * Sorting by `sequence` alone was right in the database that ran the repair —
+ * a January purchase gets `max(live, base_sequence) + 1`, above every frozen
+ * release — and wrong one import later: a rebuy renumbered to 3 sorts before
+ * its release frozen at 7, and the cell names whoever had the player in August.
+ *
+ * Three facts hold the answer up. Inside one annata a player has at most one
+ * release row (`idx_release_player`, and `idx_repair_league` allows one window
+ * per league) and at most one live purchase (`idx_purchase_player`); and a
+ * release deletes the purchase it frees, while undoing a release deletes the
+ * release. So a live purchase next to a release of the same player in the same
+ * annata was written after that release. And the comparator that comes to mind
+ * first — "same player: release first; otherwise by sequence" — is **not an
+ * order**: it mixes two keys, closes cycles, and V8's sort gives three
+ * different results for the six permutations of the same three rows (the
+ * CLAUDE.md trap on comparators).
+ *
+ * So the key is lexicographic on attributes computed per row, which is an
+ * order by construction: season descending, then an **epoch**, then sequence.
+ * The epoch is 1 for a live purchase whose annata also holds a release of the
+ * same player — by the three facts above that purchase came after the
+ * release: the January rebuy, or an assignment made in review once the window
+ * is closed — and 0 for every other row. Inside the epochs the auction order
+ * is untouched.
+ * The epoch looks at `(season, player)` and not at the player alone: a release
+ * from last year does not turn this year's ordinary purchase into a rebuy.
+ *
+ * A copy, never a sort in place, like `byPlayerNewestFirst`.
+ */
+export function orderSeriesRows<T extends SeriesRowKey>(rows: readonly T[]): T[] {
+  // Season ids are `YYYY-YY` and identity keys `fc-<n>`: neither holds a
+  // space, so the pair cannot collide with another pair.
+  const pair = (r: SeriesRowKey): string => r.seasonId + ' ' + r.identityKey
+  const releasedIn = new Set(rows.filter((r) => r.released).map(pair))
+  const epoch = (r: SeriesRowKey): number => (!r.released && releasedIn.has(pair(r)) ? 1 : 0)
+
+  return [...rows].sort(
+    (a, b) =>
+      (a.seasonId < b.seasonId ? 1 : a.seasonId > b.seasonId ? -1 : 0) ||
+      epoch(a) - epoch(b) ||
+      a.sequence - b.sequence,
+  )
+}
+
+/* ------------------------------ the January repair window, spec §7 */
+
+/**
+ * How much of the original price a release hands back. Two values and no third:
+ * the user asked for "tutto o metà", twice — once for who is still in Serie A
+ * and once for who is gone — and a percentage field would invite a 37% nobody
+ * asked for and no screen knows how to round.
+ *
+ * These two strings are the contract, not a label: the same pair lives in the
+ * `repair_window_refund_still` / `repair_window_refund_gone` CHECKs and in the
+ * `z.enum` of the contracts and of the snapshot file.
+ */
+export const REFUND_POLICIES = ['all', 'half'] as const
+export type RefundPolicy = (typeof REFUND_POLICIES)[number]
+
+/**
+ * Why a player was released, frozen on the row at the moment the user confirmed
+ * it.
+ *
+ * The listone proposes and the user confirms (answer 3), and the confirmation is
+ * what survives: `player.delisted_at` moves with every later listone — set when
+ * the player drops out of one, and back to `null` only when one carries him
+ * again, which is what sitting inside the `columns` object, both the values and
+ * the `onConflictDoUpdate` set, does — so a reason re-read from there in March
+ * could quietly become the opposite of what was decided in January.
+ */
+export const RELEASE_REASONS = ['still_in_serie_a', 'gone_from_serie_a'] as const
+export type ReleaseReason = (typeof RELEASE_REASONS)[number]
+
+export const REPAIR_PHASES = ['release', 'bidding', 'done'] as const
+export type RepairPhase = (typeof REPAIR_PHASES)[number]
+
+/**
+ * What a release hands back, answer 4: "metà" is to the nearest whole credit.
+ * Half of 47 is 24, of 45 is 23, of 1 is 1, of 0 is 0.
+ *
+ * `Math.round` here, while `shareOut` a thousand lines above exists precisely so
+ * that a split is **not** rounded this way. They are not in disagreement: they
+ * answer different questions. `shareOut` divides a `total` "across `weights` as
+ * whole numbers that still add up to `total`", and takes the largest-remainder
+ * route because "rounding each share on its own loses or invents credits — on
+ * this dataset the drift ran from −5 to +4". Here there is one value and no
+ * total to conserve: a refund is not a share of anything, no second figure has
+ * to come out right beside it, and the half credit rounding adds is a half
+ * credit the league decided to hand back. Nothing to reconcile.
+ *
+ * `Math.ceil` would answer the same on every input this function can be given,
+ * and that is not an accident waiting to be fixed. `price_paid` is `>= 0`
+ * (`purchase_price` in `schema.ts`), the only fraction `x / 2` can carry is
+ * exactly .5, and JavaScript rounds .5 away from zero — so over the whole domain
+ * the two are the same function (checked over 0..100000: zero disagreements).
+ * `Math.round` is what is written because "al più vicino" is the sentence of
+ * answer 4. `Math.floor` and `Math.trunc` are a different matter: they disagree
+ * on every odd price, which is half of them, and the golden values catch them.
+ */
+export function refundOf(pricePaid: number, policy: RefundPolicy): number {
+  return policy === 'all' ? pricePaid : Math.round(pricePaid / 2)
+}
+
+/**
+ * The credits a release burned: paid once and never handed back. Zero under the
+ * "all" policy.
+ *
+ * It takes the refund and not the policy, and that is the point. The refund is
+ * computed once by the service with the rules in force at that moment and frozen
+ * on `player_release` (invariant 27); a caller that passed the policy again
+ * would be re-deciding an old release with today's rules, and would produce a
+ * burn that does not match the row it is describing.
+ */
+export function sunkOf(pricePaid: number, refund: number): number {
+  return pricePaid - refund
+}
+
+/**
+ * Invariant 28: the one implementation of the credits a roster has left.
+ * `budget` minus what it spent minus what its releases burned.
+ *
+ * The identity every screen of the repair rests on is
+ * **budget = spesi + bruciati + in mano**. The refund is deliberately *not* a
+ * fourth term — it is the part of the spending that gets cancelled — so it is
+ * printed as a detail of the releases and never in line with the other three.
+ * The first draft of the spec put it in line and produced two different sums,
+ * neither of which was the budget.
+ *
+ * `sunk` is 0 for an annata without a repair window, so this is also the
+ * arithmetic of every league that came before: `rosterState` in
+ * `services/auction.ts` calls this instead of writing `budget - spent`, and gets
+ * the same number it always got.
+ *
+ * No `Math.max(0, …)`. A roster can genuinely be in the red — document 2 §4.10
+ * allows moving a player onto a team that is already over — and the figure has
+ * to say so. The zero belongs to `maxBid` above, which answers the other
+ * question: what may still be bid, where a negative has no meaning.
+ *
+ * Two neighbours that must not start calling this one: `planTotals`, whose
+ * `remaining` weighs an intention against the whole grid (its docblock says
+ * why), and `snapshotReport` in `shared/snapshot.ts`, which walks `left` down
+ * one purchase and one release at a time because it is reproducing a frozen
+ * report rather than measuring a live roster.
+ */
+export function creditsOf(budget: number, spent: number, sunk: number): number {
+  return budget - spent - sunk
+}
+
+/**
+ * The life cycle of a repair window, as data rather than as a chain of `if`s —
+ * the twin of `LEAGUE_TRANSITIONS` above, and read the same way.
+ *
+ * Two arrows and nothing else: releases, then the bidding, then closed. `done`
+ * is a terminus with an empty list, and the emptiness is the statement — a
+ * window is not reopened. What comes after it is not a fourth phase but the
+ * annata going back to being an ordinary `review`, where the corrections that
+ * answer 9 postponed become possible again.
+ *
+ * The half SQLite can enforce on its own is the other one: the
+ * `repair_window_phase_times` CHECK ties the phase to its two timestamps within
+ * a single row. It cannot enforce this one, because a CHECK never sees the
+ * previous row — which is also why the phase and its timestamp must travel in
+ * the same `UPDATE`.
+ */
+export const REPAIR_TRANSITIONS: Readonly<Record<RepairPhase, readonly RepairPhase[]>> = {
+  release: ['bidding'],
+  bidding: ['done'],
+  done: [],
+}
+
+export function canRepairStep(from: RepairPhase, to: RepairPhase): boolean {
+  return REPAIR_TRANSITIONS[from].includes(to)
 }

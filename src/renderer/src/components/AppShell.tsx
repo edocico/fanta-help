@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useUpdateStatus } from '@/features/settings/useUpdateStatus'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { call } from '@/lib/ipc'
-import { useDense, useOpenLeagueId } from '@/lib/league'
+import { useDense, useOpenLeagueId, useRepairPhases } from '@/lib/league'
 import Reference from '@/components/Reference'
 import { useLeagueStore } from '@/stores/league'
 import type { LeagueSummary } from '@shared/types'
@@ -149,6 +149,21 @@ function LeaguePicker({ leagues }: { leagues: LeagueSummary[] }): JSX.Element {
 function LeagueSections(): JSX.Element {
   const openId = useOpenLeagueId()
 
+  /**
+   * The repair is not a fixed section: it appears once the season has a window,
+   * in every phase, and it stays after the repair is over.
+   *
+   * In `done` too, where there is nothing left to do, and after gesture 10: the
+   * screen is where the releases made are listed together, and its strip says
+   * where the season stands and where to go. An entry that vanished the moment
+   * the work was finished would take that record away with the gesture.
+   *
+   * From the list already in cache, the same one that decides whether the bar
+   * retracts.
+   */
+  const repairPhases = useRepairPhases()
+  const inRepair = openId !== null && repairPhases.has(openId)
+
   if (openId === null) {
     return (
       <p className="px-2 py-3 text-base text-fg-muted">
@@ -181,6 +196,7 @@ function LeagueSections(): JSX.Element {
           </span>
         ),
       )}
+      {inRepair && <Entry to={`/lega/${openId}/riparazione`} label="Riparazione" end />}
     </>
   )
 }

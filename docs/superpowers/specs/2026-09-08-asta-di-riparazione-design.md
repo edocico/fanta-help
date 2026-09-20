@@ -62,7 +62,7 @@ ne dichiarava uno, la prima ricognizione tre, i giudici sei. Sono elencati uno
 per uno al §7.
 
 **Un giocatore appartiene a una squadra sola, per sempre.**
-`uniqueIndex('idx_purchase_player').on(t.leagueId, t.playerId)` (`schema.ts:411`,
+`uniqueIndex('idx_purchase_player').on(t.leagueId, t.playerId)` (in `schema.ts`,
 DDL `drizzle/0000_initial_schema.sql:216`), con sopra la ragione scritta: *«Undo
 deletes the row for real. A soft delete would break this index and the cancelled
 player could never be bought again.»* La stessa invariante è difesa **una seconda
@@ -98,10 +98,12 @@ contrario.
 
 **`delisted_at` non regge come memoria.** È un `integer` nullable senza default,
 check, indice né campo «perché» (`schema.ts:117`, commento `// gone from a later
-listone`), e si **azzera da solo** a ogni reimport: `delistedAt: null` sta dentro
-l'oggetto `columns` che è **insieme i valori da inserire e il `set`
-dell'`onConflictDoUpdate`**, in **due** file — `listone-import.ts:345-375` e
-`dataset-import.ts:381`. E non è un precedente da riusare in un punto solo:
+listone`), e torna a `null` **da solo** quando il giocatore ricompare in un listone
+importato dopo: `delistedAt: null` sta dentro l'oggetto `columns` che è **insieme i
+valori da inserire e il `set` dell'`onConflictDoUpdate`**, in **due** file —
+`columns` in `importListone` e in `writeSeason`. Un reimport che non lo contiene lo
+lascia marcato con la data di prima, perché il ciclo che marca chi esce salta chi è
+già marcato. E non è un precedente da riusare in un punto solo:
 decide in cinque punti su tre strati (`handlers.ts:174`, `delisted.ts:26/45`,
 `dataset-import.ts:694`, `domain.ts:1486/1491`) più `PlansView.tsx:551` nel
 renderer.
@@ -185,7 +187,7 @@ Tutte dell'utente, l'8 settembre 2026, in tre giri di domande.
 |---|---|---|
 | 1 | Quanto è «asta» la riparazione? | **Prima svincoli in blocco, poi asta vera** — e in asta ci sono le tre popolazioni del §0 |
 | 2 | Quante riparazioni per annata? | **Una sola, a gennaio** |
-| 3 | Chi dichiara «non c'è più in Serie A»? | **Il listone propone, l'utente conferma**, e la ragione confermata si congela |
+| 3 | Chi dichiara «non c’è più in Serie A»? | **Il listone propone, l'utente conferma**, e la ragione confermata si congela |
 | 4 | Come si arrotonda «metà»? | **Al più vicino**: metà di 47 è 24, di 45 è 23 |
 | 5 | Chi svincola può ricomprarsi lo stesso giocatore? | **Sì, ma paga la cifra intera**; chiunque altro paga il minimo della finestra |
 | 6 | Quali valori prendono le due percentuali? | **Solo tutto o metà**, due impostazioni indipendenti |
@@ -336,9 +338,14 @@ viaggiare nello stesso `UPDATE` e non in due.
 
 **`opened_from`** esiste per l'annullamento. La finestra si apre da `closed` o da
 `review`, e annullarla mentre non ha prodotto niente deve rimettere **esattamente**
-lo stato di prima. Funziona perché in fase `release` non si scrive nient'altro
-(invariante 25): con zero svincoli l'annata è identica all'istante
-dell'apertura, quindi il ritorno è esatto e non approssimato.
+il `league.status` da cui era stata aperta, e non uno stato plausibile. Sugli acquisti il ritorno è esatto e non approssimato: in fase
+`release` li scrivono solo gli svincoli e il loro annulla (le altre scritture le
+rifiuta l'invariante 25, e l'import di una sessione non scrive dentro l'annata: la
+sostituisce, finestra compresa), quindi con zero svincoli rimasti le rose sono identiche
+all'istante dell'apertura in tutto ciò che la fotografia legge. Il resto
+dell'annata no: nome, allenatore, colore e «questa è la mia» delle squadre, nome
+e `instance_role` della lega si rifiutano solo a lega `closed`, e l'annullamento
+non li rimette.
 
 **`min_bid` non è `league.min_bid`.** L'invariante 16 congela quello da `auction`
 in poi, e cambiarlo renderebbe illegali gli acquisti di agosto; e viaggia dentro
@@ -370,9 +377,12 @@ combacerebbe più con la versione 1 dello snapshot.
 `player.role_classic`, quindi uno svincolo riletto a marzo direbbe che si è
 liberato uno slot diverso da quello che si è liberato.
 
-**`reason` è la risposta 3.** `player.delisted_at` si azzera al prossimo import —
-misurato: un reimport identico della 2026-27 riporta a `null` tutti e ventiquattro
-i delistati. La ragione confermata dall'utente vive qui e non si rilegge mai.
+**`reason` è la risposta 3.** `player.delisted_at` si azzera appena il giocatore
+torna in un listone — misurato coi servizi sul fissato della riparazione: il
+listone di gennaio riporta a `null` i ventiquattro delistati che contiene di nuovo,
+mentre un reimport identico non ne rimette nessuno. A cancellare la memoria non è
+il reimport in sé, è il ritorno. La ragione confermata dall'utente vive qui e non
+si rilegge mai.
 
 **`refund <= price_paid`** è il divieto di inventare crediti. È una rete, non la
 regola: la regola è `refundOf`, e un rifiuto che passasse da qui arriverebbe al
@@ -390,10 +400,12 @@ nemmeno starne fuori del tutto.** Sono due errori opposti, e la prima stesura di
 questa spec prescriveva il secondo credendo di aver evitato il primo.
 
 *Il primo errore.* `columns` è **insieme** i valori da inserire e il `set`
-dell'`onConflictDoUpdate`, in `listone-import.ts:373` e in
-`dataset-import.ts:381`. Metterci dentro `arrivedAt` riscriverebbe la data
-d'arrivo di **tutte e 555** le righe della 2026-27 a ogni reimport, e «chi è
-nuovo a gennaio» diventerebbe «tutti». È lo stesso meccanismo per cui
+dell'`onConflictDoUpdate`, tanto in `listone-import.ts` quanto in `writeSeason`
+(`dataset-import.ts`). Metterci dentro `arrivedAt` riscriverebbe la data
+d'arrivo di ogni riga che il listone in arrivo porta — 531 o 524 a seconda
+della cartella (§1) — e con i due reimport di cartelle diverse del §13
+arriverebbe a **tutte e 555** le righe della 2026-27, e «chi è nuovo a
+gennaio» diventerebbe «tutti». È lo stesso meccanismo per cui
 `delisted_at` si azzera, letto dal lato opposto.
 
 *Il secondo.* Tenerlo nei soli `values` lascia fuori i **rientrati**. In
@@ -422,7 +434,10 @@ Serve quindi che `listoneDiff` esponga `restoring` come **lista** e non solo
 `restored` come contatore — la forma esiste già, `leaving` è una lista. E la
 definizione va scritta **in tutti e due i posti**: l'insieme che `arrived_at`
 marca **è** quello che l'anteprima elenca, o le due prove tornano a divergere al
-primo che ne cambia una sola. Due file, due volte, più il ciclo.
+primo che ne cambia una sola. E i file sono tre, uno per strada d'import:
+`listone-import.ts` per il `DO UPDATE` del proprio `onConflict`,
+`dataset-import.ts` e `folder-import.ts` perché `writeSeason` stampa `arrivedAt`
+solo sul ramo dell'insert. L'oggetto `columns`, invece, resta in due.
 
 ---
 
@@ -485,7 +500,8 @@ porta il totale accanto alla lista troncata, come `delisted` sta accanto a
 `leaving`.
 Il campo comprende **sia gli `added` sia i `restoring`**, ed è la stessa
 popolazione che `arrived_at` marca (§4). **Non chiamarlo `arriving`**: quel nome
-è già occupato dentro `listoneDiff` (`domain.ts:1476`) con un altro significato.
+è già occupato dal `const arriving` dentro `listoneDiff`, in `domain.ts`, con un
+altro significato.
 *Rifiuto*: con un'annata della stagione già in `review` l'import risponde
 `DATASET_LOCKED` nominando quella lega, che può non essere quella che si sta
 riparando.
@@ -503,8 +519,12 @@ tutto / metà. «Puntata minima della riparazione», precompilata col minimo
 dell'annata. Sotto ogni coppia, l'esempio **sul prezzo più alto pagato
 nell'annata**, così l'arrotondamento si vede sempre — su un fissato dove tutti i
 prezzi valgono 1, «metà di 1 fa 1» non mostra niente. Il bottone dice cosa
-succede: «Il resoconto attuale resta la versione 1. A gennaio ne farai una
-seconda.»
+succede: «Il resoconto attuale resta la versione 1. Dopo la riparazione ne
+cristallizzerai un’altra, la 2.» I due numeri li porta chi li sa, perché
+un'annata già riaperta e ricristallizzata di versioni ne ha almeno due; e la
+frase non nomina il mese, che l'app non conosce — la stessa decisione che l'ha
+tolto da `PLAYER_GONE_FROM_SERIE_A`; qui resta nel nome del gesto 2, «Apri la
+riparazione di gennaio».
 Conferma → `repair.open`, che nella stessa transazione porta `closed → review`
 **riusando la scrittura di `reopen`** e loggando anche `league.reopen` — due
 implementazioni della stessa transizione farebbero sparire dal registro la riga
@@ -535,8 +555,9 @@ ragione scelta; su ogni riga la ragione è un commutatore a due voci che si
 oppongono, con le parole del dialogo: **«resta in Serie A» / «non è più in Serie
 A»**. Confermare comprende dire di no.
 L'intestazione di squadra mette **l'etichetta prima della cifra**, come fa già
-`ReportView.tsx:301-304` per lo stesso motivo: così nessuna parola deve concordare
-con un numero. «Gambe Grosse · svincolati 3 · recuperati 24 · in mano 62», e i tre
+quella del resoconto in `ReportView` per lo stesso motivo: così nessuna parola deve
+concordare con un numero. Il nome, e accanto «svincolati 3 · recuperati 24 · in mano 62»,
+e i tre
 rami mostrano gli **stessi** campi, con lo zero scritto: «svincolati 0 ·
 recuperati 0 · in mano 62».
 In cima, finché non c'è nessuno svincolo, «Cambia le regole» riapre il dialogo del
@@ -545,12 +566,15 @@ servizio rifiuta comunque — `REPAIR_RULES_LOCKED` → «C’è già 1 svincolo
 non si cambiano più.» / «Ci sono già 3 svincoli: …».
 *Stato vuoto*, in due varianti perché le due condizioni sono indipendenti — la
 proposta del listone può essere vuota mentre degli svincoli a mano esistono già.
-Con zero svincoli: «Nessun giocatore in rosa è fuori dal listone. Se il listone di
-gennaio non è ancora importato, annulla la riparazione, importalo e riaprila.»
-Con almeno uno: «Nessun giocatore in rosa è fuori dal listone. Il listone di
-gennaio si importa prima di aprire la riparazione, e adesso la finestra non si
-annulla più.»
-*Rifiuti*: `PLAYER_ALREADY_RELEASED` → «È già svincolato.» ·
+Con zero svincoli: «Nessun giocatore in rosa è fuori dal listone. Se il listone
+nuovo non è ancora importato, annulla la riparazione, importalo e riaprila.»
+Con almeno uno, la sola prima frase: «Nessun giocatore in rosa è fuori dal
+listone.» Il consiglio sta solo dove si può seguire — dal primo svincolo la
+riparazione non si annulla più — e questa variante compare sulla strada normale,
+appena si svincolano tutti i giocatori che il listone proponeva: lì un
+avvertimento su un import mancato parlerebbe proprio quando il listone c'era.
+*Rifiuti*: `PLAYER_ALREADY_RELEASED` → «Gambe Grosse l’ha già svincolato.», col
+soggetto perché la lavagna mostra tutte le rose insieme ·
 `REPAIR_RELEASES_CLOSED` → «Gli svincoli sono chiusi: adesso si compra.»
 
 **6 · «Annulla» su una riga svincolata** rimette l'acquisto con lo stesso uuid,
@@ -562,7 +586,7 @@ da **due frammenti che contano da soli**, come già fanno `credits()`,
 indipendentemente: `${releases(n)}, ${creditsBack(r)}. Dopo si compra e basta.` —
 `releases` dà «1 svincolo» / «21 svincoli», `creditsBack` dà «1 credito
 recuperato» / «512 crediti recuperati». Il ramo a zero resta una frase intera,
-perché cambia anche la domanda: «Nessuno svincolo. Apro lo stesso l'asta di
+perché cambia anche la domanda: «Nessuno svincolo. Apro lo stesso l’asta di
 riparazione?» — legittimo, perché le popolazioni (b) e (c) esistono anche se
 nessuno ha liberato nessuno.
 
@@ -571,25 +595,50 @@ nessuno ha liberato nessuno.
 definizione della popolazione che l'utente vede, quindi la banda deve dire quale
 insieme conta: è quello dell'invariante 29, cioè **chiunque sia in Serie A a
 gennaio e non sia di nessuno**, non «svincolati più arrivi».
-Ogni riga dei risultati porta la sua provenienza — «svincolato da Gambe Grosse per
-47», «non c’era nel listone precedente», niente per chi era rimasto invenduto. La
+**Scelta una squadra, la banda aggiunge i suoi tre numeri** — «Gambe Grosse:
+svincolati 1 · recuperati 16 · bruciati 15» —, anche a zero, letti da
+`auction.state` e non ricalcolati. La prima stesura non li chiedeva; il codice li
+stampa perché `released`, `refunded` e `sunk` sono obbligatori su ogni
+`auctionTeam`, e senza un lettore sarebbero tre campi che nessuno guarda — ed è la
+domanda che ci si fa mentre si assegna, con che soldi sta comprando quella squadra.
+Mentre gli svincoli sono aperti il pannello non c'è: al suo posto la frase di
+`REPAIR_BIDDING_NOT_OPEN`, «Gli svincoli sono ancora aperti: chiudili prima di
+comprare.»
+Ogni riga **libera** dei risultati porta la sua provenienza — «svincolato da Gambe
+Grosse per 47», «non c’era nel listone precedente», niente per chi era rimasto
+invenduto —; una riga posseduta porta invece «Già a …». La
 cifra sulla riga è **informazione**, non il pavimento: il pavimento dipende dalla
 coppia (giocatore × squadra) e la squadra si sceglie dopo, quindi compare come
 segnaposto del campo prezzo appena la squadra è scelta.
-Chi non è in Serie A a gennaio **non compare affatto**.
+Chi non è in Serie A a gennaio **non compare affatto**, nemmeno se è ancora in una
+rosa.
+**Due limiti restano scritti e non corretti**, per decisione dell'utente del 13
+settembre 2026. Il segnaposto lo vede solo chi compila fuori ordine: nel flusso del
+documento 2 §5 — prezzo, poi squadra — il campo è già pieno quando la squadra
+arriva, e chi scrive sotto il pavimento legge comunque `BELOW_REPURCHASE_FLOOR`,
+nel momento in cui conta. E «precedente» vuol dire «dopo il listone che ha fondato
+la stagione» (`arrived_at` sopra il minimo della stagione, §4): coincide finché la
+stagione ha due listoni, che è il caso normale, e con un terzo import in mezzo chi è
+entrato con quello resta marcato.
 *I rifiuti del gesto*: `BELOW_REPURCHASE_FLOOR` → «Gambe Grosse lo aveva pagato
 47 crediti: per riprenderlo serve la stessa cifra» · `BELOW_MIN_BID` ·
 `EXCEEDS_MAX_BID` · `INSUFFICIENT_CREDITS` · `ROLE_SLOTS_FULL` ·
-`PLAYER_ALREADY_OWNED` · `PLAYER_GONE_FROM_SERIE_A` → «Non è più in Serie A: a
-gennaio non si compra.» E i due che coprono il divieto della risposta 9, che sono
-**due codici e non uno**, perché dicono due cose diverse:
+`PLAYER_ALREADY_OWNED` · `PLAYER_GONE_FROM_SERIE_A` → «Non è più in Serie A:
+durante la riparazione non si compra.» E i due che coprono il divieto della
+risposta 9, che sono **due codici e non uno**, perché dicono due cose diverse:
 `PURCHASE_LOCKED_BY_REPAIR`, che prende la fase e sceglie — in `release`:
 «Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non
-cancellando.», in `bidding`: «Gli svincoli sono chiusi. Le correzioni agli
-acquisti aspettano la fine della riparazione.» (il precedente della firma a due
-rami è `DATASET_LOCKED`, `errors.ts:246`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
+cancellando.», in `bidding`: «Durante la riparazione un acquisto non si
+cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a
+riparazione chiusa.» (il precedente della firma a due rami è `DATASET_LOCKED`,
+in `errors.ts`) — e `PURCHASE_FROM_BEFORE_REPAIR` per
 la correzione di un acquisto di prima: «Questo acquisto è di prima della
 riparazione: si corregge quando la riparazione è chiusa.»
+Nella tabella della revisione queste frasi le porta il menu `⋯` della riga, al posto
+di «Togli l’acquisto», e giocatore, prezzo e squadra delle righe di prima sono spenti: in
+`release` tutte e due le frasi, in `bidding` solo quella della cancellazione, che
+dice già che gli acquisti di prima si correggono a riparazione chiusa — due frasi
+con la stessa promessa una sotto l'altra le ha tolte l'utente, il 13 settembre 2026.
 `Ctrl/Cmd+Z` funziona sugli acquisti nati nella finestra, ed è l'invariante 35 —
 che non è un dettaglio: oggi `undo` passa da `requireOpenAuction`, il gestore di
 tastiera vive in `AuctionView.tsx:375` che in `review` **non è montato**, e
@@ -610,17 +659,33 @@ fosse, andrebbe spento **visibilmente**, e allora andrebbe allineato anche
 **9 · «Chiudi la riparazione».** Fase `done`, l'annata torna una revisione
 normale: adesso si correggono i prezzi di prima e si sistemano le sviste, che la
 risposta 9 aveva rimandato.
+Sta nel piede della revisione, solo in fase `bidding`, ed è l'unico gesto che chiama
+`repair.close`: senza, la finestra non arriva mai a `done` e il gesto 10 resta
+rifiutato per sempre. Chiede conferma in due clic, come «Chiudi gli svincoli» e per
+la stessa ragione — le fasi vanno solo avanti —, con una frase che dice quello che
+si guadagna e non solo quello che si perde: «La riparazione non si riapre, e da qui
+in poi si correggono anche gli acquisti di prima. Chiudere?»
 
-**10 · «Cristallizza».** Nasce la versione 2.
-*Rifiuto prima del gesto 9*: `REPAIR_NOT_CLOSED` → «Chiudi la riparazione prima
-di cristallizzare la versione 2.» Il selettore di versione mostra per la prima
-volta due righe, con due date e due impronte — un ramo (`versions.length > 1`)
-che nessun dato vero ha mai reso.
+**10 · «Cristallizza».** Nasce una versione nuova — la 2, su un'annata cristallizzata una volta sola.
+*Rifiuto prima del gesto 9*: `REPAIR_NOT_CLOSED` → «La riparazione è ancora
+aperta: chiudila prima di cristallizzare.» Senza «la versione 2», che è giusta solo
+per un'annata che ne ha esattamente una — riaperta e ricristallizzata prima di
+gennaio ne ha due —: il codice non porta parametri, quindi la frase dice il fatto e
+non il conto. Nella revisione «Cristallizza il resoconto» resta spento, con questa
+frase accanto, finché la riparazione è aperta. Il selettore di versione mostra almeno
+due righe, con due date e due impronte: sul fissato della riparazione il ramo
+`versions.length > 1` si vede per la prima volta.
 
 **11 · Il resoconto di gennaio.** Per ogni squadra tre numeri che sommano al
-budget — «spesi 415 · bruciati 23 · in mano 62» — e sotto la rosa un blocco
-«svincolati a gennaio» con nome, cifra pagata, cifra recuperata e ragione. In
-cima, una quarta statistica che compare solo qui: «più crediti recuperati».
+budget — «spesi 415 · bruciati 23 · in mano 62», con «bruciati» anche a zero —, e
+accanto alla spesa di un reparto i suoi bruciati, dove ce ne sono. Sotto la rosa un
+blocco «svincolati nella riparazione» — non «a gennaio»: il mese non è un dato che
+l'app abbia, e l'intestazione non lo nomina per decisione dell'utente del 13
+settembre 2026 — con ruolo, nome, «pagato … · recuperati …» e il marchio «non è più
+in Serie A» solo per chi non lo è: l'altra ragione non ne porta nessuno. In cima,
+una quarta statistica che compare solo qui, «più crediti recuperati», e che manca
+anche qui se nessuno ha svincolato. Un resoconto senza riparazione resta identico,
+anche quando è la versione 1 di un'annata riparata dopo.
 
 
 ## 7. L'aritmetica dei crediti
@@ -830,11 +895,11 @@ che dice «Aggiorna Fanta Help».
 **Le impronte già calcolate non si muovono, e non per gentilezza.** `formatVersion`
 sta nella busta (`snapshotFile`, un `.extend()` di `snapshotContent`) e non nel
 contenuto che si hascia; e `contentHash()` ha **una sola chiamata in produzione**,
-`main/services/snapshot.ts:239` dentro `crystallise`. Le fotografie in archivio
-restano versione 1 con la loro impronta. Il test d'oro esistente
-(`snapshot.test.ts:182-193`) **non si tocca** — riscriverlo è precisamente il
-modo in cui la proprietà si perde — e gliene si affianca un secondo, letterale,
-con dentro un `repair`. Due stringhe, due versi.
+dentro `crystallise` (`main/services/snapshot.ts`). Le fotografie in archivio
+restano versione 1 con la loro impronta. Il test d'oro esistente in
+`snapshot.test.ts`, `it('ha esattamente questa forma')`, **non si tocca** —
+riscriverlo è precisamente il modo in cui la proprietà si perde — e gliene si
+affianca un secondo, letterale, con dentro un `repair`. Due stringhe, due versi.
 
 **Import ed export.** `repair` viaggia, e servono quattro cose: `inspect` risolve
 le `playerIdentityKey` **anche degli svincoli** (per costruzione non stanno fra
@@ -846,8 +911,9 @@ il gemello di `idx_release_player`; `importSnapshot` scrive `repair_window`
 degli acquisti importati, che è la sola risposta coerente per una finestra già
 chiusa — e `opened_at = releases_closed_at = closed_at = snapshot.createdAt` (che sta nella busta, fuori dall'impronta, e soddisfa
 `repair_window_phase_times`); e le sequenze degli svincoli **non si
-rinumerano**, con la ragione scritta accanto — nominano un acquisto che non
-esiste più, e rinumerarle le farebbe nominare quello di qualcun altro. E ogni
+rinumerano**, con la ragione scritta accanto — `sequence` è uno degli undici
+campi di `snapshotRelease`, e rinumerarla darebbe all'annata, ricristallizzata, un
+`contentHash` diverso da quello del file. E ogni
 `player_release` nasce con `created_at = now` come gli acquisti importati e
 `bought_at = snapshot.createdAt`, per la stessa ragione dei timbri della finestra:
 l'orario vero non sta nel file perché non sta nell'impronta. E
@@ -883,10 +949,11 @@ E una regola di scrittura che il piano perde facilmente: **l'apostrofo a schermo
 non come etichetta di una cifra.
 
 **E la cifra è «recuperata», non «rientrata», per evitare una collisione dentro lo
-stesso flusso.** «rientrati» è già stampato — `Comparison.tsx:57`, sopra
-`<Figure value={diff.restored} />` — e nomina i **giocatori** tornati nel listone,
-cioè esattamente la popolazione del gesto 1, due schermate prima che il gesto 5
-stampi dei crediti. La parola più economica da cambiare è quella nuova.
+stesso flusso.** «rientrati» è già stampato — è un'etichetta di
+`Comparison.tsx`, sopra `<Figure value={diff.restored} />` — e nomina i
+**giocatori** tornati nel listone, cioè esattamente la popolazione del gesto 1,
+due schermate prima che il gesto 5 stampi dei crediti. La parola più economica
+da cambiare è quella nuova.
 
 ---
 
@@ -910,10 +977,16 @@ Modificato oltre a quelli sotto: **`auction.undo`**, che è l'invariante 35 e no
 un dettaglio — oggi passa da `requireOpenAuction` e in `review` risponde
 `AUCTION_NOT_OPEN`.
 
-Modificati: `auction.state` guadagna `bidMinimum`, `severity` e `repair`
-(la finestra con i suoi svincoli, per `bidBounds` nel pannello); `league.list`
-guadagna `repairPhase`; `snapshot.report` guadagna `released`, `refunded`,
-`sunk` per squadra e `sunk` per reparto.
+Modificati: `auction.state` guadagna `bidMinimum`, `severity` e `repair` — la
+finestra **aperta** con i suoi svincoli, per `bidBounds` nel pannello, e `null` a
+finestra `done` — e ogni sua squadra `released`, `refunded` e `sunk`;
+`league.list` guadagna `repairPhase`; le anteprime di `listone.preview` e
+`folder.preview` guadagnano chi entra; `snapshot.get` e `snapshot.create` la
+chiave facoltativa `repair`; e `player.list` guadagna `arrived`, che fino al
+Task 14 non arrivava al renderer. **`snapshot.report` non è un canale**, e la
+prima stesura lo contava fra i modificati: `released`, `refunded`, `sunk` per
+squadra e `sunk` per reparto del resoconto li calcola `snapshotReport`, funzione
+pura in `src/shared/snapshot.ts`, dallo snapshot che `snapshot.get` porta già.
 
 Il **conteggio** dei canali in `docs/03` sta in due posti, l'elenco e il numero di
 riepilogo, e si ricalcola sul ramo fuso. **Contato l'8 settembre 2026 su `main`
@@ -927,10 +1000,10 @@ d'errore sono **68**, e nessun canale `repair.*` esiste.
 
 ## 12. Le trappole di questa fase
 
-Quattordici righe della tabella del `CLAUDE.md` — che ne ha 96 — più due regole
-che di quella tabella non fanno parte: «Copy dell'interfaccia» sta nelle
-Convenzioni, e «un guardrail che non copre chi scrive» è **nuova**, e questa fase
-propone di aggiungerla (§15).
+Quattordici righe della tabella del `CLAUDE.md`, più due regole che di quella
+tabella non fanno parte: «Copy dell'interfaccia» sta nelle Convenzioni, e «un
+guardrail che non copre chi scrive» è **nuova**, e questa fase propone di
+aggiungerla (§15).
 
 | Trappola | Come colpisce qui |
 |---|---|
@@ -943,12 +1016,12 @@ propone di aggiungerla (§15).
 | **Il silenzio di un `grep`** | Cercare «svincol», «rimbors», «riacquist» sotto `src/` dà zero **perché il codice è in inglese**. Le tre righe che nominano il confine sono `DataSection.tsx:44`, `:249` e `contracts.ts:975` (sul ramo; su `main` è `:826`) |
 | **Un numero misurato scritto senza il posto da cui viene** | `main` e `fase9` danno risposte diverse alla stessa domanda: canali, codici d'errore, numero di migrazione, **e il numero di invarianti del documento 1** (17 contro 20). Ogni numero qui dice su quale ramo è contato — e una citazione si riapre con `git show <ramo>:<file>`, **non** con l'editor sul checkout, che è su `main`. La prima stesura di questa spec ci è cascata su sette citazioni |
 | **Un harness eseguito in un verso solo** | L'invariante 34 va provata **togliendo** la union e guardando il 47 sparire dalla colonna 2026-27. Col verso giusto i numeri sono corretti anche col codice rotto |
-| **Copy che sa contare fino a uno** | «1 credito recuperato» / «0 crediti», «1 svincolato», «C'è già 1 svincolo». E la cifra ambra dei recuperati non porta un sostantivo animato accanto: `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e plurale si scelgono sul valore d'arrivo |
+| **Copy che sa contare fino a uno** | «1 credito recuperato» / «0 crediti», «1 svincolato», «C’è già 1 svincolo». E la cifra ambra dei recuperati non porta un sostantivo animato accanto: `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e plurale si scelgono sul valore d'arrivo |
 | **Una scorciatoia aggiunta in un posto solo** | Se la riparazione ne vuole una: tabella `docs/02 §6` **e** `SHORTCUTS` in `Reference.tsx`. Il conto è 14 contro 13, e la differenza è **voluta e commentata** (`Reference.tsx:263-278`): non è un debito da chiudere. Vale invece per `STATUS_LABELS`, che di lettori ne ha tre (§6 gesto 4) |
 | **Stato con un lettore solo** | Il rovescio di quello che sembra: `callRound` in riparazione non tacerebbe, **parlerebbe** — misurato, un solo svincolo apre un buco e il giro riparte. Ma `CallOrder` non è montato in `review`, quindi oggi non c'è niente da spegnere (§6 gesto 8) |
 | **Un CHECK che lega due colonne** | `repair_window_phase_times` è immediato e non differibile: fase e timbro devono viaggiare nello stesso `UPDATE`, o la transazione muore a metà |
 | **Provare un passo irreversibile** | Portare «Prova del giro» a `closed` per provare la brucia. Si lavora su una copia di `userData` messa in `<dir> (dev)`, con **tutti e tre** i file (`.db`, `-wal`, `-shm`) |
-| **Un guardrail che non copre chi scrive** | `boundaries.sh` non ha nessun ramo per `src/main/services/*`: un `repair.ts` che importasse `electron` non verrebbe bloccato mentre lo scrivi. Lo prenderebbe `coverage.test.ts` — ma non col `NODE_MODULE_VERSION mismatch`, che è l'errore di better-sqlite3: un `electron` importato sotto Vitest fallisce diversamente, e il messaggio parla comunque d'altro |
+| **Un guardrail che non copre chi scrive** | `boundaries.sh` non ha nessun ramo per `src/main/services/*`: un `repair.ts` che importasse `electron` non verrebbe bloccato mentre lo scrivi. Lo prende `coverage.test.ts` solo sull'installazione del workflow di Release (`npm ci --ignore-scripts`), con «Electron failed to install correctly»; a installazione piena l'import passa, 11 su 11, e cade solo un uso al primo livello del modulo. In nessuno dei due casi col `NODE_MODULE_VERSION mismatch`, che è l'errore di better-sqlite3 al primo `new Database()` a installazione piena, e il messaggio parla comunque d'altro |
 
 ---
 
@@ -1006,7 +1079,7 @@ esiste per prendere.
   nessuno la possiede. E la fonte che le si sarebbe data — il «prima»
   dell'import — è **già persa** quando servirebbe, perché l'import del gesto 1 lo
   sovrascrive. Restano l'etichetta (`arrived_at`) e l'elenco nell'anteprima
-  (`arriving` in `ListoneDiff`), che sono due cose diverse e nessuna è una
+  (`entering` in `ListoneDiff`), che sono due cose diverse e nessuna è una
   tabella.
 - **Il terzo chiamante di `creditsOf` in `PlansView`**, §7 punto 4.
 - **`closedAt` dentro `snapshotRepair`.** Ucciderebbe la riproducibilità
@@ -1050,7 +1123,7 @@ esiste per prendere.
 | `docs/03` | I nove canali nuovi, l'elenco **e** il numero di riepilogo, ricontati sul ramo fuso |
 | `docs/05` Fase 10 | Riscritta: i cinque ostacoli come sono risultati davvero, cioè due smontati e tre veri più tre che non erano nell'elenco |
 | `docs/06` | Come si prova un servizio che ha una finestra e tre fasi |
-| `CLAUDE.md` | Tre righe nuove: l'upsert `set: columns` letto dai due lati (azzera `delisted_at`, azzererebbe `arrived_at`, **e lascia indietro i rientrati** se lo si tiene fuori); che `INTEGER PRIMARY KEY` in SQLite non fa rispettare il `NOT NULL`; e che `boundaries.sh` non copre `src/main/services/*` |
+| `CLAUDE.md` | **Quattro** righe nuove, non tre: l'upsert `set: columns` letto dai due lati (azzera `delisted_at`, azzererebbe `arrived_at`, **e lascia indietro i rientrati** se lo si tiene fuori); che `INTEGER PRIMARY KEY` in SQLite non fa rispettare il `NOT NULL`; che `boundaries.sh` non copre `src/main/services/*`; e una che questa spec non prevedeva, perché il difetto l'ha trovato l'ultimo task — un canale dichiarato, registrato e implementato che nessuno chiama, com'era `repair.close`. Più `repair.openWindow` → `repair.open` nella riga «Provare un passo irreversibile», e la frase della sezione Test che la riga su `boundaries.sh` smentisce |
 | `shared/snapshot.ts:112-121` | Il docblock di `SNAPSHOT_FORMAT_VERSION` dice che il numero si alza solo per un cambiamento che invalida i file vecchi. Qui si alza per un'**aggiunta**, e il motivo va scritto: lo schema non è `.strict()`, quindi il lettore vecchio butterebbe `repair` in silenzio |
 | `PastPrices.tsx:32` | Il secondo docblock che dichiara «al più un acquisto per annata» (§7 punto 6) |
 

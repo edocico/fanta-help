@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { and, eq, inArray, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
@@ -17,7 +18,9 @@ import {
   leagueSlot,
   leagueSnapshot,
   player,
+  playerRelease,
   purchase,
+  repairWindow,
   season,
   teamLineage,
 } from '../db/schema'
@@ -26,8 +29,10 @@ import {
  * Export e import di una sessione, documento 2 §4.11 e documento 1 §2.
  *
  * Niente `electron` e niente `exceljs`: i dialoghi e la scrittura della cartella
- * di lavoro arrivano dal contesto. È lo stesso vincolo che tiene `handlers.ts`
- * caricabile sotto Node per il test di copertura dei canali, un passo più in là.
+ * di lavoro arrivano dal contesto. È la regola del contesto di `handlers.ts`, un
+ * passo più in là, e non una necessità del test di copertura dei canali: con
+ * exceljs resta verde, e `electron` lo fa cadere solo con l'installazione del
+ * workflow di Release (le misure stanno nei commenti di `handlers.ts`).
  */
 
 export type SnapshotIoContext = {
@@ -154,9 +159,18 @@ async function readSnapshotFile(filePath: string): Promise<SnapshotFile> {
  * La convenzione «Errori» del `CLAUDE.md` in una riga: «se una tabella ha un
  * `UNIQUE`, lo schema che la alimenta deve averlo». `fanta_team` è unica su
  * `(league_id, name)` e su `(league_id, order_index)`, `purchase` su
- * `(league_id, player_id)`: un file che li viola passa la validazione, arriva
- * fino a dentro la transazione, e torna al renderer come `UNKNOWN` — «Qualcosa
- * non ha funzionato» — dopo che l'anteprima aveva detto di sì.
+ * `(league_id, player_id)`, `player_release` su `(window_id, player_id)`: un
+ * file che li viola passa la validazione, arriva fino a dentro la transazione,
+ * e torna al renderer come `UNKNOWN` — «Qualcosa non ha funzionato» — dopo che
+ * l'anteprima aveva detto di sì.
+ *
+ * Lo stesso vale per gli uuid: `purchase.uuid` e `player_release.uuid` sono
+ * UNIQUE su tutto il database, e un file con due acquisti o due svincoli con lo
+ * stesso uuid è altrettanto rotto. Ma **il controllo qui è solo dentro il
+ * file**, come già per gli uuid delle squadre qui sopra: un uuid che
+ * collide con un'altra lega del database resta fuori da questa funzione, e va
+ * detto qui perché senza dichiararlo il prossimo lettore la crederebbe
+ * completa.
  *
  * Non è un caso di scuola per il fatto che l'app non produce file simili: un
  * import esiste per leggere file che non ha scritto lui.
@@ -175,12 +189,64 @@ function incoherent(file: SnapshotFile): ReturnType<typeof appError> | null {
   }
 
   const bought = new Set<string>()
+  const purchaseUuids = new Set<string>()
   for (const purchased of file.purchases) {
-    if (!uuids.has(purchased.teamUuid)) return appError('SNAPSHOT_UNKNOWN_TEAM')
+    if (!uuids.has(purchased.teamUuid)) {
+      return appError('SNAPSHOT_UNKNOWN_TEAM', { what: 'purchase' })
+    }
     if (bought.has(purchased.playerIdentityKey)) {
       return appError('SNAPSHOT_DUPLICATE_PLAYER', { name: purchased.playerName })
     }
+    // Il gemello di `purchase.uuid` UNIQUE, da T18: nessun codice suo, perché
+    // un acquisto ripetuto per uuid non ha un'azione dall'altra parte più di
+    // quanto ne abbia un rimborso più grande del prezzo qui sotto.
+    if (purchaseUuids.has(purchased.uuid)) return appError('SNAPSHOT_INVALID')
     bought.add(purchased.playerIdentityKey)
+    purchaseUuids.add(purchased.uuid)
+  }
+
+  /**
+   * Gli svincoli, con i vincoli che stanno nelle tabelle e non nello zod.
+   *
+   * `idx_release_player` è UNIQUE su `(window_id, player_id)` e in un file c'è
+   * al più una finestra, quindi il gemello è «nessun giocatore svincolato due
+   * volte» — ed è per questo che l'insieme è **suo**, e non quello degli
+   * acquisti qui sopra: un giocatore può stare in tutte e due le liste, e non è
+   * un file rotto. È la fotografia di un riacquisto nella finestra, o di
+   * un'assegnazione in revisione a finestra chiusa — i due casi che il
+   * commento di `SNAPSHOT_DUPLICATE_RELEASE` in `errors.ts` nomina — e questo
+   * codice non li guarda.
+   *
+   * I tre numeri sono i CHECK di `player_release_refund`,
+   * `player_release_price_paid` e `repair_window_min_bid`. Non hanno un codice
+   * loro: le altre frasi di questa famiglia dicono cosa fare — importa l'altro
+   * listone, chiedi il file giusto — mentre «il rimborso è più grande del
+   * prezzo» non ha nessuna azione dall'altra parte. È un file rotto, e
+   * `SNAPSHOT_INVALID` è la frase che lo dice. Senza questa guardia arriverebbe
+   * da dentro la transazione come `UNKNOWN`, dopo che l'anteprima aveva detto
+   * di sì.
+   */
+  if (file.repair !== undefined) {
+    if (file.repair.minBid < 1) return appError('SNAPSHOT_INVALID')
+    const released = new Set<string>()
+    const releaseUuids = new Set<string>()
+    for (const release of file.repair.releases) {
+      if (!uuids.has(release.teamUuid)) {
+        return appError('SNAPSHOT_UNKNOWN_TEAM', { what: 'release' })
+      }
+      if (release.pricePaid < 0 || release.refund < 0 || release.refund > release.pricePaid) {
+        return appError('SNAPSHOT_INVALID')
+      }
+      if (released.has(release.playerIdentityKey)) {
+        return appError('SNAPSHOT_DUPLICATE_RELEASE', { name: release.playerName })
+      }
+      // Il gemello di `idx_release_player` dal lato dell'uuid: due svincoli con
+      // lo stesso uuid e giocatori diversi passerebbero il controllo qui sopra
+      // e morirebbero nella transazione come `UNKNOWN`.
+      if (releaseUuids.has(release.uuid)) return appError('SNAPSHOT_INVALID')
+      released.add(release.playerIdentityKey)
+      releaseUuids.add(release.uuid)
+    }
   }
 
   return null
@@ -232,7 +298,18 @@ function inspect(
    * installato: `node:sqlite` sulla copia di `~/.config/Fanta Help (dev)/`,
    * portandosi dietro anche `-wal` e `-shm` o il file si dichiara corrotto.
    */
-  const keys = [...new Set(file.purchases.map((p) => p.playerIdentityKey))]
+  /**
+   * Le chiavi degli acquisti **e degli svincoli**.
+   *
+   * Uno svincolato per costruzione non sta fra gli acquisti — lo svincolo
+   * cancella la riga — quindi guardando i soli acquisti l'anteprima direbbe
+   * «nessun giocatore mancante» su un file che nomina gente che il listone
+   * locale non ha, e l'import lo scoprirebbe solo dentro la transazione, dove la
+   * guardia degli svincoli risponde `SNAPSHOT_INVALID`: la frase sbagliata, su un
+   * file ben formato, dopo un sì.
+   */
+  const named = [...file.purchases, ...(file.repair?.releases ?? [])]
+  const keys = [...new Set(named.map((p) => p.playerIdentityKey))]
   const roles = new Map<string, string>()
   if (keys.length > 0) {
     for (const row of db
@@ -259,6 +336,27 @@ function inspect(
     if (roles.get(bought.playerIdentityKey) !== bought.slotRole) {
       changedRole.push(`${bought.playerName} (${bought.slotRole} → ${roles.get(bought.playerIdentityKey)})`)
     }
+  }
+
+  /**
+   * Gli svincoli cercano il giocatore e **non** il suo ruolo.
+   *
+   * L'invariante 6 lega `purchase.slot_role` al ruolo del giocatore, e il ciclo
+   * qui sopra la difende. Per uno svincolo quella regola non esiste, ed è
+   * deliberato: `player_release.slot_role` è congelato apposta perché l'upsert
+   * del listone riscrive `player.role_classic`, e uno svincolo riletto a marzo
+   * deve continuare a dire quale slot si era liberato allora. Confrontarlo col
+   * listone di adesso rifiuterebbe un file corretto — che è il difetto opposto,
+   * e più difficile da vedere, di quello che il ciclo sopra previene.
+   */
+  const purchasedKeys = new Set(file.purchases.map((p) => p.playerIdentityKey))
+  for (const released of file.repair?.releases ?? []) {
+    // Un giocatore ricomprato, o assegnato in revisione dopo lo svincolo, sta in
+    // tutte e due le liste con la stessa chiave: il ciclo degli acquisti qui sopra
+    // l'ha già contato una volta, se manca, e ricontarlo qui direbbe «2 giocatori»
+    // per uno solo.
+    if (purchasedKeys.has(released.playerIdentityKey)) continue
+    if (!ids.has(released.playerIdentityKey)) missing.push(released.playerName)
   }
 
   if (missing.length === 0 && changedRole.length > 0) {
@@ -600,9 +698,14 @@ export async function previewSnapshot(
  * la lega pluriennale anche il `series_id` dell'annata e ogni riga di
  * `team_lineage` che tocchi una sua squadra, in entrata *o* in uscita, perché
  * `ON DELETE cascade` sta su tutti e due i lati. Quelle due cose il file non le
- * porta: non sono nel formato, e il formato non cambia. Si leggono qui prima
- * della cancellazione, per uuid, e si riscrivono dopo l'inserimento — quelle
- * che ancora reggono. Le altre l'anteprima le ha già contate.
+ * porta: non sono nel formato. Si leggono qui prima della cancellazione, per
+ * uuid, e si riscrivono dopo l'inserimento — quelle che ancora reggono. Le altre
+ * l'anteprima le ha già contate.
+ *
+ * La stessa cascata porta via la finestra di riparazione e i suoi svincoli, per
+ * `repair_window.league_id` e poi per `player_release.window_id`: per questo gli
+ * uuid degli svincoli del file non collidono con quelli della lega sostituita,
+ * che muore in questa stessa transazione.
  */
 export async function importSnapshot(
   input: Input<'snapshot.import'>,
@@ -751,6 +854,112 @@ export async function importSnapshot(
         .run()
     }
 
+    /**
+     * La riparazione, dopo le squadre e dopo gli acquisti.
+     *
+     * Dopo perché entrambe le chiavi esterne di `player_release` guardano lì —
+     * `fanta_team_id` e, per il tramite della finestra, la lega — e perché
+     * `base_sequence` si legge dal ciclo appena finito.
+     *
+     * **`phase: 'done'`** e non altro: il file è una fotografia
+     * cristallizzata, e una finestra che atterrasse in `release` o in `bidding`
+     * prometterebbe uno svincolo o un acquisto dentro una lega che entra
+     * `closed`. `opened_from: 'closed'` per la stessa ragione, ed è l'unica
+     * risposta che non mente: da `done` non si annulla più niente, quindi quel
+     * campo qui è memoria e non un'uscita.
+     *
+     * **L'uuid della finestra nasce qui.** Non sta nel file — `snapshotRepair`
+     * porta le regole e gli svincoli, non l'identità della riga — e non serve
+     * che le due macchine siano d'accordo: quell'uuid non entra nell'impronta,
+     * al contrario di quelli degli svincoli, che il file porta e che
+     * `canonicalize` ordina.
+     *
+     * **I tre timbri sono `snapshot.createdAt`**, che sta nella busta e non nel
+     * contenuto: l'orario vero non è nel file perché nessun timestamp entra
+     * nell'impronta — con `closedAt` dentro, due macchine che registrano la
+     * stessa riparazione darebbero due `contentHash` diversi. Uguali fra loro
+     * soddisfano `repair_window_phase_times`, che a fase `done` pretende
+     * entrambi non nulli, ed è un CHECK immediato: fase e timbri devono
+     * viaggiare nello stesso INSERT.
+     */
+    if (file.repair !== undefined) {
+      const stamp = file.snapshot.createdAt
+      const windowId = tx
+        .insert(repairWindow)
+        .values({
+          uuid: randomUUID(),
+          leagueId,
+          phase: 'done',
+          openedFrom: 'closed',
+          baseVersion: file.repair.baseVersion,
+          /**
+           * La sequenza più alta fra gli acquisti appena scritti, che è
+           * `sequence` perché il ciclo li ha rinumerati da 1: al termine vale
+           * esattamente quanti ne sono entrati. Con zero acquisti vale 0, ed è
+           * giusto — non c'è niente che preceda la finestra. **Non è un
+           * confine**: un giocatore può stare sia fra gli svincoli sia fra gli
+           * acquisti di questo stesso file — il riacquisto nella finestra è
+           * legittimo — quindi un acquisto di gennaio può stare fra quelli
+           * appena rinumerati, e a fase `done` nessuno lo usa per separare un
+           * acquisto di gennaio da uno di settembre — `openRepairWindowOf`
+           * scarta le finestre `done`, e `closeWindow` da `done` rifiuta. Il
+           * valore resta quello della spec §9, `max(sequence)` degli acquisti
+           * importati.
+           */
+          baseSequence: sequence,
+          minBid: file.repair.minBid,
+          refundStillInSerieA: file.repair.refundStillInSerieA,
+          refundGoneFromSerieA: file.repair.refundGoneFromSerieA,
+          openedAt: stamp,
+          releasesClosedAt: stamp,
+          closedAt: stamp,
+        })
+        .returning({ id: repairWindow.id })
+        .get().id
+
+      for (const released of file.repair.releases) {
+        const teamId = teamIds.get(released.teamUuid)
+        const playerId = ids.get(released.playerIdentityKey)
+        // Nessuno dei due può mancare: `inspect` risolve anche le chiavi degli
+        // svincoli e rifiuta prima della transazione, e `incoherent` ha già
+        // preteso che la squadra sia fra quelle elencate.
+        if (teamId === undefined || playerId === undefined) raise('SNAPSHOT_INVALID')
+        tx.insert(playerRelease)
+          .values({
+            uuid: released.uuid,
+            windowId,
+            fantaTeamId: teamId,
+            playerId,
+            purchaseUuid: released.purchaseUuid,
+            pricePaid: released.pricePaid,
+            refund: released.refund,
+            slotRole: released.slotRole,
+            reason: released.reason,
+            /**
+             * **La sequenza non si rinumera**, al contrario di quella degli
+             * acquisti qui sopra, e la ragione è l'impronta.
+             *
+             * `sequence` è uno degli undici campi di `snapshotRelease`,
+             * lo svincolo entra intero in `canonicalize`, e `buildContent` la
+             * rilegge da `player_release.sequence`: rinumerarla darebbe a
+             * quest'annata, ricristallizzata, un `contentHash` diverso da quello
+             * del file. Il prezzo è che da qui acquisti e svincoli non
+             * condividono più una numerazione, quindi l'ordine fra un riacquisto
+             * e il suo svincolo non si ricava confrontando le due sequenze: lo
+             * decide `orderSeriesRows`, che `readSeriesPurchases` chiama.
+             */
+            sequence: released.sequence,
+            // La stessa divisione dei timbri della finestra: `bought_at` è
+            // contenuto che il file non porta e si ancora alla fotografia,
+            // `created_at` è quando questa riga è nata su questa macchina, come
+            // per gli acquisti qui sopra.
+            boughtAt: stamp,
+            createdAt: now,
+          })
+          .run()
+      }
+    }
+
     tx.insert(leagueSnapshot)
       .values({
         // L'uuid dello snapshot viaggia col file, come quelli delle squadre e
@@ -779,6 +988,9 @@ export async function importSnapshot(
         version: file.snapshot.version,
         contentHash: file.snapshot.contentHash,
         purchases: file.purchases.length,
+        // Nel registro, per la stessa ragione degli appaiamenti: «quanti
+        // svincoli portava quel file» è una domanda che ci si fa mesi dopo.
+        releases: file.repair?.releases.length ?? 0,
         replaced: replaced !== null,
         // Nel registro e non nel report: il renderer naviga via subito dopo, e
         // «quanti appaiamenti ha sciolto quell'import di settembre» è una

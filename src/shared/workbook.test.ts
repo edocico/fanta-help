@@ -138,7 +138,7 @@ describe('i fogli dell’export, documento 2 §4.11', () => {
   })
 
   it('i prezzi sono numeri, non testo: chi riceve il file li somma', () => {
-    for (const sheet of sheets.slice(1)) {
+    for (const sheet of sheets.filter((s) => s.name !== 'Svincoli').slice(1)) {
       for (const row of sheet.rows.slice(1)) {
         if (row.length > 0 && row[0] !== 'totale' && row[0] !== 'in mano') {
           expect(typeof row[3]).toBe('number')
@@ -151,5 +151,181 @@ describe('i fogli dell’export, documento 2 §4.11', () => {
     const sola = workbookSheets({ ...file, purchases: [] })
     expect(sola.map((s) => s.name)).toEqual(['Riepilogo', 'Real Fanta', 'Bomber Team'])
     expect(sola[1].rows.at(-2)).toEqual(['totale', null, null, 0])
+  })
+})
+
+/**
+ * Lo stesso file, ma di gennaio: la finestra di riparazione dentro.
+ *
+ * I due svincolati **non sono fra gli acquisti**, ed è la forma vera e non una
+ * comodità del fissato: uno svincolo cancella la riga `purchase`, e qui nessuno
+ * dei due è stato ricomprato.
+ *
+ * I tre numeri della prima riga — 23 pagati, 12 recuperati, 11 bruciati — sono
+ * tutti **diversi fra loro** apposta. Due campi di un fissato con lo stesso
+ * valore rendono invisibile uno scambio fra le due colonne, e qui le colonne
+ * confinano. La seconda riga ha `refund === pricePaid` perché quella *è* la
+ * politica «tutto», e serve a mostrare che il bruciato può essere zero senza che
+ * la colonna sparisca.
+ */
+const riparazione: NonNullable<SnapshotFile['repair']> = {
+  baseVersion: 1,
+  minBid: 1,
+  refundStillInSerieA: 'half',
+  refundGoneFromSerieA: 'all',
+  releases: [
+    {
+      uuid: 'ff30',
+      teamUuid: 'aa01',
+      playerIdentityKey: 'fc-3001',
+      playerName: 'Zaccagni',
+      playerTeam: 'Lazio',
+      purchaseUuid: 'a7c1',
+      sequence: 7,
+      pricePaid: 23,
+      refund: 12,
+      slotRole: 'C',
+      reason: 'still_in_serie_a',
+    },
+    {
+      uuid: 'ab32',
+      teamUuid: 'bb02',
+      playerIdentityKey: 'fc-3002',
+      playerName: 'Perin',
+      playerTeam: 'Juventus',
+      purchaseUuid: 'b3d9',
+      sequence: 3,
+      pricePaid: 9,
+      refund: 9,
+      slotRole: 'P',
+      reason: 'gone_from_serie_a',
+    },
+  ],
+}
+
+const conRiparazione: SnapshotFile = { ...file, formatVersion: 2, repair: riparazione }
+
+describe('il foglio degli svincoli, spec della fase 10 §9', () => {
+  const sheets = workbookSheets(conRiparazione)
+
+  /**
+   * Subito dopo il riepilogo e prima delle schede, per la stessa ragione per
+   * cui il riepilogo è primo: è l'unico foglio che attraversa tutte le squadre,
+   * e una cartella di lavoro si legge dall'alto.
+   */
+  it('sta fra il riepilogo e le schede', () => {
+    expect(sheets.map((s) => s.name)).toEqual(['Riepilogo', 'Svincoli', 'Real Fanta', 'Bomber Team'])
+  })
+
+  it('porta prezzo pagato, recuperati, bruciati e il motivo, per esteso', () => {
+    expect(sheets[1].rows[0]).toEqual([
+      'squadra',
+      'ruolo',
+      'giocatore',
+      'club',
+      'prezzo pagato',
+      'recuperati',
+      'bruciati',
+      'motivo',
+    ])
+    // In ordine di lega, e i tre numeri sono distinti: uno scambio si vede.
+    expect(sheets[1].rows[1]).toEqual([
+      'Real Fanta',
+      'C',
+      'Zaccagni',
+      'Lazio',
+      23,
+      12,
+      11,
+      'svincolato',
+    ])
+    expect(sheets[1].rows[2]).toEqual([
+      'Bomber Team',
+      'P',
+      'Perin',
+      'Juventus',
+      9,
+      9,
+      0,
+      'non è più in Serie A',
+    ])
+  })
+
+  /**
+   * L'identità che regge tutta la fase: `budget = spesi + bruciati + in mano`.
+   *
+   * Senza la colonna «bruciati» il foglio dà due numeri che non chiudono, e chi
+   * riceve il file cerca l'errore dove non c'è. Il rimborso **non** è un
+   * addendo: è la parte della spesa che si annulla, e sta nel foglio degli
+   * svincoli.
+   */
+  it('il riepilogo guadagna i bruciati, e i tre numeri sommano al budget', () => {
+    expect(sheets[0].rows[0]).toEqual([
+      'squadra',
+      'allenatore',
+      'giocatori',
+      'spesa',
+      'bruciati',
+      'in mano',
+      'spesa portieri',
+      'spesa difensori',
+      'spesa centrocampisti',
+      'spesa attaccanti',
+    ])
+    expect(sheets[0].rows[1]).toEqual(['Real Fanta', 'Edoardo', 2, 78, 11, 411, 0, 31, 0, 47])
+    expect(sheets[0].rows[2]).toEqual(['Bomber Team', null, 1, 12, 0, 488, 12, 0, 0, 0])
+    for (const row of sheets[0].rows.slice(1)) {
+      expect((row[3] as number) + (row[4] as number) + (row[5] as number)).toBe(500)
+    }
+  })
+
+  it('la scheda di una squadra chiude con totale, bruciati e in mano', () => {
+    const rosa = sheets[2].rows
+    expect(rosa.at(-3)).toEqual(['totale', null, null, 78])
+    expect(rosa.at(-2)).toEqual(['bruciati', null, null, 11])
+    expect(rosa.at(-1)).toEqual(['in mano', null, null, 411])
+  })
+
+  /**
+   * Il caso che il gesto 7 dichiara legittimo: la finestra c'è, gli svincoli no.
+   * Il foglio resta, con la sola intestazione, perché «nessuno ha svincolato» e
+   * «non c'è stata nessuna riparazione» sono due fatti diversi, e un foglio
+   * assente li confonderebbe.
+   */
+  it('con la finestra e zero svincoli il foglio c’è, vuoto', () => {
+    const vuoto = workbookSheets({ ...conRiparazione, repair: { ...riparazione, releases: [] } })
+    expect(vuoto.map((s) => s.name)).toEqual(['Riepilogo', 'Svincoli', 'Real Fanta', 'Bomber Team'])
+    expect(vuoto[1].rows).toHaveLength(1)
+    expect(vuoto[0].rows[1]).toEqual(['Real Fanta', 'Edoardo', 2, 78, 0, 422, 0, 31, 0, 47])
+  })
+
+  /**
+   * Senza `repair` il foglio non nasce **e la colonna nemmeno**: un file di
+   * settembre resta identico a sé stesso, che è la stessa regola con cui la
+   * quarta chiave dell'impronta viene omessa invece che messa a `null`.
+   */
+  it('senza riparazione non c’è nulla di nuovo', () => {
+    const agosto = workbookSheets(file)
+    expect(agosto.map((s) => s.name)).toEqual(['Riepilogo', 'Real Fanta', 'Bomber Team'])
+    expect(agosto[0].rows[0]).not.toContain('bruciati')
+    expect(agosto[0].rows[1]).toEqual(['Real Fanta', 'Edoardo', 2, 78, 422, 0, 31, 0, 47])
+  })
+
+  /**
+   * «Svincoli» è un nome di squadra plausibile, e due fogli omonimi sono un file
+   * che Excel rifiuta di aprire. Non serve un ramo: il foglio nasce prima delle
+   * schede, quindi il suo nome è già fra i `taken` che `sheetName` guarda.
+   */
+  it('una squadra che si chiama Svincoli non collide col foglio', () => {
+    const collisione = workbookSheets({
+      ...conRiparazione,
+      teams: [conRiparazione.teams[0], { ...conRiparazione.teams[1], name: 'Svincoli' }],
+    })
+    expect(collisione.map((s) => s.name)).toEqual([
+      'Riepilogo',
+      'Svincoli',
+      'Real Fanta',
+      'Svincoli (2)',
+    ])
   })
 })

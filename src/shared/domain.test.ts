@@ -2,18 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { anomalyMessage, calls, leagueYears } from './errors'
 import {
   backupsToPrune,
+  bidBounds,
   bonusIndex,
   byPlayerNewestFirst,
   callRound,
   canCarryFrom,
+  canRepairStep,
   canStartAuction,
   canTransition,
   chartBounds,
   checkPurchase,
+  creditsOf,
   dissolvedPairings,
   freeSlots,
   groupHome,
   groupRebuys,
+  orderSeriesRows,
+  type SeriesRowKey,
+  inSerieAInRepair,
   lineageThreads,
   CLASSIC_ROLES,
   expectedPrices,
@@ -49,16 +55,26 @@ import {
   MATCHDAYS,
   minutesPerMatch,
   normalizeName,
+  REFUND_POLICIES,
+  refundOf,
+  RELEASE_REASONS,
   reliability,
+  REPAIR_PHASES,
+  REPAIR_TRANSITIONS,
   rosterAnomalies,
   spelledOut,
   startShare,
+  sunkOf,
   TEAM_COLORS,
   teamListEditable,
   totalSlots,
+  type BidBounds,
   type CarryCheck,
   type ClassicRole,
   type PricedPlayer,
+  type RefundPolicy,
+  type ReleaseReason,
+  type RepairPhase,
   type RosterAnomaly,
   type RosterState,
   type SeriesBuy,
@@ -1544,6 +1560,44 @@ describe('gli slot liberi', () => {
   })
 })
 
+describe('il pavimento e la riserva di una puntata, spec §8', () => {
+  /**
+   * `bidBounds` esiste per separare due numeri che fino a oggi erano lo stesso:
+   * il **pavimento**, sotto cui il prezzo non scende, e la **riserva**, che
+   * `maxBid` tiene da parte per gli slot ancora vuoti.
+   *
+   * Il ramo `league` ha per costruzione `floor === reserve`, quindi uno scambio
+   * fra i due campi lì dentro è invisibile — è la trappola dei due campi di un
+   * fissato con lo stesso valore. È il ramo `repurchase` a dover portare due
+   * numeri diversi, e li porta: 47 contro 1.
+   */
+
+  it('senza uno svincolo di quella squadra il pavimento è il minimo dell’annata', () => {
+    expect(bidBounds(1, null)).toEqual({ floor: 1, reserve: 1, floorFrom: 'league' })
+    expect(bidBounds(12, null)).toEqual({ floor: 12, reserve: 12, floorFrom: 'league' })
+  })
+
+  it('con uno svincolo di quella squadra il pavimento è la cifra pagata, e la riserva no', () => {
+    // I due campi valgono numeri diversi apposta: qui uno scambio si vede.
+    expect(bidBounds(1, 47)).toEqual({ floor: 47, reserve: 1, floorFrom: 'repurchase' })
+  })
+
+  it('una cifra pagata sotto il minimo non abbassa il pavimento', () => {
+    // La revisione permette un acquisto a 0 — il CHECK dello schema si chiama
+    // `purchase_price` e dice `price >= 0`, non `>= min_bid` — quindi un
+    // pavimento preso alla lettera nascerebbe sotto il minimo legale.
+    expect(bidBounds(5, 3)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+    expect(bidBounds(5, 0)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+  })
+
+  it('una cifra pagata uguale al minimo non è un riacquisto', () => {
+    // Il numero sarebbe lo stesso; a cambiare sarebbe soltanto la frase del
+    // rifiuto, che direbbe «per riprenderlo serve la stessa cifra» dove la cifra
+    // è la puntata minima di tutti. `<=` e non `<`.
+    expect(bidBounds(5, 5)).toEqual({ floor: 5, reserve: 5, floorFrom: 'league' })
+  })
+})
+
 describe('il controllo di un acquisto, documento 6 §4', () => {
   const roster = (credits: number, filled: Partial<Record<ClassicRole, number>>): RosterState => ({
     credits,
@@ -1552,8 +1606,28 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
   })
   const codes = (v: Violation[]): string[] => v.map((x) => x.code)
 
+  /**
+   * I due limiti scritti a mano e non prodotti da `bidBounds`.
+   *
+   * Di proposito: questi test fissano il contratto di `checkPurchase`, e
+   * passargli l'uscita dell'altra funzione li farebbe dipendere da lei — una
+   * mutazione a `bidBounds` li farebbe cadere qui invece che nel `describe` che
+   * esiste per prenderla, e un difetto verrebbe segnalato due volte dal posto
+   * sbagliato.
+   */
+  const leagueFloor = (minBid: number): BidBounds => ({
+    floor: minBid,
+    reserve: minBid,
+    floorFrom: 'league',
+  })
+  const repurchaseFloor = (paid: number, minBid: number): BidBounds => ({
+    floor: paid,
+    reserve: minBid,
+    floorFrom: 'repurchase',
+  })
+
   it('lascia passare un acquisto sostenibile', () => {
-    expect(checkPurchase(roster(500, {}), 'A', 47, 1, 'blocking')).toEqual([])
+    expect(checkPurchase(roster(500, {}), 'A', 47, leagueFloor(1), 'blocking')).toEqual([])
   })
 
   /**
@@ -1571,11 +1645,13 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
     const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
     expect(freeSlots(r)).toBe(15)
     expect(maxBid(r, 1)).toBe(6)
-    expect(codes(checkPurchase(r, 'A', 19, 1, 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
+    expect(codes(checkPurchase(r, 'A', 19, leagueFloor(1), 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
   })
 
   it('e lascia passare il prezzo 5 della riga accanto', () => {
-    expect(checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 5, 1, 'blocking')).toEqual([])
+    expect(
+      checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 5, leagueFloor(1), 'blocking'),
+    ).toEqual([])
   })
 
   // Cinque slot liberi invece di quindici: la massima sale a 16, ed è il confine
@@ -1584,18 +1660,18 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
     const r = roster(20, { P: 3, D: 8, C: 8, A: 1 })
     expect(freeSlots(r)).toBe(5)
     expect(maxBid(r, 1)).toBe(16)
-    expect(checkPurchase(r, 'A', 16, 1, 'blocking')).toEqual([])
-    expect(codes(checkPurchase(r, 'A', 17, 1, 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
+    expect(checkPurchase(r, 'A', 16, leagueFloor(1), 'blocking')).toEqual([])
+    expect(codes(checkPurchase(r, 'A', 17, leagueFloor(1), 'blocking'))).toEqual(['EXCEEDS_MAX_BID'])
   })
 
   it('rifiuta un ruolo con gli slot pieni', () => {
-    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 10, 1, 'blocking'))).toContain(
+    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 10, leagueFloor(1), 'blocking'))).toContain(
       'ROLE_SLOTS_FULL',
     )
   })
 
   it('rifiuta un prezzo sotto la puntata minima', () => {
-    expect(codes(checkPurchase(roster(500, {}), 'A', 0, 1, 'blocking'))).toContain('BELOW_MIN_BID')
+    expect(codes(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'blocking'))).toContain('BELOW_MIN_BID')
   })
 
   /**
@@ -1605,13 +1681,19 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    * sembrerebbe che il problema siano tredici crediti invece di ottanta.
    */
   it('dice i crediti quando il prezzo li supera, e non anche la puntata massima', () => {
-    expect(codes(checkPurchase(roster(100, { A: 1 }), 'A', 300, 1, 'blocking'))).toEqual([
+    expect(codes(checkPurchase(roster(100, { A: 1 }), 'A', 300, leagueFloor(1), 'blocking'))).toEqual([
       'INSUFFICIENT_CREDITS',
     ])
   })
 
   it('porta i numeri che il messaggio dovrà scrivere', () => {
-    const [violation] = checkPurchase(roster(20, { P: 3, D: 5, C: 2, A: 0 }), 'A', 19, 1, 'blocking')
+    const [violation] = checkPurchase(
+      roster(20, { P: 3, D: 5, C: 2, A: 0 }),
+      'A',
+      19,
+      leagueFloor(1),
+      'blocking',
+    )
     // «può arrivare a 6: deve tenere 14 crediti per gli slot rimasti»
     expect(violation.detail).toEqual({ max: 6, keep: 14 })
   })
@@ -1624,8 +1706,8 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    */
   it('in revisione le stesse violazioni ci sono ma non bloccano', () => {
     const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
-    const blocking = checkPurchase(r, 'A', 19, 1, 'blocking')
-    const advisory = checkPurchase(r, 'A', 19, 1, 'advisory')
+    const blocking = checkPurchase(r, 'A', 19, leagueFloor(1), 'blocking')
+    const advisory = checkPurchase(r, 'A', 19, leagueFloor(1), 'advisory')
     expect(codes(advisory)).toEqual(codes(blocking))
     expect(advisory.every((v) => v.blocking)).toBe(false)
     expect(blocking.every((v) => v.blocking)).toBe(true)
@@ -1638,14 +1720,106 @@ describe('il controllo di un acquisto, documento 6 §4', () => {
    * come gli altri.
    */
   it('anche la puntata minima si declassa in revisione', () => {
-    expect(checkPurchase(roster(500, {}), 'A', 0, 1, 'advisory')[0].blocking).toBe(false)
+    expect(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'advisory')[0].blocking).toBe(false)
   })
 
   it('accumula più violazioni insieme', () => {
     // Ruolo pieno e prezzo sotto il minimo nello stesso acquisto.
-    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 0, 1, 'blocking')).sort()).toEqual(
+    expect(codes(checkPurchase(roster(500, { A: 6 }), 'A', 0, leagueFloor(1), 'blocking')).sort()).toEqual(
       ['BELOW_MIN_BID', 'ROLE_SLOTS_FULL'].sort(),
     )
+  })
+
+  /**
+   * Il pavimento del riacquisto, invariante 30, e la sua frase è un'altra.
+   *
+   * `BELOW_MIN_BID` direbbe «La puntata minima è 47», che è falso: la puntata
+   * minima della finestra è un'altra e quel 47 vale solo per questa coppia. È la
+   * ragione per cui la spec §14 esclude di riusare quel codice.
+   */
+  it('rifiuta un prezzo sotto il pavimento di chi lo aveva svincolato', () => {
+    const violations = checkPurchase(roster(500, {}), 'A', 10, repurchaseFloor(47, 1), 'blocking')
+    expect(violations).toEqual([
+      { code: 'BELOW_REPURCHASE_FLOOR', blocking: true, detail: { n: 47 } },
+    ])
+  })
+
+  it('e non mette mai i due minimi in gara sullo stesso rifiuto', () => {
+    // Una prova sola sul pavimento: `floorFrom` sceglie la frase, non ne aggiunge
+    // una seconda. Due righe sullo stesso prezzo sono il difetto che le invarianti
+    // 2 e 4 sono tenute separate per evitare.
+    expect(codes(checkPurchase(roster(500, {}), 'A', 10, repurchaseFloor(47, 1), 'blocking'))).toEqual(
+      ['BELOW_REPURCHASE_FLOOR'],
+    )
+    expect(codes(checkPurchase(roster(500, {}), 'A', 0, leagueFloor(1), 'blocking'))).toEqual([
+      'BELOW_MIN_BID',
+    ])
+  })
+
+  it('sul filo del riacquisto passa: la cifra esatta è ammessa', () => {
+    expect(checkPurchase(roster(500, {}), 'A', 47, repurchaseFloor(47, 1), 'blocking')).toEqual([])
+  })
+
+  /**
+   * Le tre rose del §8, che sono la ragione per cui la firma è cambiata invece di
+   * ricevere un opzionale.
+   *
+   * Col pavimento a 24 e la **riserva a 1** nessuna delle tre rifiuta: il
+   * pavimento non tocca il tetto. Le stesse tre rose col pavimento **e** la
+   * riserva a 24 — che è ciò che il quarto argomento faceva da solo prima di
+   * questo task — danno i numeri misurati su `main` prima della modifica. Tre rose
+   * e non una: con esattamente uno slot libero le due chiamate coincidono, perché
+   * `maxBid` è `crediti − 0 × minBid` e il minimo esce dal conto, quindi un
+   * fissato solo avrebbe potuto essere proprio quello che non distingue niente.
+   */
+  it('il pavimento non muove più il tetto, e la riserva sì', () => {
+    const vuota = roster(500, {})
+    const dueSlot = roster(30, { P: 3, D: 8, C: 8, A: 4 })
+    const unoSlot = roster(30, { P: 3, D: 8, C: 8, A: 5 })
+    expect([freeSlots(vuota), freeSlots(dueSlot), freeSlots(unoSlot)]).toEqual([25, 2, 1])
+
+    const alto = repurchaseFloor(24, 1)
+    expect(checkPurchase(vuota, 'A', 24, alto, 'blocking')).toEqual([])
+    expect(checkPurchase(dueSlot, 'A', 24, alto, 'blocking')).toEqual([])
+    expect(checkPurchase(unoSlot, 'A', 24, alto, 'blocking')).toEqual([])
+
+    // I numeri di prima dello sdoppiamento, misurati col `checkPurchase` di
+    // `main` su `24fc400`.
+    expect(checkPurchase(vuota, 'A', 24, leagueFloor(24), 'blocking')).toEqual([
+      { code: 'EXCEEDS_MAX_BID', blocking: true, detail: { max: 0, keep: 576 } },
+    ])
+    expect(checkPurchase(dueSlot, 'A', 24, leagueFloor(24), 'blocking')).toEqual([
+      { code: 'EXCEEDS_MAX_BID', blocking: true, detail: { max: 6, keep: 24 } },
+    ])
+    expect(checkPurchase(unoSlot, 'A', 24, leagueFloor(24), 'blocking')).toEqual([])
+  })
+
+  it('il «keep» del messaggio si misura sulla riserva, non sul pavimento', () => {
+    // Quindici slot liberi, riserva 1: `keep` è 14. Col pavimento a 24 al posto
+    // della riserva sarebbe 336, cioè «deve tenere 336 crediti» su una squadra che
+    // ne ha 20 — e nessun altro test lo vedrebbe, perché ovunque altrove pavimento
+    // e riserva valgono lo stesso numero.
+    const r = roster(20, { P: 3, D: 5, C: 2, A: 0 })
+    const violations = checkPurchase(r, 'A', 19, repurchaseFloor(24, 1), 'blocking')
+    expect(codes(violations)).toEqual(['BELOW_REPURCHASE_FLOOR', 'EXCEEDS_MAX_BID'])
+    expect(violations[1].detail).toEqual({ max: 6, keep: 14 })
+  })
+})
+
+describe('chi è in Serie A a gennaio, invariante 29', () => {
+  /**
+   * I quattro casi sono 2×2 e non tre: la conferma vince in tutti e due i versi,
+   * ed è il punto dell'invariante. Con un verso solo provato, la metà che la
+   * spec §5 chiama «una correzione e non un'aggiunta» resterebbe scoperta.
+   */
+  it('senza svincolo decide il listone', () => {
+    expect(inSerieAInRepair(false, null)).toBe(true)
+    expect(inSerieAInRepair(true, null)).toBe(false)
+  })
+
+  it('con uno svincolo decide la ragione confermata, anche contro il listone', () => {
+    expect(inSerieAInRepair(true, 'still_in_serie_a')).toBe(true)
+    expect(inSerieAInRepair(false, 'gone_from_serie_a')).toBe(false)
   })
 })
 
@@ -1812,6 +1986,8 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     expect(d.delisted).toBe(1)
     expect(d.restored).toBe(0)
     expect(d.leaving).toEqual([{ sourceId: 3, name: 'Zirkzee' }])
+    expect(d.entering).toEqual([{ sourceId: 9, name: 'Nuovo' }])
+    expect(d.arrived).toBe(1)
   })
 
   it('un listone rinumerato si vede: tutti dentro e tutti fuori', () => {
@@ -1830,14 +2006,26 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     expect(d.updated).toBe(0)
     expect(d.delisted).toBe(3)
     expect(d.leaving.map((p) => p.name)).toEqual(['Bastoni', 'Maignan', 'Zirkzee'])
+    // Le due liste dicono la stessa cosa da due lati, ed è il valore
+    // diagnostico dell'intera anteprima: tre nomi che escono e tre uguali che
+    // entrano sono una rinumerazione, non un mercato.
+    expect(d.entering.map((p) => p.name)).toEqual(['Bastoni', 'Maignan', 'Zirkzee'])
+    expect(d.arrived).toBe(3)
   })
 
-  it('chi era marcato e ricompare conta come aggiornato e come ripristinato', () => {
+  it('chi era marcato e ricompare conta come aggiornato, come ripristinato e come in entrata', () => {
     const d = listoneDiff([noto(1, 'Maignan', 1_700_000_000_000)], [{ sourceId: 1, name: 'Maignan' }])
     expect(d.updated).toBe(1)
     expect(d.restored).toBe(1)
     expect(d.added).toBe(0)
     expect(d.delisted).toBe(0)
+    // Il caso per cui `restoring` esiste: un rientrato è una riga che esiste
+    // già, quindi l'upsert prende il ramo del DO UPDATE e non gli scrive
+    // nessuna data d'arrivo. È l'import a doverlo toccare a parte, e questa è
+    // la lista da cui lo prende.
+    expect(d.restoring).toEqual([{ sourceId: 1, name: 'Maignan' }])
+    expect(d.entering).toEqual([{ sourceId: 1, name: 'Maignan' }])
+    expect(d.arrived).toBe(1)
   })
 
   it('chi era già marcato e resta fuori non si conta una seconda volta', () => {
@@ -1849,11 +2037,26 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
     )
     expect(d.delisted).toBe(0)
     expect(d.leaving).toEqual([])
+    // E non entra nessuno: Maignan c'era e c'è, Partito non è tornato. La
+    // guardia sul `delistedAt` del *conosciuto* è quella che li distingue, e
+    // rovesciandola sarebbe Maignan a risultare rientrato.
+    expect(d.restoring).toEqual([])
+    expect(d.entering).toEqual([])
+    expect(d.arrived).toBe(0)
   })
 
   it('il primo import di una stagione non fa uscire nessuno', () => {
     const d = listoneDiff([], [{ sourceId: 1, name: 'Maignan' }])
-    expect(d).toEqual({ added: 1, updated: 0, delisted: 0, restored: 0, leaving: [] })
+    expect(d).toEqual({
+      added: 1,
+      updated: 0,
+      delisted: 0,
+      restored: 0,
+      leaving: [],
+      restoring: [],
+      entering: [{ sourceId: 1, name: 'Maignan' }],
+      arrived: 1,
+    })
   })
 
   it('ordina i nomi in modo indipendente dalla macchina', () => {
@@ -1865,6 +2068,93 @@ describe('il confronto fra due listoni, documento 4 §6', () => {
       [],
     )
     expect(d.leaving.map((p) => p.name)).toEqual(['Adli', 'Maignan', 'Zaccagni'])
+  })
+
+  it('il valore d’oro: cinque conteggi diversi fra loro, e le tre liste per esteso', () => {
+    // Cinque numeri e nessuna coppia uguale — 3, 5, 2, 1, 4 — di proposito:
+    // due campi di un fissato con lo stesso valore rendono invisibile uno
+    // scambio fra loro, e qui gli scambi possibili sono proprio quelli che le
+    // mutazioni del passo 14 provano a fare.
+    const known = [
+      noto(1, 'Maignan'),
+      noto(2, 'Bastoni'),
+      noto(3, 'Calhanoglu'),
+      noto(4, 'Dimarco'),
+      noto(5, 'Adli', 1_700_000_000_000),
+      noto(6, 'Zirkzee'),
+      noto(7, 'Vasquez'),
+      noto(8, 'Partito', 1_700_000_000_000),
+    ]
+    // In ordine di listone, che NON è l'ordine alfabetico: i tre nuovi prima,
+    // il rientrato per ultimo. Se `entering` non riordinasse, uscirebbe
+    // Zalewski, Bonny, Palestra, Adli.
+    const incoming = [
+      { sourceId: 1, name: 'Maignan' },
+      { sourceId: 2, name: 'Bastoni' },
+      { sourceId: 91, name: 'Zalewski' },
+      { sourceId: 3, name: 'Calhanoglu' },
+      { sourceId: 92, name: 'Bonny' },
+      { sourceId: 4, name: 'Dimarco' },
+      { sourceId: 93, name: 'Palestra' },
+      { sourceId: 5, name: 'Adli' },
+    ]
+
+    expect(listoneDiff(known, incoming)).toEqual({
+      added: 3,
+      updated: 5,
+      delisted: 2,
+      restored: 1,
+      leaving: [
+        { sourceId: 7, name: 'Vasquez' },
+        { sourceId: 6, name: 'Zirkzee' },
+      ],
+      restoring: [{ sourceId: 5, name: 'Adli' }],
+      entering: [
+        { sourceId: 5, name: 'Adli' },
+        { sourceId: 92, name: 'Bonny' },
+        { sourceId: 93, name: 'Palestra' },
+        { sourceId: 91, name: 'Zalewski' },
+      ],
+      arrived: 4,
+    })
+  })
+
+  it('«in entrata» è la somma di chi non c’era e di chi torna, non una delle due', () => {
+    // La riga che regge `player.arrived_at`: l'insieme che l'anteprima elenca
+    // e quello che l'import timbra sono lo stesso, e tenerne fuori una metà è
+    // il secondo dei due errori opposti — quello che non fallisce niente,
+    // perché il rientrato c'è, ha una riga, e semplicemente non risulta nuovo.
+    const d = listoneDiff(
+      [noto(1, 'Maignan'), noto(2, 'Adli', 1_700_000_000_000)],
+      [
+        { sourceId: 1, name: 'Maignan' },
+        { sourceId: 2, name: 'Adli' },
+        { sourceId: 9, name: 'Bonny' },
+      ],
+    )
+    expect(d.added).toBe(1)
+    expect(d.restored).toBe(1)
+    expect(d.entering.map((p) => p.name)).toEqual(['Adli', 'Bonny'])
+    expect(d.arrived).toBe(2)
+  })
+
+  it('porta solo il nome e l’Id, non la riga del listone', () => {
+    // Le righe in arrivo sono `Quotazione` (undici campi) o giocatori del
+    // dataset (diciotto) — `listoneDiff` riceve entrambi i tipi. In tutti e
+    // due i casi `entering` finisce in un contratto e su uno schermo che
+    // vogliono un nome, quindi si proietta invece di inoltrare la riga —
+    // come `leaving` fa già. `toEqual` fallisce su una chiave in più, che è
+    // il punto di questa prova.
+    const quotazione = {
+      sourceId: 9,
+      name: 'Bonny',
+      team: 'Parma',
+      roleClassic: 'A' as const,
+      qtClassicCurrent: 12,
+    }
+    const d = listoneDiff([], [quotazione])
+    expect(d.entering).toEqual([{ sourceId: 9, name: 'Bonny' }])
+    expect(d.restoring).toEqual([])
   })
 })
 
@@ -2670,5 +2960,283 @@ describe('groupRebuys', () => {
 
   it('non tiene chi è stato comprato una volta sola', () => {
     expect(groupRebuys([buy('2026-27', 'fc-2', 'Kean', 21, 'Notte Fonda', 60)], seasons)).toEqual([])
+  })
+})
+
+describe('orderSeriesRows', () => {
+  type Row = SeriesRowKey & { label: string }
+
+  /**
+   * Una riga nuova a ogni chiamata, e ogni prova si costruisce le sue. Un array
+   * di modulo ordinato sul posto da una prova arriverebbe già ordinato alla
+   * successiva, e l'asserzione passerebbe in tutti e due i mondi: è la trappola
+   * del fissato condiviso per riferimento.
+   */
+  const row = (
+    label: string,
+    seasonId: string,
+    identityKey: string,
+    sequence: number,
+    released: boolean,
+  ): Row => ({ label, seasonId, identityKey, sequence, released })
+  const labels = (rows: readonly Row[]): string[] => orderSeriesRows(rows).map((r) => r.label)
+
+  /**
+   * Il caso per cui la funzione esiste, coi numeri dell'harness dell'export:
+   * dopo un import gli acquisti ripartono da 1, lo svincolo di Zaccagni resta a
+   * 7 e il suo riacquisto diventa 3. Per sola sequenza il riacquisto verrebbe
+   * prima, e `groupRebuys` nominerebbe chi lo aveva prima della riparazione.
+   */
+  it('dopo un import il riacquisto viene dopo il suo svincolo, anche con la sequenza più bassa', () => {
+    expect(
+      labels([
+        row('Dimarco', '2026-27', 'fc-2', 1, false),
+        row('Lautaro', '2026-27', 'fc-3', 2, false),
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Perin svincolato', '2026-27', 'fc-6', 3, true),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+      ]),
+    ).toEqual(['Dimarco', 'Lautaro', 'Perin svincolato', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+  })
+
+  /**
+   * Le tre righe della trappola del comparatore nel CLAUDE.md: col confronto
+   * «a parità di giocatore lo svincolo prima, altrimenti per sequenza» si chiude
+   * un ciclo, e il `sort` di V8 dà tre ordini diversi per le sei permutazioni.
+   * Un ordine vero ne dà uno solo, qualunque sia l'ingresso.
+   */
+  it('è un ordine: le sei permutazioni delle stesse tre righe danno la stessa lista', () => {
+    const permutazioni = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ]
+    for (const p of permutazioni) {
+      const tre = [
+        row('Zaccagni ripreso', '2026-27', 'fc-5', 3, false),
+        row('Zaccagni svincolato', '2026-27', 'fc-5', 7, true),
+        row('Kean', '2026-27', 'fc-9', 5, false),
+      ]
+      expect(labels(p.map((i) => tre[i]))).toEqual(['Kean', 'Zaccagni svincolato', 'Zaccagni ripreso'])
+    }
+  })
+
+  it('le annate dalla più recente, qualunque sia la sequenza', () => {
+    expect(
+      labels([
+        row('Bastoni 2025-26', '2025-26', 'fc-3', 1, false),
+        row('Kean 2026-27', '2026-27', 'fc-9', 40, false),
+      ]),
+    ).toEqual(['Kean 2026-27', 'Bastoni 2025-26'])
+  })
+
+  /**
+   * Uno svincolo sposta il riacquisto della **sua** annata. Zaccagni svincolato
+   * l'anno prima e comprato normalmente in questa non è un riacquisto, e resta
+   * al suo posto d'asta: una chiave sul solo giocatore lo manderebbe in fondo.
+   */
+  it('uno svincolo di un’altra annata non sposta l’acquisto dello stesso giocatore', () => {
+    expect(
+      labels([
+        row('Zaccagni svincolato 2025-26', '2025-26', 'fc-5', 4, true),
+        row('Kean 2026-27', '2026-27', 'fc-9', 2, false),
+        row('Zaccagni 2026-27', '2026-27', 'fc-5', 1, false),
+      ]),
+    ).toEqual(['Zaccagni 2026-27', 'Kean 2026-27', 'Zaccagni svincolato 2025-26'])
+  })
+
+  /**
+   * Una copia, come `byPlayerNewestFirst`: chi chiama può passare righe che
+   * appartengono a qualcun altro.
+   */
+  it('non riordina l’array che riceve', () => {
+    const righe = [row('secondo', '2026-27', 'fc-2', 2, false), row('primo', '2026-27', 'fc-1', 1, false)]
+    expect(labels(righe)).toEqual(['primo', 'secondo'])
+    expect(righe.map((r) => r.label)).toEqual(['secondo', 'primo'])
+  })
+})
+
+/**
+ * Fase 10, l'aritmetica dei crediti della riparazione di gennaio, spec §7.
+ *
+ * **I numeri qui sono scritti a mano, e il perché è la metà del valore di questo file.** Il
+ * fissato che la repo ha sotto mano non regge queste prove: misurato l'8 settembre 2026 su una
+ * copia dei tre file di `~/.config/Fanta Help (dev)`, `purchase` ha 35 righe e **34 valgono 1
+ * credito** — `select price, count(*) from purchase group by price` risponde `{1: 34}` e
+ * `{100: 1}`. Su un credito solo `refundOf(1, 'all')` e `refundOf(1, 'half')` danno **entrambi 1**,
+ * quindi una prova costruita sul prezzo che il database di sviluppo ha davvero passerebbe identica
+ * con le due politiche scambiate — nel servizio, nel dialogo delle regole, nel resoconto di
+ * gennaio. È la riga del CLAUDE.md sui due campi di un fissato con lo stesso valore, presa prima
+ * che diventasse un difetto.
+ *
+ * I valori d'oro sono quelli della risposta 4 dell'utente: 47 → 24, 45 → 23, 1 → 1, 0 → 0. I primi
+ * due sono quelli che l'utente ha nominato per decidere l'arrotondamento, e sono dispari apposta:
+ * su un prezzo pari le tre funzioni di arrotondamento coincidono e non provano niente. Lo 0 non è
+ * inventato — `purchase_price` è `>= 0` (in `schema.ts`, DDL riga 211) e la spec §8 ricorda che la
+ * revisione ammette un acquisto a zero — ma va detto per intero: **oggi nessuna riga vale 0**, e
+ * questo è un caso legale mai visto, non un caso misurato.
+ */
+describe('i crediti della riparazione di gennaio, spec §7', () => {
+  it('con la politica «tutto» torna indietro esattamente la cifra pagata', () => {
+    expect(refundOf(47, 'all')).toBe(47)
+    expect(refundOf(45, 'all')).toBe(45)
+    expect(refundOf(1, 'all')).toBe(1)
+    expect(refundOf(0, 'all')).toBe(0)
+  })
+
+  it('con la politica «metà» arrotonda al più vicino: i quattro valori della risposta 4', () => {
+    // Valore d'oro, scritto per intero: è il contratto, non un campione. 23,5 → 24 e 22,5 → 23,
+    // cioè il mezzo credito va sempre alla squadra che svincola.
+    expect(refundOf(47, 'half')).toBe(24)
+    expect(refundOf(45, 'half')).toBe(23)
+    expect(refundOf(1, 'half')).toBe(1)
+    expect(refundOf(0, 'half')).toBe(0)
+  })
+
+  it('le due politiche danno cifre diverse su un prezzo che le distingue', () => {
+    // La prova che uno scambio fra `all` e `half` non è invisibile. Senza questa riga i due rami
+    // del ternario potrebbero essere invertiti e tutto il resto resterebbe verde sul fissato vero.
+    expect(refundOf(47, 'all')).not.toBe(refundOf(47, 'half'))
+    expect(refundOf(100, 'all')).not.toBe(refundOf(100, 'half'))
+  })
+
+  it('su un credito solo le due politiche coincidono, ed è il fissato che non regge', () => {
+    // Non è un difetto: è il fatto che rende inutilizzabili i 34 acquisti da 1 credito del
+    // database di sviluppo. Scritto come prova perché il giorno che qualcuno costruisce un
+    // fissato per la riparazione questa riga gli dice in faccia quale prezzo non deve scegliere.
+    expect(refundOf(1, 'half')).toBe(refundOf(1, 'all'))
+  })
+
+  it('non inventa crediti: il rimborso sta fra zero e la cifra pagata', () => {
+    // La rete che il CHECK `player_release_refund` mette nel database, provata qui dove la regola
+    // vive davvero — un rifiuto che passasse dal CHECK arriverebbe al renderer come `UNKNOWN`.
+    for (let price = 0; price <= 300; price += 1) {
+      for (const policy of REFUND_POLICIES) {
+        const refund = refundOf(price, policy)
+        expect(refund).toBeGreaterThanOrEqual(0)
+        expect(refund).toBeLessThanOrEqual(price)
+      }
+    }
+  })
+
+  it('le due politiche sono due, e sono queste', () => {
+    // `REFUND_POLICIES` non è un'etichetta interna: le stesse due stringhe stanno nei CHECK di
+    // `repair_window` e negli `z.enum` dei contratti e dello snapshot. Rinominarne una qui e non
+    // là passerebbe il typecheck e romperebbe la scrittura.
+    const policies: readonly RefundPolicy[] = REFUND_POLICIES
+    const reasons: readonly ReleaseReason[] = RELEASE_REASONS
+    expect(policies).toEqual(['all', 'half'])
+    expect(reasons).toEqual(['still_in_serie_a', 'gone_from_serie_a'])
+  })
+
+  it('quello che lo svincolo brucia è la parte non tornata indietro', () => {
+    expect(sunkOf(47, refundOf(47, 'all'))).toBe(0)
+    expect(sunkOf(47, refundOf(47, 'half'))).toBe(23)
+    expect(sunkOf(45, refundOf(45, 'half'))).toBe(22)
+    expect(sunkOf(1, refundOf(1, 'half'))).toBe(0)
+  })
+
+  it('recuperati più bruciati fanno sempre la cifra pagata', () => {
+    // L'identità su cui si appoggia il resoconto di gennaio: se questa cade, «recuperati» e
+    // «bruciati» stampati a pochi centimetri l'uno dall'altro smettono di raccontare la stessa
+    // storia, e nessuno dei due numeri fallisce da solo.
+    for (let price = 0; price <= 300; price += 1) {
+      for (const policy of REFUND_POLICIES) {
+        const refund = refundOf(price, policy)
+        expect(refund + sunkOf(price, refund)).toBe(price)
+      }
+    }
+  })
+
+  it('senza finestra i crediti sono la sottrazione di sempre', () => {
+    // Il caso di ogni annata precedente alla Fase 10: `sunk` vale 0 e `creditsOf` deve dare
+    // esattamente quello che `rosterState` dava prima, o il numero cambia sotto i piedi di leghe
+    // già cristallizzate.
+    expect(creditsOf(500, 415, 0)).toBe(85)
+    expect(creditsOf(500, 0, 0)).toBe(500)
+  })
+
+  it('toglie anche i bruciati, e sono i tre numeri del resoconto di gennaio', () => {
+    // «spesi 415 · bruciati 23 · in mano 62» del gesto 11, che somma al budget.
+    expect(creditsOf(500, 415, 23)).toBe(62)
+    expect(415 + 23 + 62).toBe(500)
+  })
+
+  it('l’identità budget = spesi + bruciati + in mano regge su qualunque terna', () => {
+    for (const budget of [0, 1, 300, 500]) {
+      for (const spent of [0, 1, 199, 415]) {
+        for (const sunk of [0, 1, 23, 84]) {
+          expect(spent + sunk + creditsOf(budget, spent, sunk)).toBe(budget)
+        }
+      }
+    }
+  })
+
+  it('scende sotto zero invece di fingere, come fa oggi rosterState', () => {
+    // Nessun `Math.max(0, …)` qui, e non per dimenticanza: il §4.10 del documento 2 permette di
+    // spostare un giocatore su una squadra già sforata, quindi una rosa in rosso esiste davvero e
+    // va **mostrata**. Lo zero lo impone `maxBid` (`domain.ts:608`), che risponde a un'altra
+    // domanda — quanto si può offrire, che negativo non ha senso.
+    expect(creditsOf(500, 520, 0)).toBe(-20)
+    expect(creditsOf(500, 480, 40)).toBe(-20)
+  })
+})
+
+/**
+ * La macchina a stati della finestra, invariante 23.
+ *
+ * Gemella del ciclo di vita della lega qui sopra, e per la stessa ragione del documento 6 §3: la
+ * transizione è una funzione pura, il servizio la chiama invece di riscriverla, e Vitest può
+ * guardarla senza toccare il database. Il CHECK `repair_window_phase_times` copre la metà che
+ * SQLite sa fare da solo — fase e timbri coerenti nella stessa riga — e non può coprire questa,
+ * perché un CHECK non vede la riga di prima.
+ */
+describe('le fasi della riparazione, invariante 23', () => {
+  it('percorre le due frecce, in avanti', () => {
+    expect(canRepairStep('release', 'bidding')).toBe(true)
+    expect(canRepairStep('bidding', 'done')).toBe(true)
+  })
+
+  it('non torna indietro: gli svincoli chiusi restano chiusi', () => {
+    // Il gesto 7 è un confine, non un interruttore: riaprirlo rimetterebbe in gioco crediti già
+    // rimborsati con l'asta in corso.
+    expect(canRepairStep('bidding', 'release')).toBe(false)
+    expect(canRepairStep('done', 'bidding')).toBe(false)
+    expect(canRepairStep('done', 'release')).toBe(false)
+  })
+
+  it('non salta la fase degli svincoli', () => {
+    // Saltare da `release` a `done` chiuderebbe una riparazione senza che l'asta sia mai stata
+    // aperta, e il CHECK dei timbri non se ne accorgerebbe: `releases_closed_at` e `closed_at`
+    // sarebbero entrambi valorizzati, che è esattamente la riga che `done` ammette.
+    expect(canRepairStep('release', 'done')).toBe(false)
+  })
+
+  it('non resta fermo dicendo di essersi mosso', () => {
+    const phases: readonly RepairPhase[] = REPAIR_PHASES
+    for (const phase of phases) expect(canRepairStep(phase, phase)).toBe(false)
+  })
+
+  it('«chiusa» è un capolinea', () => {
+    expect(REPAIR_TRANSITIONS.done).toEqual([])
+  })
+
+  /**
+   * Le tre fasi hanno **due** frecce e nient'altro. Contarle è il solo modo di accorgersi di una
+   * freccia aggiunta per comodità in un task futuro: i casi qui sopra dicono che ogni freccia
+   * *attesa* c'è, non che non ce ne siano altre. È lo stesso test che il ciclo di vita della lega
+   * ha per le sue cinque.
+   */
+  it('ha esattamente le due transizioni della spec §3', () => {
+    const arrows = REPAIR_PHASES.flatMap((from) => REPAIR_TRANSITIONS[from])
+    expect(arrows).toHaveLength(2)
+  })
+
+  it('le tre fasi sono tre, e sono queste', () => {
+    // Le stesse tre stringhe del CHECK `repair_window_phase`.
+    expect(REPAIR_PHASES).toEqual(['release', 'bidding', 'done'])
   })
 })

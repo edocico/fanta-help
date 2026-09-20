@@ -444,19 +444,27 @@ E' da qui che la conversazione del 5 settembre era partita, ed e' l'unica parte 
 
 ---
 
-### Cinque ostacoli che la fase eredita
+### I cinque ostacoli, come sono risultati
 
-Non sono previsioni: sono cinque punti del codice di oggi che le regole qui sopra toccano di sicuro. Nessuno tocca `league_series` o `team_lineage`: riguardano tutti lo svincolo e il riacquisto, cioè la sola Fase 10 rimasta ora che la 9 è fatta. **Riverificati l'8 settembre 2026**, dopo la Fase 9, e ognuno con il posto dove guardarlo — due citazioni erano scadute nel frattempo, corrette qui sotto, e nessuno dei cinque risulta risolto o spostato dal lavoro della Fase 9.
+Erano cinque punti del codice, scritti il 5 settembre 2026 con le loro citazioni — nel §7 di `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`, fra le sei cose lasciate aperte per le due fasi — e riverificati il 6 e poi l'8 settembre, dopo la Fase 9. La progettazione dell'8 settembre ne ha **smontati due**, ne ha trovati **tre veri e più grandi di come erano scritti**, e ne sono usciti **tre che nell'elenco non c'erano** e che sono costati di più.
 
-| Ostacolo | Dove, e cosa vuol dire |
+| Ostacolo | Come è andata |
 |---|---|
-| Un giocatore non puo' essere comprato due volte | `drizzle/0000_initial_schema.sql:216` — `idx_purchase_player` e' UNIQUE su `(league_id, player_id)`. Svincolo e riacquisto sono per definizione un secondo acquisto dello stesso giocatore nella stessa lega |
-| `delisted_at` non distingue i due casi che la regola 3 separa | `src/main/db/schema.ts:117` e' un timestamp e basta, col commento «gone from a later listone». Non dice se il giocatore e' uscito dalla Serie A o e' solo svincolabile — **e si azzera da solo** se rientra in un listone successivo, quindi non regge nemmeno come memoria |
-| I crediti residui non sono una colonna | `budget` lo e' (`schema.ts:271` — era `:253`, spostato di 18 righe dalla `league_series` che la Fase 9 ha messo prima di `league`), ma il resto no: **non e' nemmeno una funzione pura di `domain.ts`** — la citazione `domain.ts:579` non l'ha mai presa, era gia' sbagliata il 6 settembre. Il calcolo vive inline nel servizio, `src/main/services/auction.ts:99` — `credits: budget - spent` — da T13 (1 settembre 2026). Un **rimborso parziale** non e' esprimibile in quella sottrazione, e la regola 2 ne chiede uno |
-| L'invariante 16 congela le regole proprio quando servono | `docs/01-scope-e-modello-dati.md:526` (era `:493`, spostata dalle tabelle e dalle invarianti 18-20 che la Fase 9 ha aggiunto prima): `budget`, `min_bid`, `auction_format`, `mode`, `defense_modifier` e `league_slot` sono di sola lettura **da `auction` in poi, revisione compresa**. Le regole di B si decidono dopo. La via d'uscita e' metterle sull'entita' **finestra di riparazione** invece che su `league`, cosi' l'invariante resta vera parola per parola invece di essere indebolita |
-| C'e' un solo precedente di `delisted` che decide invece di disegnare | `src/renderer/src/features/plans/PlansView.tsx:551` filtra con `!p.delisted`. Ovunque altrove `delisted` e' solo disegnato: e' il punto da guardare prima di dargli un secondo significato |
+| Un giocatore non può essere comprato due volte | **Vero, e va bene così.** `idx_purchase_player` resta, e lo svincolo cancella la riga `purchase` per davvero — che è la ragione che il documento 1 scrive fin dal primo giorno: «Un soft delete romperebbe l'indice unico su `(league_id, player_id)` e il giocatore annullato non sarebbe più riacquistabile.» Il problema non era il vincolo, era l'**ordine** delle due scritture |
+| `delisted_at` non distingue i due casi | **Vero, e peggio.** Non è solo che non distingue: **torna a `null` da solo** quando il giocatore ricompare in un listone importato dopo, perché sta nell'oggetto `columns` che è insieme i valori e il `set` dell'upsert, in due file; un reimport che non lo contiene lo lascia marcato con la data di prima. La memoria della ragione vive in `player_release.reason`, congelata e mai riletta |
+| I crediti residui non sono una colonna | **Vero, e il conto era toccato in sei punti, non in uno** — tre scrivono la sottrazione, uno la scala a rate, e due ne consumano il risultato senza sottrarre. **Chiuso** dai Task 1 e 8: la sottrazione ha una sola implementazione, `creditsOf`, e in `src/main/` non compare più. |
+| L'invariante 16 congela le regole | **Smontato**, ed era già scritta la via d'uscita: le regole della riparazione stanno sulla **finestra** e non su `league`, quindi l'invariante resta vera parola per parola. `min_bid` della finestra non è `league.min_bid`, che viaggia dentro lo snapshot e non può cambiare senza rendere illegali gli acquisti di agosto |
+| Il precedente di `delisted` che decide | **Smontato, e non era il punto.** Il divieto che quel precedente sembrava anticipare — «nessuno può comprare un delistato» — **non esisteva affatto**: misurato, un giocatore marcato è stato comprato il giorno dopo, e due commenti del confine dichiaravano il contrario. Va scritto da zero, ed è l'invariante 29 |
 
-Il ragionamento completo su questi cinque sta nel §7 di `docs/superpowers/specs/2026-09-05-sezione-dati-import-rigenerabile-design.md`.
+### I tre che nessuno aveva previsto
+
+| Ostacolo | Dove |
+|---|---|
+| L'invariante 17 filtra per **stagione** e non per lega | Basta un'altra annata della stessa stagione in `auction` o `review` per rifiutare l'import a tutte, nominando una lega che non c'entra. Da qui l'ordine dei gesti: **il listone di gennaio si importa una volta sola, prima di aprire qualunque finestra** |
+| La storia dei prezzi legge la tabella `purchase` **viva** | Cancellando la riga, il prezzo di agosto di ogni svincolato sparisce dallo storico pluriennale che la Fase 9 aveva appena costruito: numeri plausibili, niente che fallisca, e un errore di fattore quindici sulla cifra che guida le puntate. La query diventa acquisti ∪ svincoli — invariante 34 |
+| Un sesto stato di `league` sarebbe stato una migrazione distruttiva | La migrazione che allarga il CHECK di `league_status` fa `DROP TABLE league` dentro una transazione dove `PRAGMA foreign_keys = OFF` è un no-op, svuota sette tabelle in cascata e stampa `migrate: ok`, uscita 0. È la stessa trappola che aveva fatto scartare lo split della Fase 9, ritrovata su un'altra colonna |
+
+Il ragionamento completo sta in `docs/superpowers/specs/2026-09-08-asta-di-riparazione-design.md`; il piano che l'ha eseguito, in `docs/superpowers/plans/`.
 
 ---
 
@@ -486,15 +494,15 @@ L'ultima riga vale la pena ripeterla a ogni task.
 
 ## 4. Lo stato del progetto
 
-Le decisioni delle nove fasi sono chiuse, e nessun punto resta aperto nei quattro documenti.
+Le decisioni delle dieci fasi sono chiuse, e nessun punto resta aperto nei quattro documenti.
 
-La **Fase 9 è fatta** — la lega multi-annata, per la strada additiva e non per lo split che questo documento descriveva. Resta **una fase prevista e non ancora iniziata**, la 10 qui sopra — l'asta di riparazione — decisa il 5 settembre 2026 insieme alla 9, e nata dalla stessa richiesta. Non è un punto aperto delle specifiche — è lavoro nuovo, con un ordine deciso e una scadenza vera a gennaio 2027.
+La **Fase 9 è fatta** — la lega multi-annata, per la strada additiva e non per lo split che questo documento descriveva. La **Fase 10 ha finito i suoi quattordici task**, quella qui sopra — l'asta di riparazione — decisa il 5 settembre 2026 insieme alla 9 e nata dalla stessa richiesta. Sul ramo `fase10-asta-di-riparazione` la finestra di riparazione ha il suo schema, i suoi servizi e i suoi canali, attraversa l'export e l'import di una sessione, ha la schermata degli svincoli, l'asta di gennaio dentro la revisione, la chiusura e il resoconto con i crediti recuperati e bruciati. Restano la revisione di fine fase, il pacchetto installabile da provare e la fusione in `main` di un ramo mai spinto, con una scadenza vera a gennaio 2027.
 
 L'unica ipotesi che restava da verificare sul campo — la stabilità degli `Id` del listone tra stagioni — è caduta dalla parte buona in T5: su quattro listoni, 0 Id cambiati su 589 nomi confrontabili e 0 riciclati — 589 e' la misura su `tools/dataset/input`, che e' l'ingresso predefinito di quello script; sulla cartella dell'utente `fanta-help-dati` gli stessi quattro listoni ne danno **582**, perche' i due 2026-27 sono scaricamenti diversi. Lo storico si aggancia per `sourceId`. Si rilancia con `npm run dataset:verify-ids`, e il ragionamento sulla soglia sta in `tools/dataset/README.md`.
 
 | Documento | Contenuto |
 |---|---|
-| 1 | Scope, modello di dominio, schema SQLite, 20 invarianti, formato snapshot |
+| 1 | Scope, modello di dominio, schema SQLite, 35 invarianti, formato snapshot |
 | 2 | Direzione visiva, mappa delle viste, flusso d'asta, scorciatoie, casi limite |
 | 3 | Struttura repo, contratti IPC, livello dati, sicurezza, build, aggiornamento |
 | 4 | Tre fonti, pipeline offline, riconciliazione, import, dati vivi, le due repo |

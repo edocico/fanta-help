@@ -1,3 +1,4 @@
+import type { RepairPhase } from '@shared/domain'
 import type { LeagueDetail } from '@shared/types'
 
 /**
@@ -14,12 +15,56 @@ import type { LeagueDetail } from '@shared/types'
  * the names Fantacalcio.it gives the two games, not adjectives.
  */
 
-export const STATUS_LABELS: Record<LeagueDetail['status'], string> = {
+/**
+ * **Not exported, and that is not an oversight.** The status label is obtained
+ * only through `statusLabel`, which also demands the repair phase.
+ *
+ * It had three independent readers — the home, the league summary and the
+ * out-of-listone panel in the settings — and this phase adds three values that
+ * `status` alone does not carry. Left open, the normal way to get it
+ * wrong would have been to update the one being looked at: the other two would
+ * have said "in revisione" on a season under repair, which is true and useless.
+ * Closed, that way does not exist — the typechecker names the three sites itself.
+ */
+const STATUS_LABELS: Record<LeagueDetail['status'], string> = {
   setup: 'in preparazione',
   pre_auction: 'pronta per l’asta',
   auction: 'asta in corso',
   review: 'in revisione',
   closed: 'cristallizzata',
+}
+
+/** The three words of spec §6 gesture 4, one per phase of the window. */
+export const REPAIR_STATUS_LABELS: Record<RepairPhase, string> = {
+  release: 'riparazione · svincoli',
+  bidding: 'riparazione · asta',
+  done: 'riparazione chiusa',
+}
+
+/**
+ * A season's status, with the repair when there is one.
+ *
+ * **The phase only wins inside `review`**, and the two halves of that line pull
+ * in opposite directions. On one side the repair lives inside the review — the
+ * status really is `review`, and "in revisione" alone would not say that
+ * releases are open. On the other the window **stays** in `done` after gesture
+ * 10 has crystallised the season: from that moment the season is closed, and
+ * "riparazione chiusa" in place of "cristallizzata" would describe the previous
+ * step instead of the current one.
+ *
+ * All three phases are reachable under `review`, and `done` twice over:
+ * between gesture 9 and gesture 10, and again after "Riapri per modifiche" on a
+ * season whose repair is over — `snapshot.reopen` looks at the status, not at
+ * the window. Both are a review whose repair is closed, which is what the word
+ * says.
+ */
+export function statusLabel(
+  status: LeagueDetail['status'],
+  repairPhase: RepairPhase | null,
+): string {
+  return status === 'review' && repairPhase !== null
+    ? REPAIR_STATUS_LABELS[repairPhase]
+    : STATUS_LABELS[status]
 }
 
 export const MODE_LABELS: Record<LeagueDetail['mode'], string> = {

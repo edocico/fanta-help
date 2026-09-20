@@ -250,8 +250,8 @@ I codici sono la traduzione diretta della tabella dei casi limite del documento 
 | `BELOW_MIN_BID` | La puntata minima è {n} |
 | `LEAGUE_FROZEN` | Il resoconto è cristallizzato. Riaprilo per modificarlo. |
 | `RULES_LOCKED` | Il regolamento si blocca quando parte l'asta. |
-| `DATASET_LOCKED` | «{league}» ha un’asta in corso su questa stagione. Aggiorna il listone quando ha finito. |
-| `DATASET_LOCKED` (in revisione) | «{league}» è in revisione su questa stagione. Aggiorna il listone quando il resoconto è chiuso. |
+| `DATASET_LOCKED` | {league} ha un’asta in corso su questa stagione. Aggiorna il listone quando l’asta è finita. |
+| `DATASET_LOCKED` (in revisione) | {league} è in revisione su questa stagione. Aggiorna il listone quando il resoconto è cristallizzato. |
 | `TEAMS_LOCKED` | Le squadre si aggiungono, si tolgono e si riordinano prima dell'asta. |
 | `TEAM_NAME_TAKEN` | C'è già una squadra che si chiama {name} |
 | `TOO_FEW_TEAMS` | Servono almeno due squadre. |
@@ -272,7 +272,7 @@ vincolo dello schema senza un codice accanto è un messaggio che sparisce.
 
 ### I canali
 
-63, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
+72, raggruppati per prefisso — le chiavi di primo livello di `src/shared/contracts.ts`
 (`grep -cE "^\s{2}'[a-zA-Z]+\.[a-zA-Z]+': \{" src/shared/contracts.ts`). `coverage.test.ts`
 confronta quell'elenco con gli handler registrati, non con questo numero: nessuna guardia
 lo tiene aggiornato, va ricontato a mano quando un canale si aggiunge o si toglie.
@@ -299,6 +299,9 @@ purchase.update         purchase.delete
 snapshot.list           snapshot.get            snapshot.create         snapshot.reopen
 snapshot.pick           snapshot.preview        snapshot.import
 snapshot.exportJson     snapshot.exportXlsx
+repair.open             repair.get              repair.update           repair.cancel
+repair.board            repair.release          repair.undoRelease      repair.closeReleases
+repair.close
 update.check            update.download         update.install          update.state
 ```
 
@@ -315,6 +318,8 @@ mentre l'asta è aperta. Le due intestazioni di colonna lo dicono con due parole
 **Le transizioni di stato hanno canali propri.** `auction.start` e `auction.close` non sono un `league.setStatus` generico, perché ognuna porta effetti collaterali diversi: la prima blocca il regolamento e il reimport del listone, la seconda calcola le anomalie e apre la revisione. Un canale generico li nasconderebbe dietro un aggiornamento di campo.
 
 **Gli otto canali dei gesti della lega multi-annata vengono in coppie**, perché ogni gesto è rifattibile: `series.create`/`series.delete`, `series.attach`/`series.detach`, `team.pair`/`team.unpair`, più `series.rename` e `series.list` che non hanno inverso. I tre di lettura — `series.priceHistory`, `series.spending`, `series.rebuys` — non ne hanno perché non scrivono. `series.delete` e `series.detach` non sono innocui: entrambi possono lasciare in piedi fili fra annate che non appartengono più alla stessa lega, cioè rendere **falsa a posteriori** l'invariante 19. Li sciolgono nella stessa transazione, e li contano nella conferma.
+
+**I nove canali della riparazione.** `repair.open`/`repair.cancel` e `repair.release`/`repair.undoRelease` sono due coppie di gesti rifattibili, come quelle della lega multi-annata qui sopra. `repair.closeReleases` e `repair.close` invece **non hanno inverso**, ed è la risposta 7 fatta canale: le fasi vanno solo avanti (invariante 23), come gli stati della lega. `repair.update` cambia le regole finché la fase è `release` e nessuno ha svincolato niente, e `repair.get` e `repair.board` leggono. **Cinque forme esistenti cambiano.** `auctionState`, che rendono otto canali (`auction.state`, `auction.start`, `auction.assign`, `auction.undo`, `auction.setTurn`, `auction.close`, `purchase.update`, `purchase.delete`), porta il minimo della finestra, la severità e la finestra aperta con i suoi svincoli, e ogni squadra porta svincolati, recuperati e bruciati; `leagueSummary` porta la fase della riparazione, e con lei `league.list` e i canali che rendono `leagueDetail`, che la eredita con `.extend`; `listoneDiffShape` porta chi entra, nelle anteprime di `listone.preview` e `folder.preview`; lo `snapshotFile` di `snapshot.get` e `snapshot.create` porta la quarta chiave facoltativa `repair`; e `playerRow` di `player.list` porta `arrived`. `auction.undo` cambia anche comportamento: accetta una revisione con una finestra in `bidding`, e toglie solo l'ultimo acquisto nato lì. I crediti recuperati e bruciati del resoconto non viaggiano su un canale: li calcola `snapshotReport`, funzione pura, dallo snapshot.
 
 `auction.assign` e `auction.undo` restituiscono l'intero stato d'asta aggiornato, non solo la riga toccata. Costa qualche kilobyte e toglie di mezzo una categoria di bug da stato disallineato.
 

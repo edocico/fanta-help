@@ -4,11 +4,27 @@ import { raise, toResult } from '@shared/errors'
 import { handlers } from './handlers'
 
 /**
- * The test T4 exists to produce. It imports handlers.ts and never register.ts,
- * which is why handlers.ts must not reach `electron`: Vitest runs on plain Node,
- * and better-sqlite3 is compiled for Electron's ABI.
+ * The test T4 exists to produce. It compares the contracts with the map in
+ * handlers.ts and leaves register.ts out. That file does more than hand the map
+ * on: `registerAll` wraps each handler so that its input is parsed with the
+ * contract's zod schema and every throw becomes a Result, and
+ * `registerUnavailable` answers every contract with DB_UNAVAILABLE without
+ * reading the map. Both end in `ipcMain.handle`, and `ipcMain` is `undefined`
+ * on plain Node, where Vitest runs, so calling either here would throw.
+ * Merely importing register.ts depends on the install:
+ * register.ts imports `electron`, not better-sqlite3, and on a full install
+ * that import is harmless — measured, `import './register'` here leaves this
+ * file green, 11 out of 11 — while on the release workflow's, which skips
+ * install scripts, it fails the file with "Electron failed to install
+ * correctly".
  *
- * If this file ever needs a mock or a setup step, something imported electron.
+ * So this test keeps `electron` out of what handlers.ts loads only in the
+ * release workflow, and better-sqlite3 in neither: a bare
+ * `import 'better-sqlite3'` leaves it green on both installs, since the native
+ * binary loads only at `new Database()`. On a full install an `electron` import
+ * in handlers.ts, or one of `db/client`, leaves this test green; it fails only
+ * on code that runs at module load. The comment above `HandlerContext` has the
+ * measurements.
  */
 
 const declared = Object.keys(contracts).sort()

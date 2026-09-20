@@ -16,6 +16,7 @@ import {
   ROLE_LABELS_ONE,
   type ClassicRole,
   type CoherenceWarning,
+  type RepairPhase,
   type RosterAnomaly,
   type Violation,
 } from './domain'
@@ -192,6 +193,79 @@ export function pairings(n: number): string {
   return n === 1 ? '1 appaiamento' : `${n} appaiamenti`
 }
 
+/**
+ * «1 svincolo» / «21 svincoli», e lo zero a parole.
+ *
+ * Qui accanto a `credits`, `purchases`, `teams` e `pairings` per la ragione che
+ * il CLAUDE.md ripete: un messaggio che conta sa contare fino a uno **e a zero**.
+ * Gli svincoli sono contati in quattro posti — l'intestazione della schermata
+ * degli svincoli, la conferma di «Chiudi gli svincoli», e i due rifiuti
+ * `REPAIR_HAS_RELEASES` e `REPAIR_RULES_LOCKED` qui sotto — e il primo che si
+ * dimentica un ramo è indistinguibile dagli altri finché non lo si legge a
+ * schermo.
+ *
+ * Il ramo dello zero serve a **uno** solo dei quattro, l'intestazione, che il
+ * primo giorno legge «nessuno svincolo · 0 crediti recuperati». Gli altri tre non
+ * lo incontrano, e per due ragioni diverse: la conferma del gesto 7 a zero
+ * svincoli cambia frase intera («Nessuno svincolo. Apro lo stesso l'asta di
+ * riparazione?»), perché lì cambia anche la domanda; i due rifiuti a zero non
+ * esistono, perché zero è precisamente lo stato in cui non rifiutano. Il ramo
+ * c'è lo stesso, ed è la differenza fra «0 svincoli» e una frase italiana.
+ */
+export function releases(n: number): string {
+  return n === 0 ? 'nessuno svincolo' : n === 1 ? '1 svincolo' : `${n} svincoli`
+}
+
+/**
+ * «1 credito recuperato» / «512 crediti recuperati».
+ *
+ * Non `credits(n)` con la parola accanto: «1 credito recuperati» è lo stesso
+ * difetto che il CLAUDE.md racconta per «1 versione cristallizzate» — il ramo
+ * singolare c'era per il sostantivo e la concordanza stava scritta fuori. Qui il
+ * participio sta dentro il ramo, quindi concorda per costruzione.
+ *
+ * Nessun ramo per lo zero, e non è una dimenticanza: zero cade nel ramo plurale
+ * e «0 crediti recuperati» è italiano corretto. Lo zero è raggiungibile, ed è la
+ * prima cosa che si legge: l'intestazione della schermata dice «nessuno svincolo
+ * · 0 crediti recuperati» prima del primo svincolo. E dopo, lo svincolo di un
+ * acquisto da 0 — ammesso in revisione — recupera 0. Quindi la frase deve
+ * reggerlo, non evitarlo. È la differenza con `releases`, che il ramo dello zero
+ * ce l'ha perché lì «nessuno svincolo» è **un'altra frase** e non questo
+ * sostantivo con un numero diverso davanti.
+ *
+ * **Una stringa e non una `Figure`**, e questo è il posto dove dirlo: la cifra
+ * ambra dei recuperati non può portare un sostantivo animato accanto, perché
+ * `Figure kind="money"` arrotonda ogni fotogramma su 200ms mentre singolare e
+ * plurale si scelgono sul valore d'arrivo — un recupero che passa da 0 a 1
+ * leggerebbe «0 credito» per metà dell'animazione. Dove serve l'ambra si mette
+ * l'etichetta prima della cifra e si toglie il sostantivo («recuperati 24»);
+ * dove serve la frase si usa questa, che non anima niente.
+ */
+export function creditsBack(n: number): string {
+  return n === 1 ? '1 credito recuperato' : `${n} crediti recuperati`
+}
+
+/**
+ * Quanti giocatori l'asta di riparazione ha davanti, nella banda del §6 gesto 8.
+ *
+ * Qui accanto agli altri frammenti che contano, e non in linea nel pannello: è
+ * la sola definizione della popolazione comprabile che l'utente vede, e «1
+ * giocatori liberi» sotto un titolo che dice «riparazione» è la prima cosa che
+ * legge chi apre quella schermata.
+ *
+ * Nessun ramo per lo zero, e non per distrazione. Il conteggio parte da
+ * `player.list`, cioè da tutte le righe della stagione, delistati compresi —
+ * 555 per la 2026-27 nel database di sviluppo, 24 delistate, misurato il 13
+ * settembre 2026 — e toglie i posseduti e gli esclusi dell'invariante 29: sul
+ * fissato della riparazione, prima di ogni svincolo, ne restano 288. Uno zero
+ * vorrebbe dire rose ed esclusi che coprono la stagione intera; e se arrivasse,
+ * «0 giocatori liberi» è italiano corretto, mentre «1 giocatori liberi» non lo
+ * è — che è il ramo che questa funzione esiste per avere.
+ */
+export function freePlayers(n: number): string {
+  return n === 1 ? '1 giocatore libero' : `${n} giocatori liberi`
+}
+
 export const errorMessages = {
   /* infrastructure — never carry parameters, always carry `details` */
   BAD_INPUT: () => 'Richiesta non valida',
@@ -226,6 +300,20 @@ export const errorMessages = {
   EXCEEDS_MAX_BID: (p: { team: string; max: number; n: number }) =>
     `${p.team} può arrivare a ${p.max}: deve tenere ${credits(p.n)} per gli slot rimasti`,
   BELOW_MIN_BID: (p: { n: number }) => `La puntata minima è ${p.n}`,
+  // Il pavimento dell'altra metà, e una frase intera invece di un numero: chi
+  // legge sta puntando su un giocatore che **ha svincolato lui**, e «La puntata
+  // minima è 47» sarebbe falso — la puntata minima della finestra è un'altra, e
+  // quel 47 vale solo per questa coppia. È la ragione per cui la spec §14 esclude
+  // di riusare `BELOW_MIN_BID`.
+  //
+  // `credits()` come tutti gli altri, anche se il ramo a uno qui non si raggiunge:
+  // il minimo è almeno 1 — il `min(1)` di `minBid`, in `repairWindow` e
+  // nell'input di `repair.open`, in `contracts.ts` — e il CHECK
+  // `repair_window_min_bid` per la finestra — e il pavimento del riacquisto
+  // nasce solo **sopra** il minimo, quindi `n` è almeno 2. Non è un ramo in
+  // più: è la funzione di casa chiamata dove si contano crediti.
+  BELOW_REPURCHASE_FLOOR: (p: { team: string; n: number }) =>
+    `${p.team} lo aveva pagato ${credits(p.n)}: per riprenderlo serve la stessa cifra`,
   LEAGUE_FROZEN: () => 'Il resoconto è cristallizzato. Riaprilo per modificarlo.',
   RULES_LOCKED: () => 'Il regolamento si blocca quando parte l’asta.',
   /**
@@ -342,8 +430,10 @@ export const errorMessages = {
   PLAN_ITEM_MISSING: () => 'Questa casella non è più nel piano.',
 
   /* l'asta — T13, invarianti 8 e 13 */
-  // Assegnare, annullare e passare il turno hanno tutti lo stesso presupposto.
-  // Ci si arriva solo con un'interfaccia rimasta indietro rispetto al database.
+  // Passare il turno è l'unico gesto che presuppone ancora un'asta aperta,
+  // dalla Fase 10: assegnare accetta review da T16, annullare accetta review
+  // con la finestra in bidding dall'invariante 35. Ci si arriva solo con
+  // un'interfaccia rimasta indietro rispetto al database.
   AUCTION_NOT_OPEN: () => 'L’asta non è aperta.',
   AUCTION_ALREADY_OPEN: () => 'L’asta è già stata aperta.',
   // L'altra metà dell'invariante 8. Il wizard non può produrre una rosa di soli
@@ -351,6 +441,18 @@ export const errorMessages = {
   LEAGUE_SLOTS_EMPTY: () =>
     'La rosa non ha nessuno slot: configurala prima di aprire l’asta.',
   NOTHING_TO_UNDO: () => 'Non c’è niente da annullare.',
+  /**
+   * L'altra metà, dall'invariante 35: dentro la finestra `Ctrl/Cmd+Z` esiste, e
+   * arriva **solo** fino al confine della riparazione.
+   *
+   * Due codici e non uno con due rami, perché non sono lo stesso fatto. Il primo
+   * dice che il registro è vuoto; questo dice che il registro ha delle righe e
+   * che nessuna è tua da annullare — e la seconda metà della frase è la sola
+   * cosa utile da dire a chi ha appena premuto il tasto, perché è quella che
+   * gli dice dove sono finiti gli acquisti che vede a schermo.
+   */
+  NOTHING_TO_UNDO_IN_REPAIR: () =>
+    'Non c’è nessun acquisto della riparazione da annullare: quelli di prima si correggono a riparazione chiusa.',
 
   /* la revisione — T16, invarianti 11 e 12 */
   // Come LEAGUE_MISSING e TEAM_MISSING: una tabella rimasta aperta su una riga
@@ -403,8 +505,24 @@ export const errorMessages = {
     `Il file elenca due volte la squadra ${p.name}, o due squadre nella stessa posizione.`,
   SNAPSHOT_DUPLICATE_PLAYER: (p: { name: string }) =>
     `Nel file ${p.name} è acquistato due volte.`,
-  SNAPSHOT_UNKNOWN_TEAM: () =>
-    'Il file assegna un acquisto a una squadra che non elenca.',
+  // Due rami e non due codici: la domanda è la stessa — il file nomina una
+  // squadra che non elenca — e cambia solo quale riga la nomina. Il precedente
+  // della firma a due rami è DATASET_LOCKED. Senza il parametro la frase
+  // direbbe «un acquisto» davanti a uno svincolo, che è la faccia più
+  // economica del testo che mente.
+  SNAPSHOT_UNKNOWN_TEAM: (p: { what: 'purchase' | 'release' }) =>
+    p.what === 'purchase'
+      ? 'Il file assegna un acquisto a una squadra che non elenca.'
+      : 'Il file assegna uno svincolo a una squadra che non elenca.',
+  // Il gemello di `idx_release_player`, UNIQUE su (window_id, player_id): in un
+  // file c'è al più una finestra, quindi nessun giocatore svincolato due volte.
+  // Un giocatore che sta sia fra gli svincoli sia fra gli acquisti invece è una
+  // fotografia che l'app produce, e questo codice non lo guarda: il riacquisto
+  // nella finestra (spec §0 regola 4 e §2 risposta 5, da qualunque squadra), e
+  // l'assegnazione in revisione a finestra chiusa, dove `requireBuyableInWindow`
+  // tace apposta — anche per uno svincolato «non è più in Serie A».
+  SNAPSHOT_DUPLICATE_RELEASE: (p: { name: string }) =>
+    `Nel file ${p.name} è svincolato due volte.`,
 
   /* import of a dataset — document 4 §6 */
   // Names what was being looked for and what to do instead, not just the
@@ -494,6 +612,203 @@ export const errorMessages = {
    */
   SEASON_TAKEN_IN_SERIES: (p: { seasonId: string; name: string }) =>
     `${p.name} ha già l’annata ${p.seasonId}. Togli quella dalla lega, o scegli un’altra annata.`,
+
+  /* l'asta di riparazione — Fase 10, invarianti 21, 22, 23, 24, 27 e 32 */
+  /**
+   * La finestra non c'è: una schermata rimasta aperta su una riparazione che nel
+   * frattempo è stata annullata. Come `PURCHASE_MISSING` e `PLAN_MISSING`,
+   * constata e basta.
+   *
+   * Non è fra i tredici codici che la tabella del §5 della spec elenca, e il
+   * motivo è che quelli sono i rifiuti di merito. Questo è l'altro genere, ed è
+   * obbligatorio lo stesso: senza, un `windowId` che non nomina niente uscirebbe
+   * da qui o come un codice di fase che dice il falso, o come `UNKNOWN` dopo un
+   * accesso a `undefined`.
+   */
+  REPAIR_MISSING: () => 'Questa riparazione non esiste più.',
+  /**
+   * Invariante 21: un'annata ha al più una finestra di riparazione.
+   *
+   * `idx_repair_league` la fa rispettare da sé, ed è proprio per questo che il
+   * codice esiste — la stessa ragione di `SEASON_TAKEN_IN_SERIES`: un
+   * `UNIQUE constraint failed` da dentro una transazione arriva al renderer come
+   * `UNKNOWN`, dopo che l'interfaccia aveva detto di sì.
+   *
+   * Al passato e non al presente: la risposta 2 della spec §2 dice «una sola, a
+   * gennaio», quindi una finestra chiusa non si riapre e non se ne fa una
+   * seconda. «Ne ha già una aperta» sarebbe falso proprio nel caso più comune,
+   * che è quello di una riparazione finita.
+   */
+  REPAIR_ALREADY_EXISTS: () => 'Questa annata ha già avuto la sua riparazione.',
+  /**
+   * Invariante 22: si ripara solo quello che è stato fotografato almeno una volta.
+   *
+   * Non `frozen(status)`, che è una domanda diversa — la riparazione si apre
+   * anche da `review`, dove la lega non è congelata affatto. La domanda è se
+   * esiste una versione su cui appoggiarsi, e `base_version` è `NOT NULL`.
+   *
+   * La stessa frase copre l'annata che non è mai arrivata alla revisione: senza
+   * nessuna versione, «cristallizza prima» è il consiglio giusto anche a chi ha
+   * l'asta ancora aperta.
+   */
+  REPAIR_NEEDS_SNAPSHOT: () => 'Cristallizza il resoconto prima di aprire la riparazione.',
+  /**
+   * Invariante 23: le fasi vanno solo avanti, `release → bidding → done`.
+   *
+   * Un solo messaggio per cinque chiamanti — chiudere gli svincoli due volte,
+   * chiudere la riparazione prima di averli chiusi, cambiare le regole o
+   * annullare quando l'asta è già partita — e non è pigrizia: la cosa successa è
+   * la stessa in tutti e cinque, e la finestra non torna indietro da nessuna
+   * fase. Il CHECK `repair_window_phase_times` copre la coerenza fra fase e
+   * timbri, non l'ordine: un CHECK non vede la riga di prima.
+   */
+  REPAIR_PHASE_CLOSED: () => 'La riparazione è già andata avanti: questo passo non si rifà.',
+  /**
+   * Invariante 24: la riparazione si annulla finché non ha prodotto niente.
+   *
+   * Due rami interi e non un frammento condiviso, perché cambia anche il verbo:
+   * «C’è già 1 svincolo» contro «Ci sono già 3 svincoli». È il difetto di
+   * concordanza che questa casa ha già preso tre volte, e succede sempre così —
+   * il ramo copre il sostantivo e il verbo gli sta accanto, fuori.
+   *
+   * Lo zero non ha ramo perché a zero questo codice non esiste: è il caso in cui
+   * l'annullamento riesce. `releases(0)` esiste comunque, e il suo lettore è
+   * l'intestazione della schermata.
+   */
+  REPAIR_HAS_RELEASES: (p: { n: number }) =>
+    p.n === 1
+      ? `C’è già ${releases(1)}: la riparazione non si annulla più.`
+      : `Ci sono già ${releases(p.n)}: la riparazione non si annulla più.`,
+  /**
+   * Invariante 27: le due politiche e il minimo si cambiano finché non c'è
+   * nessuno svincolo.
+   *
+   * Il rimborso lo calcola il servizio al momento dello svincolo e non si
+   * ricalcola mai: cambiare la politica dopo il primo lascerebbe nella stessa
+   * finestra due righe fatte con due regole diverse, e nessuna delle due
+   * saprebbe di esserlo.
+   */
+  REPAIR_RULES_LOCKED: (p: { n: number }) =>
+    p.n === 1
+      ? `C’è già ${releases(1)}: le regole non si cambiano più.`
+      : `Ci sono già ${releases(p.n)}: le regole non si cambiano più.`,
+  /**
+   * Invariante 32: non si cristallizza con la riparazione aperta.
+   *
+   * Una fotografia scattata a metà riparazione mostrerebbe le rose senza i
+   * giocatori appena svincolati e senza quelli non ancora ricomprati, e sarebbe
+   * l'unica cosa che questa applicazione produce e non può più correggere.
+   *
+   * Non nomina «la versione 2», che la spec §6 gesto 10 scrive: il numero è
+   * giusto solo per un'annata che ne ha esattamente una, e un'annata riaperta e
+   * ricristallizzata prima di gennaio ne ha due. Il codice non porta parametri,
+   * quindi la frase dice il fatto e non il conto.
+   */
+  REPAIR_NOT_CLOSED: () => 'La riparazione è ancora aperta: chiudila prima di cristallizzare.',
+
+  /* gli svincoli della riparazione — Fase 10, invarianti 25 e 26 */
+  /**
+   * Invariante 26, metà applicativa: un giocatore si svincola al più una volta
+   * per finestra.
+   *
+   * `idx_release_player` è UNIQUE su (window_id, player_id) e lo farebbe
+   * rispettare da sé, ed è proprio per questo che il codice esiste: da dentro una
+   * transazione un `UNIQUE constraint failed` arriva al renderer come `UNKNOWN`,
+   * cioè «Qualcosa non ha funzionato», dopo che l'interfaccia aveva detto di sì.
+   * È la regola del documento 3 §3 — «un vincolo dello schema senza un codice
+   * accanto è un messaggio che sparisce».
+   *
+   * Porta il nome della squadra, e la spec §6 gesto 5 scrive la frase più corta,
+   * «È già svincolato.». È la stessa frase senza il soggetto, e il soggetto è
+   * quello che chiude la questione: la lavagna mostra **tutte** le rose insieme,
+   * quindi «chi» l'ha lasciato andare è l'unica cosa che chi legge non ha già
+   * sotto gli occhi. Il precedente è `PLAYER_ALREADY_OWNED`, che per la stessa
+   * ragione nomina la squadra e il prezzo invece di dire «è già di qualcuno».
+   */
+  PLAYER_ALREADY_RELEASED: (p: { team: string }) => `${p.team} l’ha già svincolato.`,
+  /**
+   * Invariante 25 dal lato degli svincoli: in fase `bidding` non si svincola più.
+   *
+   * Due frasi e non una per le due fasi che rifiutano, perché mandano in due
+   * posti diversi. Questa dice che il gesto giusto adesso è un altro — si compra
+   * — e quella di `REPAIR_PHASE_CLOSED` dice che non c'è più niente da fare.
+   * Parola per parola dalla spec §6 gesto 5.
+   */
+  REPAIR_RELEASES_CLOSED: () => 'Gli svincoli sono chiusi: adesso si compra.',
+  /**
+   * Lo svincolo non c'è più: una lavagna rimasta aperta su una riga che nel
+   * frattempo qualcun altro ha annullato, o due «Annulla» sulla stessa riga.
+   *
+   * Come `PURCHASE_MISSING` e `REPAIR_MISSING`, constata e basta, e usa lo
+   * stesso verbo di tutta la famiglia: «non esiste più». `repair.undoRelease`
+   * cancella la riga per davvero — non lascia nessun segnaposto — quindi senza
+   * questo codice il `.get()` tornerebbe `undefined` e la riga dopo leggerebbe
+   * una proprietà di `undefined`: un TypeError che attraversa il confine come
+   * `UNKNOWN`.
+   */
+  RELEASE_MISSING: () => 'Questo svincolo non esiste più.',
+
+  /* l’asta di riparazione, le guardie dell’asta — Fase 10, invarianti 25 e 29 */
+  /**
+   * Invariante 29: a gennaio si compra chi è in Serie A a gennaio.
+   *
+   * Il codice nasce perché il divieto **non esisteva**: `assign` non ha mai
+   * guardato `delisted_at`, e sul database di sviluppo un giocatore marcato il 5
+   * settembre è stato comprato il 6. Fuori da una finestra di riparazione resta
+   * così, ed è voluto — l’invariante 10 tiene il delistato in tabella proprio
+   * perché il suo acquisto di agosto debba sopravvivergli, e in revisione
+   * normale spostarlo da una squadra all’altra è esattamente quello che il
+   * documento 2 §4.10 esiste per fare.
+   *
+   * Constata e basta, come `PLAYER_ALREADY_OWNED`: non c’è niente da fare, e
+   * l’unica azione possibile — reimportare il listone — è di due schermate e di
+   * un mese fa.
+   */
+  PLAYER_GONE_FROM_SERIE_A: () => 'Non è più in Serie A: durante la riparazione non si compra.',
+  /**
+   * Invariante 25: dentro la finestra gli acquisti non si cancellano.
+   *
+   * Due rami e non tre, come `DATASET_LOCKED` qui sopra, e per la stessa
+   * ragione: dicono due cose diverse a chi ha in mano due gesti diversi. In
+   * `release` la strada c’è ed è un’altra — si svincola, e il rimborso segue la
+   * politica che la lega ha deciso; in `bidding` questo codice rifiuta solo la
+   * cancellazione — non si cancella mai un acquisto dentro la finestra —
+   * mentre correggerlo si può: subito per un acquisto nato nella finestra, a
+   * riparazione chiusa per uno di agosto (`PURCHASE_FROM_BEFORE_REPAIR`).
+   *
+   * Il terzo valore di `RepairPhase` non ha un ramo perché non arriva mai qui:
+   * `editablePhase` solleva questo codice solo mentre la finestra è aperta, e
+   * per quel file una finestra `done` è come una finestra che non c’è. Una
+   * frase in più sarebbe un ramo irraggiungibile in un file che promette che
+   * ogni codice è un rifiuto vero.
+   */
+  PURCHASE_LOCKED_BY_REPAIR: (p: { phase: RepairPhase }) =>
+    p.phase === 'release'
+      ? 'Mentre gli svincoli sono aperti un acquisto si toglie svincolando, non cancellando.'
+      : 'Durante la riparazione un acquisto non si cancella. Se è stato fatto nella riparazione si può correggere; gli altri, a riparazione chiusa.',
+  /**
+   * L’altra metà dell’invariante 25, e sono due codici e non uno perché parlano
+   * di due cose diverse: quello sopra del **gesto**, questo dell’**acquisto**.
+   *
+   * In `bidding` correggere si può, sugli acquisti nati dentro la finestra. Su
+   * quelli di agosto no: cambiarne il prezzo mentre la riparazione è in corso
+   * sposterebbe i crediti che l’asta di gennaio sta spendendo, e quella
+   * correzione aspetta.
+   */
+  PURCHASE_FROM_BEFORE_REPAIR: () =>
+    'Questo acquisto è di prima della riparazione: si corregge quando la riparazione è chiusa.',
+  /**
+   * Il gemello di `REPAIR_RELEASES_CLOSED`, dal lato opposto dello stesso
+   * confine.
+   *
+   * Quello dice «gli svincoli sono chiusi: adesso si compra» a chi svincola
+   * troppo tardi; questo dice a chi compra troppo presto che manca un passo, e
+   * lo nomina. Senza, un `assign` in fase `release` cadrebbe su
+   * `AUCTION_NOT_OPEN` — che in revisione è falso: l’asta non è «non aperta», è
+   * un’altra.
+   */
+  REPAIR_BIDDING_NOT_OPEN: () =>
+    'Gli svincoli sono ancora aperti: chiudili prima di comprare.',
 } as const
 
 export type ErrorCode = keyof typeof errorMessages
@@ -545,6 +860,8 @@ export function violationMessage(v: Violation, team: string, role: ClassicRole):
   switch (v.code) {
     case 'BELOW_MIN_BID':
       return errorMessages.BELOW_MIN_BID({ n: v.detail.n })
+    case 'BELOW_REPURCHASE_FLOOR':
+      return errorMessages.BELOW_REPURCHASE_FLOOR({ team, n: v.detail.n })
     case 'ROLE_SLOTS_FULL':
       return errorMessages.ROLE_SLOTS_FULL({
         team,
@@ -694,6 +1011,58 @@ export const notices = {
         : p.broken === 1
           ? `Si scioglie 1 appaiamento su ${p.total}: rifallo dopo l’import.`
           : `Si sciolgono ${p.broken} appaiamenti su ${p.total}: rifalli dopo l’import.`,
+  /**
+   * La provenienza di una riga dei risultati, durante l'asta di riparazione.
+   *
+   * La cifra è **informazione, non il pavimento**: il pavimento dipende dalla
+   * coppia (giocatore × squadra) — solo chi l'aveva paga la cifra intera, §2
+   * risposta 5 — e la squadra si sceglie dopo. Il pavimento compare da un'altra
+   * parte, come segnaposto del campo prezzo, quando la squadra c'è.
+   *
+   * Il numero è nudo come in `errorMessages.PLAYER_ALREADY_OWNED`, che `Results`
+   * stampa sotto la riga di un posseduto («Già a Bomber Team per 34»): con
+   * `credits()` le due righe dello stesso elenco direbbero la stessa cosa in due
+   * modi.
+   *
+   * Minuscola, perché è una didascalia sotto un nome e non una frase: la stessa
+   * scelta di `anomalyMessage`, che il pannello controlli scrive sotto il nome
+   * della squadra.
+   */
+  RELEASED_FROM: (p: { team: string; price: number }) =>
+    `svincolato da ${p.team} per ${p.price}`,
+  /**
+   * L'altra provenienza: la popolazione (c) del §0 della spec, chi è arrivato
+   * con un listone successivo a quello che ha fondato la stagione.
+   *
+   * Non «ad agosto» e non «nel listone di agosto»: il mese non è un dato che
+   * l'app abbia. La frase gemella è quella dell'anteprima d'import
+   * (`Comparison.tsx`, «Non c’era/c’erano nel listone precedente: …»), che
+   * concorda col totale degli arrivi; questa riguarda una riga sola, quella
+   * sotto cui è scritta, quindi non ha nessun numero con cui concordare.
+   *
+   * «Precedente» è vero finché la stagione ha due listoni, che è il caso
+   * normale della lega: con un terzo import in mezzo, chi è entrato con quello
+   * resta marcato anche dopo (`arrived` in `playerRow`). Il limite è scritto e
+   * non corretto, per decisione dell'utente del 13 settembre 2026.
+   *
+   * Chi era rimasto invenduto non porta niente, ed è il terzo caso.
+   */
+  ARRIVED_AFTER: () => 'non c’era nel listone precedente',
+  /**
+   * La conferma del gesto 9, «Chiudi la riparazione».
+   *
+   * Un fatto e una domanda, come `CLOSE_WITH_FREE_SLOTS`, e il fatto dice quello
+   * che si **guadagna** e non solo quello che si perde: da lì in poi si
+   * correggono anche gli acquisti di prima della riparazione, che la risposta 9
+   * aveva rimandato. È l'unica cosa che rende quel passo desiderabile, ed è la
+   * ragione per cui la frase non si limita a dire che non si torna indietro.
+   *
+   * Nessun numero: gli svincoli li ha già contati la conferma del gesto 7, e
+   * quanti acquisti abbia fatto la riparazione non cambia niente di questa
+   * decisione.
+   */
+  CLOSING_REPAIR: () =>
+    'La riparazione non si riapre, e da qui in poi si correggono anche gli acquisti di prima. Chiudere?',
   /** Il campo squadra prima che ci sia scritto qualcosa. */
   PICK_A_TEAM: () => 'Scegli la squadra: le prime lettere, o il suo numero.',
   /**
@@ -878,6 +1247,87 @@ export const notices = {
    */
   PAIRING_FIRST_YEAR: () =>
     'Questa è la prima annata: apri «Continua l’anno prossimo» e qui potrai appaiare le squadre.',
+  /**
+   * La riga sotto le tre domande del dialogo che apre la riparazione, spec §6
+   * gesto 3: «Il bottone dice cosa succede».
+   *
+   * **Corregge la prima stesura della spec, che ora dice questa.** Quella
+   * scriveva «Il resoconto attuale resta la versione 1. A gennaio ne farai
+   * una seconda.», che è vero sull'annata che la spec aveva in mente — una sola
+   * versione cristallizzata — e falso su qualunque annata già riaperta e
+   * ricristallizzata, che di versioni ne ha almeno due. Il caso non è di scuola:
+   * «Riapri per modifiche» e «Cristallizza» sono due bottoni che si premono in
+   * fila — «Riapri per modifiche» nel resoconto, «Cristallizza il resoconto» in
+   * fondo alla revisione — e farlo è il modo normale di correggere una svista.
+   * Una frase che nomina una versione sbagliata proprio mentre promette quale
+   * numero avrà la prossima è peggio di una frase generica, quindi il numero lo
+   * porta chi lo sa.
+   *
+   * **E non nomina il mese.** «A gennaio ne farai…» è un'affermazione di tempo, e
+   * l'app non conosce il mese: è la decisione dell'utente che ha già tolto «a
+   * gennaio» da `PLAYER_GONE_FROM_SERIE_A`. Il mese resta solo nel nome del
+   * gesto, «Apri la riparazione di gennaio».
+   *
+   * Nessun ramo di concordanza: «la versione N» ha la stessa forma per ogni N ≥ 1,
+   * e N ≥ 1 è garantito perché il bottone che apre questo dialogo esiste solo
+   * dove una versione cristallizzata c'è (invariante **22**, `REPAIR_NEEDS_SNAPSHOT`
+   * — la 31 è la severità, un'altra cosa).
+   */
+  REPAIR_OPENING: (p: { version: number }) =>
+    `Il resoconto attuale resta la versione ${p.version}. Dopo la riparazione ne cristallizzerai un’altra, la ${p.version + 1}.`,
+  /**
+   * Lo stato vuoto della schermata degli svincoli, spec §6 gesto 5.
+   *
+   * **Due varianti, e la condizione che le sceglie non è quella che sembra.** La
+   * frase parla della *proposta del listone* — nessun giocatore in rosa è fuori
+   * dal listone — mentre il ramo si sceglie sul *numero di svincoli già fatti*,
+   * che è un'altra cosa e varia per conto suo: si può avere zero proposte e tre
+   * svincoli a mano, o tre proposte e zero svincoli. Le due condizioni sono
+   * indipendenti, e la seconda decide solo se il consiglio in coda si può ancora
+   * seguire.
+   *
+   * **Il consiglio sta solo dove è eseguibile, cioè a zero svincoli.** Dal primo
+   * svincolo la finestra non si annulla più (invariante 24) e «Annulla la
+   * riparazione» è già sparito dalla schermata, quindi resta la constatazione e
+   * basta. Ed è vera nei due modi in cui ci si arriva: sulla strada normale,
+   * quando si sono svincolati tutti i giocatori che il listone proponeva, e con
+   * svincoli fatti a mano su un listone che non ne proponeva nessuno. Un
+   * avvertimento su un import mancato, lì, parlerebbe proprio quando il listone
+   * c'era.
+   *
+   * **La variante a zero svincoli vale per intero solo aperta da `closed`**, e
+   * solo se nessun'altra annata della stessa stagione è in asta o in revisione:
+   * `frozenBy` filtra per stagione, e una riparazione aperta altrove tiene la sua
+   * annata in `review`. Aperta da `review`, annullare rimette l'annata in `review`
+   * e l'import resta rifiutato (spec §6 gesto 3). In tutti e due i casi il
+   * consiglio è corto di un passo, e il passo lo dice il rifiuto successivo:
+   * `DATASET_LOCKED` nomina la lega che blocca, e nel ramo `review` chiede di
+   * cristallizzare prima.
+   *
+   * Non è un ramo di concordanza e non va «semplificato» in uno: non c'è nessuna
+   * parola che concordi con `released`, e la cifra non compare nella frase.
+   */
+  NO_LISTONE_PROPOSALS: (p: { released: number }) =>
+    p.released === 0
+      ? 'Nessun giocatore in rosa è fuori dal listone. Se il listone nuovo non è ancora importato, annulla la riparazione, importalo e riaprila.'
+      : 'Nessun giocatore in rosa è fuori dal listone.',
+  /**
+   * La conferma del gesto 7, «Chiudi gli svincoli».
+   *
+   * Composta da **due frammenti che contano da soli**, come `REPLACING_LEAGUE`,
+   * perché i due numeri variano indipendentemente: ventun svincoli possono
+   * recuperare un credito solo, e un solo svincolo cinquecento. Un ramo singolare
+   * scritto sulla coppia direbbe la cosa giusta per metà della frase.
+   *
+   * Il ramo a zero è una frase intera e non un frammento a zero, perché cambia
+   * anche la domanda: senza nessuno svincolo non c'è niente da riassumere, e la
+   * cosa da chiedere è se aprire lo stesso — che è legittimo, perché in asta ci
+   * sono anche chi era rimasto invenduto e chi è nuovo nel listone di gennaio.
+   */
+  CLOSING_RELEASES: (p: { n: number; refunded: number }) =>
+    p.n === 0
+      ? 'Nessuno svincolo. Apro lo stesso l’asta di riparazione?'
+      : `${releases(p.n)}, ${creditsBack(p.refunded)}. Dopo si compra e basta.`,
 } as const
 
 function capitalize(sentence: string): string {

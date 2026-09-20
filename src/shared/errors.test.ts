@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE } from './domain'
-import { errorMessages, notices, openAnnate, pairings, teamsLeaving, unpairedTeams } from './errors'
+import { CLASSIC_ROLES, ROLE_LABELS, ROLE_LABELS_ONE, type ViolationCode } from './domain'
+import {
+  errorMessages,
+  freePlayers,
+  notices,
+  openAnnate,
+  pairings,
+  releases,
+  teamsLeaving,
+  unpairedTeams,
+  violationMessage,
+  type ErrorCode,
+} from './errors'
 
 /**
  * Le due conferme della Fase 9, provate su tutti i rami.
@@ -373,5 +384,134 @@ describe('NO_NEXT_SEASON', () => {
     expect(notices.NO_NEXT_SEASON({ name: 'Fanta fotta' })).toBe(
       'Fanta fotta ha già un’annata per ogni listone installato: importa il listone nuovo prima di continuare.',
     )
+  })
+})
+
+/**
+ * La garanzia che `ViolationCode` esiste per portare: ogni codice che
+ * `checkPurchase` può produrre è anche un codice di `errorMessages`.
+ *
+ * Metà tipo e metà esecuzione, e le due metà cadono in momenti diversi. Il
+ * `satisfies Record<ViolationCode, ErrorCode>` è **esaustivo sulle chiavi** — una
+ * variante aggiunta a `Violation` e dimenticata qui non compila — e vincola ogni
+ * valore a essere un `ErrorCode`; ma Vitest cancella i tipi prima di eseguire,
+ * quindi quella metà la fa cadere soltanto `npm run typecheck`, mai `npm test`.
+ * Il ciclo qui sotto è la metà che `npm test` vede: che il messaggio esista
+ * davvero e sia una funzione.
+ */
+const VIOLATION_CODES = {
+  BELOW_MIN_BID: 'BELOW_MIN_BID',
+  BELOW_REPURCHASE_FLOOR: 'BELOW_REPURCHASE_FLOOR',
+  ROLE_SLOTS_FULL: 'ROLE_SLOTS_FULL',
+  INSUFFICIENT_CREDITS: 'INSUFFICIENT_CREDITS',
+  EXCEEDS_MAX_BID: 'EXCEEDS_MAX_BID',
+} as const satisfies Record<ViolationCode, ErrorCode>
+
+describe('ogni ViolationCode è un ErrorCode', () => {
+  it('e ognuno ha la sua frase', () => {
+    for (const [key, code] of Object.entries(VIOLATION_CODES)) {
+      expect(key).toBe(code)
+      expect(typeof errorMessages[code]).toBe('function')
+    }
+  })
+})
+
+describe('BELOW_REPURCHASE_FLOOR', () => {
+  /**
+   * La frase del §6 gesto 8, parola per parola. La squadra nominata è quella che
+   * sta comprando **ed è la stessa** che aveva svincolato: il pavimento del
+   * riacquisto nasce soltanto su quella coppia, quindi «lo aveva pagato» parla di
+   * chi sta puntando adesso e non di un terzo.
+   */
+  it('nomina la squadra e la cifra che aveva pagato', () => {
+    expect(
+      violationMessage(
+        { code: 'BELOW_REPURCHASE_FLOOR', blocking: true, detail: { n: 47 } },
+        'Gambe Grosse',
+        'A',
+      ),
+    ).toBe('Gambe Grosse lo aveva pagato 47 crediti: per riprenderlo serve la stessa cifra')
+  })
+})
+
+/**
+ * I tre rami di `releases`, e i due rifiuti della Fase 10 che se la portano
+ * dentro — spec §6 gesti 3 e 5.
+ *
+ * Lo zero è il ramo che vale la prova: senza, «0 svincoli» compila, esce, e lo
+ * legge solo chi apre la schermata degli svincoli il primo giorno.
+ *
+ * Le due frasi dei rifiuti cambiano **anche il verbo** — «C’è già» contro «Ci
+ * sono già» — e un ramo che coprisse il solo sostantivo lascerebbe fuori proprio
+ * la parola che discorda. Il valore d'oro è scritto per intero e non con un
+ * `toContain`: il contratto è la frase, apostrofo tipografico compreso, ed è
+ * quello che dieci persone leggono a schermo.
+ */
+describe('releases', () => {
+  it('a zero dice una parola, non una cifra', () => {
+    expect(releases(0)).toBe('nessuno svincolo')
+  })
+
+  it('conta fino a uno', () => {
+    expect(releases(1)).toBe('1 svincolo')
+  })
+
+  it('e oltre', () => {
+    expect(releases(21)).toBe('21 svincoli')
+  })
+})
+
+describe('REPAIR_HAS_RELEASES', () => {
+  it('a uno concorda il verbo', () => {
+    expect(errorMessages.REPAIR_HAS_RELEASES({ n: 1 })).toBe(
+      'C’è già 1 svincolo: la riparazione non si annulla più.',
+    )
+  })
+
+  it('sopra a uno anche', () => {
+    expect(errorMessages.REPAIR_HAS_RELEASES({ n: 3 })).toBe(
+      'Ci sono già 3 svincoli: la riparazione non si annulla più.',
+    )
+  })
+})
+
+describe('REPAIR_RULES_LOCKED', () => {
+  it('a uno concorda il verbo', () => {
+    expect(errorMessages.REPAIR_RULES_LOCKED({ n: 1 })).toBe(
+      'C’è già 1 svincolo: le regole non si cambiano più.',
+    )
+  })
+
+  it('sopra a uno anche', () => {
+    expect(errorMessages.REPAIR_RULES_LOCKED({ n: 3 })).toBe(
+      'Ci sono già 3 svincoli: le regole non si cambiano più.',
+    )
+  })
+})
+
+describe('SNAPSHOT_UNKNOWN_TEAM', () => {
+  it('nomina l’acquisto quando è un acquisto', () => {
+    expect(errorMessages.SNAPSHOT_UNKNOWN_TEAM({ what: 'purchase' })).toContain('un acquisto')
+  })
+
+  /**
+   * Il ramo che serve: nei due versi, perché una firma a due rami sbagliata
+   * stampa una frase vera per l'altro caso, e «acquisto» davanti a uno svincolo
+   * non fallisce niente.
+   */
+  it('nomina lo svincolo quando è uno svincolo', () => {
+    const frase = errorMessages.SNAPSHOT_UNKNOWN_TEAM({ what: 'release' })
+    expect(frase).toContain('uno svincolo')
+    expect(frase).not.toContain('acquisto')
+  })
+})
+
+describe('freePlayers', () => {
+  it('conta fino a uno', () => {
+    expect(freePlayers(1)).toBe('1 giocatore libero')
+  })
+
+  it('e oltre', () => {
+    expect(freePlayers(34)).toBe('34 giocatori liberi')
   })
 })
